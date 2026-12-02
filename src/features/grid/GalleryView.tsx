@@ -133,6 +133,30 @@ export function GalleryView({
     return map;
   }, [items]);
 
+  // All photos reorders in place (a new sort, or dates read in the background): keep the focused
+  // photo if it is on screen, else the first visible one, where it is.
+  const laidOut = useRef<GridSnapshot | null>(null);
+  const justReordered = useRef(false);
+  useLayoutEffect(() => {
+    const before = laidOut.current;
+    const next = { key: scrollKey, items, rows, rowOfIndex, rowStride };
+    laidOut.current = next;
+    const element = scrollRef.current;
+    if (!allPhotos || !virtualize || !element || !before) return;
+    if (before.key !== scrollKey || !isReorder(before.items, items)) return;
+
+    justReordered.current = true;
+    const focused = useUIStore.getState().focusedPath;
+    const anchor = findAnchor(before, focused, element.scrollTop, element.clientHeight);
+    if (!anchor) return;
+    const index = indexByPath.get(anchor.path) ?? -1;
+    if (index < 0) return;
+    element.scrollTop = Math.max(0, tileTop(next, index) - anchor.offset);
+    if (previousScroll.current?.path === scrollKey) {
+      previousScroll.current.offset = element.scrollTop;
+    }
+  }, [allPhotos, virtualize, scrollKey, items, rows, rowOfIndex, rowStride, indexByPath]);
+
   // Restore the previous scroll offset when returning to a folder. The offset is saved
   // against the folder that owned the scroll container, not the folder being opened.
   useEffect(() => {
@@ -159,11 +183,14 @@ export function GalleryView({
 
   // Roving focus follows the store so arrow keys, clicks, and virtual scrolling agree.
   useEffect(() => {
+    // A reorder keeps the view where it is rather than following the focused photo.
+    const reordered = justReordered.current;
+    justReordered.current = false;
     if (!focusedPath) return;
     const index = indexByPath.get(focusedPath) ?? -1;
     if (index < 0) return;
 
-    if (virtualize) {
+    if (virtualize && !reordered) {
       rowVirtualizer.scrollToIndex(rowOfIndex[index] ?? 0, { align: "auto" });
     }
 
@@ -607,6 +634,62 @@ export function GalleryView({
       </div>
     </section>
   );
+}
+
+/** What is needed to find where a photo was drawn. */
+interface GridSnapshot {
+  key: string;
+  items: GalleryItem[];
+  rows: GridRow[];
+  rowOfIndex: Int32Array;
+  rowStride: number;
+}
+
+/** The same number of items in a different order. */
+function isReorder(before: GalleryItem[], after: GalleryItem[]): boolean {
+  if (before === after || before.length !== after.length) return false;
+  return before.some((item, index) => item.entry.path !== after[index]?.entry.path);
+}
+
+function indexByPathOf(items: GalleryItem[], path: string): number {
+  return items.findIndex((item) => itemPath(item) === path);
+}
+
+/** Distance from the top of the scrolled content to the row holding item `index`. */
+function tileTop(grid: GridSnapshot, index: number): number {
+  let top = GRID_PADDING;
+  const target = grid.rowOfIndex[index] ?? 0;
+  for (let row = 0; row < target; row += 1) {
+    top += grid.rows[row]?.kind === "header" ? SECTION_HEADER_HEIGHT : grid.rowStride;
+  }
+  return top;
+}
+
+/** The photo to hold still, and how far below the top of the view it is. */
+function findAnchor(
+  grid: GridSnapshot,
+  focusedPath: string | null,
+  scrollTop: number,
+  height: number,
+): { path: string; offset: number } | null {
+  const at = (index: number) => {
+    const item = grid.items[index];
+    return item ? { path: itemPath(item), offset: tileTop(grid, index) - scrollTop } : null;
+  };
+
+  if (focusedPath) {
+    const focused = at(indexByPathOf(grid.items, focusedPath));
+    if (focused && focused.offset + grid.rowStride > 0 && focused.offset < height) return focused;
+  }
+
+  let top = GRID_PADDING;
+  for (const row of grid.rows) {
+    const rowHeight = row.kind === "header" ? SECTION_HEADER_HEIGHT : grid.rowStride;
+    // The first tile row that still shows more than its trailing gap.
+    if (row.kind === "tiles" && top + rowHeight - GRID_GAP > scrollTop) return at(row.start);
+    top += rowHeight;
+  }
+  return null;
 }
 
 interface TileProps {

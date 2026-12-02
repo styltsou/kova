@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GalleryView } from "@/features/grid/GalleryView";
-import { computeGridLayout, GRID_GAP } from "@/features/grid/layout";
+import { computeGridLayout, GRID_GAP, GRID_PADDING } from "@/features/grid/layout";
 import type { GalleryItem } from "@/features/grid/items";
 import { SECTION_HEADER_HEIGHT } from "@/features/grid/SectionHeader";
 import { useAppShortcuts } from "@/hooks/use-app-shortcuts";
@@ -230,6 +230,65 @@ describe("folder sections", () => {
     expect(useUIStore.getState().focusedPath).toBe(grouped[1]?.entry.path);
     fireEvent.keyDown(region, { key: "ArrowDown" });
     expect(useUIStore.getState().focusedPath).toBe(grouped[3]?.entry.path);
+  });
+});
+
+describe("reorder anchoring", () => {
+  beforeEach(() => {
+    useUIStore.setState({ ...INITIAL_UI_STATE, groupByFolder: false });
+    vi.stubGlobal("ResizeObserver", ControllableResizeObserver);
+    stubSize("clientWidth", () => viewport.width);
+    stubSize("clientHeight", () => viewport.height);
+    stubSize("offsetWidth", () => viewport.width);
+    stubSize("offsetHeight", () => viewport.height);
+    viewport.width = 1200;
+  });
+
+  afterEach(() => {
+    observers.clear();
+    for (const undo of restore.splice(0)) undo();
+    vi.unstubAllGlobals();
+  });
+
+  const view = (list: GalleryItem[]) => (
+    <GalleryView
+      folderPath={`${FOLDER}/anchor`}
+      items={list}
+      metadata={undefined}
+      isLoading={false}
+      error={null}
+      onRetry={() => undefined}
+      onOpenFolder={() => undefined}
+      onOpenFolderDialog={() => undefined}
+      allPhotos
+    />
+  );
+
+  /** Where a photo's row sits relative to the top of the view. */
+  function onScreen(region: HTMLElement, index: number) {
+    const { columns, tileSize } = computeGridLayout(1200, useUIStore.getState().thumbnailSize);
+    const row = Math.floor(index / columns);
+    return GRID_PADDING + row * (tileSize + GRID_GAP) - region.scrollTop;
+  }
+
+  it("holds the first visible photo, or a visible focused one, in place", () => {
+    const { getByRole, rerender } = render(view(items));
+    const region = getByRole("region");
+    const { columns, tileSize } = computeGridLayout(1200, useUIStore.getState().thumbnailSize);
+    region.scrollTop = 10 * (tileSize + GRID_GAP) + 30;
+    fireEvent.scroll(region);
+
+    const first = 10 * columns;
+    const before = onScreen(region, first);
+    const reversed = [...items].reverse();
+    rerender(view(reversed));
+    expect(onScreen(region, items.length - 1 - first)).toBe(before);
+
+    const focused = reversed[items.length - 1 - first + columns];
+    act(() => useUIStore.getState().setFocusedPath(focused?.entry.path ?? null));
+    const was = onScreen(region, reversed.indexOf(focused as GalleryItem));
+    rerender(view(items));
+    expect(onScreen(region, items.indexOf(focused as GalleryItem))).toBe(was);
   });
 });
 

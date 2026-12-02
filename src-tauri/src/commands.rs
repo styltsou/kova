@@ -1,4 +1,5 @@
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use gallery_core::{
     load_metadata_with_progress, scan_folder, special_dirs as core_special_dirs, summarize_folder,
@@ -76,6 +77,7 @@ pub async fn list_folder(
 /// watcher. The listing arrives over `on_event`, possibly before this returns.
 #[tauri::command]
 pub async fn open_tree(
+    app: AppHandle,
     state: State<'_, AppState>,
     path: String,
     sort: SortOptionsDto,
@@ -91,7 +93,10 @@ pub async fn open_tree(
     .map_err(|_| internal("open tree task failed"))?
     .map_err(ApiError::from)?;
 
-    let session = TreeSession::new(id, root, sort, on_event);
+    let session = TreeSession::new(id, root, sort, on_event).with_details(
+        state.metadata.clone(),
+        Arc::new(move |completed, total| events::metadata_progress(&app, completed, total)),
+    );
     if state.tree.install(session.clone()) {
         state.unwatch();
         session.start();
