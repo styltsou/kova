@@ -4,7 +4,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import App from "@/App";
 import {
   launchTarget,
+  closeTree,
   listFolder,
+  loadMetadata,
+  openTree,
   rotateImages,
   saveEdit,
   trashImages,
@@ -14,7 +17,9 @@ import { useEditStore } from "@/features/edit/edit-store";
 import { useEditProgressStore } from "@/features/edit/progress-store";
 import { UNDO_TOAST_MS, useToastStore } from "@/features/trash/toast-store";
 import { chooseFolder } from "@/lib/dialog";
+import { clearTreeListingCache } from "@/hooks/use-tree-listing";
 import { useUIStore } from "@/stores/ui-store";
+import type { TreeMessage, TreeRow } from "@/types/gallery";
 
 const data = vi.hoisted(() => {
   const pictures = "/home/user/Pictures";
@@ -195,6 +200,9 @@ vi.mock("@/lib/bindings", async (importOriginal) => {
     })),
     loadMetadata: vi.fn(async () => data.metadata),
     setVisible: vi.fn(async () => undefined),
+    openTree: vi.fn(),
+    setTreeSort: vi.fn(async () => undefined),
+    closeTree: vi.fn(async () => undefined),
   };
 });
 
@@ -1397,4 +1405,104 @@ describe("open with", () => {
     expect(await screen.findByText("That photo could not be found.")).toBeInTheDocument();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
+});
+
+describe("all photos", () => {
+  const trips = `${data.pictures}/2024/Japan`;
+
+  /** Answer `open_tree` with one finished listing: `root` gets the photos, others are empty. */
+  function mockTree(dirs: string[], rows: TreeRow[]) {
+    let session = 0;
+    vi.mocked(openTree).mockImplementation(async (path, _sort, _grouped, send) => {
+      session += 1;
+      const found = path === data.pictures ? rows : [];
+      const base = { session, generation: 1 };
+      const messages: TreeMessage[] = [
+        { type: "begin", ...base, root: path, total: found.length },
+        { type: "chunk", ...base, dirs: path === data.pictures ? dirs : [""], rows: found },
+        { type: "done", ...base, truncated: false, skippedDirs: 0 },
+      ];
+      messages.forEach(send);
+      return { root: path, session };
+    });
+  }
+
+  beforeEach(() => {
+    clearTreeListingCache();
+    vi.mocked(openTree).mockReset();
+    mockTree(
+      ["", "2024/Japan"],
+      [
+        [0, "top.jpg", 10, 1_000, "jpeg"],
+        [1, "kyoto.jpg", 20, 2_000, "jpeg"],
+      ],
+    );
+  });
+
+  async function openAllPhotos() {
+    const user = renderApp();
+    await findHeading("Pictures");
+    await user.click(screen.getByRole("button", { name: "All photos" }));
+    await screen.findByRole("button", { name: /^kyoto\.jpg/ });
+    return user;
+  }
+
+  it("shows every photo without folder tiles and persists the choice", async () => {
+    await openAllPhotos();
+
+    expect(screen.getByRole("button", { name: /^top\.jpg/ })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Folder Screenshots" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "All photos" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(localStorage.getItem("folio-ui")).toContain('"viewMode":"allPhotos"');
+    await waitFor(() => expect(loadMetadata).toHaveBeenCalledWith(expect.any(Array), true));
+  });
+
+  it("switches views with Ctrl+1 and Ctrl+2", async () => {
+    const user = renderApp();
+    await findHeading("Pictures");
+
+    await user.keyboard("{Control>}2{/Control}");
+    await screen.findByRole("button", { name: /^kyoto\.jpg/ });
+
+    await user.keyboard("{Control>}1{/Control}");
+    await screen.findByRole("button", { name: "Folder Screenshots" });
+    expect(closeTree).toHaveBeenCalled();
+    expect(useUIStore.getState().viewMode).toBe("folders");
+  });
+
+  it("says so when there are no photos anywhere below", async () => {
+    mockTree([""], []);
+    const user = renderApp();
+    await findHeading("Pictures");
+
+    await user.keyboard("{Control>}2{/Control}");
+
+    expect(
+      await screen.findByText("No photos in this folder or its subfolders"),
+    ).toBeInTheDocument();
+  });
+
+  it("steps across folders in the viewer and opens a photo's folder", async () => {
+    const user = await openAllPhotos();
+
+    await user.click(screen.getByRole("button", { name: /^top\.jpg/ }));
+    await screen.findByRole("dialog", { name: "Viewing top.jpg" });
+    await user.keyboard("{ArrowRight}");
+    await screen.findByRole("dialog", { name: "Viewing kyoto.jpg" });
+
+    await user.keyboard("i");
+    await user.click(screen.getByRole("button", { name: "2024 › Japan" }));
+
+    await findOpenFolder(trips);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(useUIStore.getState().viewMode).toBe("allPhotos");
+  });
+
+  async function findOpenFolder(path: string) {
+    await screen.findByRole("heading", { level: 1, name: "Japan" });
+    expect(useUIStore.getState().currentFolder).toBe(path);
+  }
 });

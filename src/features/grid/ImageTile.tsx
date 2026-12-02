@@ -14,6 +14,8 @@ interface ImageTileProps {
   selected: boolean;
   selectionMode: boolean;
   focused: boolean;
+  /** Relative folder to name in the hover caption (ungrouped All photos). */
+  captionFolder?: string;
   onClick: (event: MouseEvent<HTMLButtonElement>) => void;
 }
 
@@ -25,6 +27,7 @@ export function ImageTile({
   selected,
   selectionMode,
   focused,
+  captionFolder,
   onClick,
 }: ImageTileProps) {
   const src = thumbnailUrl(entry.path, entry.modifiedAtMs, thumbnailBucket(tileSize));
@@ -90,7 +93,9 @@ export function ImageTile({
           selected && "opacity-100",
         )}
       >
-        {entry.name}
+        {captionFolder
+          ? `${captionFolder.slice(captionFolder.lastIndexOf("/") + 1)} · ${entry.name}`
+          : entry.name}
       </span>
 
       <SelectionCheck selected={selected} selectionMode={selectionMode} />

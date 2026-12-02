@@ -35,6 +35,10 @@ interface GalleryViewProps {
   onRetry: () => void;
   onOpenFolder: (path: string) => void;
   onOpenFolderDialog: () => void;
+  /** All photos: `items` are every photo under the folder. */
+  allPhotos?: boolean;
+  /** Told which photos are on screen, whenever that set changes. */
+  onVisiblePathsChange?: (paths: string[]) => void;
 }
 
 export function GalleryView({
@@ -46,11 +50,17 @@ export function GalleryView({
   onRetry,
   onOpenFolder,
   onOpenFolderDialog,
+  allPhotos = false,
+  onVisiblePathsChange,
 }: GalleryViewProps) {
   const thumbnailSize = useUIStore((state) => state.thumbnailSize);
   const selectedPaths = useUIStore((state) => state.selectedPaths);
   const focusedPath = useUIStore((state) => state.focusedPath);
   const viewerOpen = useUIStore((state) => state.viewerPath !== null);
+  const groupByFolder = useUIStore((state) => state.groupByFolder);
+  const folderCaptions = allPhotos && !groupByFolder;
+  // Each view remembers its own scroll position for the same folder.
+  const scrollKey = allPhotos ? `all:${folderPath}` : folderPath;
 
   const [measureRef, size] = useElementSize<HTMLDivElement>();
   const scrollRef = useRef<HTMLDivElement | null>(null);
@@ -120,19 +130,19 @@ export function GalleryView({
     if (!element) return;
 
     const previous = previousScroll.current;
-    if (previous && previous.path !== folderPath) {
+    if (previous && previous.path !== scrollKey) {
       scrollPositions.set(previous.path, previous.offset);
     }
 
-    const offset = scrollPositions.get(folderPath) ?? 0;
+    const offset = scrollPositions.get(scrollKey) ?? 0;
     element.scrollTop = offset;
-    previousScroll.current = { path: folderPath, offset };
-  }, [folderPath]);
+    previousScroll.current = { path: scrollKey, offset };
+  }, [scrollKey]);
 
   const handleScroll = () => {
     const element = scrollRef.current;
     if (!element) return;
-    if (previousScroll.current?.path === folderPath) {
+    if (previousScroll.current?.path === scrollKey) {
       previousScroll.current.offset = element.scrollTop;
     }
   };
@@ -178,6 +188,13 @@ export function GalleryView({
   }, [virtualize, virtualRows, columns, items]);
 
   useVisibleThumbnails(visiblePaths);
+
+  const visibleRef = useRef(visiblePaths);
+  visibleRef.current = visiblePaths;
+  const visibleKey = visiblePaths.join("\u0000");
+  useEffect(() => {
+    onVisiblePathsChange?.(visibleRef.current);
+  }, [visibleKey, onVisiblePathsChange]);
 
   const selectItem = (event: MouseEvent<HTMLButtonElement>, item: GalleryItem) => {
     // Only the first click of a double-click counts. Opening a folder swaps the grid under the
@@ -453,10 +470,13 @@ export function GalleryView({
           <span className="mb-4 flex size-11 items-center justify-center rounded-full bg-muted text-muted-foreground">
             <Images className="size-5" aria-hidden="true" />
           </span>
-          <h2 className="text-sm font-medium">This folder is empty</h2>
+          <h2 className="text-sm font-medium">
+            {allPhotos ? "No photos in this folder or its subfolders" : "This folder is empty"}
+          </h2>
           <p className="mt-1 max-w-xs text-xs leading-5 text-muted-foreground">
-            Folio shows images directly inside the selected folder. Add photos or open a different
-            folder.
+            {allPhotos
+              ? "Add photos or open a different folder."
+              : "Folio shows images directly inside the selected folder. Add photos or open a different folder."}
           </p>
           <button
             type="button"
@@ -517,6 +537,7 @@ export function GalleryView({
                         selected={selected.has(itemPath(item))}
                         selectionMode={selectionMode}
                         focused={focusedPath === itemPath(item)}
+                        folderCaption={folderCaptions}
                         onSelect={selectItem}
                       />
                     ))}
@@ -542,6 +563,7 @@ export function GalleryView({
                     selected={selected.has(itemPath(item))}
                     selectionMode={selectionMode}
                     focused={focusedPath === itemPath(item)}
+                    folderCaption={folderCaptions}
                     onSelect={selectItem}
                   />
                 </div>
@@ -563,6 +585,8 @@ interface TileProps {
   /** True while anything is checked: unchecked tiles then show an empty check. */
   selectionMode: boolean;
   focused: boolean;
+  /** Name each photo's folder in its hover caption. */
+  folderCaption: boolean;
   onSelect: (event: MouseEvent<HTMLButtonElement>, item: GalleryItem) => void;
 }
 
@@ -574,6 +598,7 @@ function Tile({
   selected,
   selectionMode,
   focused,
+  folderCaption,
   onSelect,
 }: TileProps) {
   const handleClick = (event: MouseEvent<HTMLButtonElement>) => onSelect(event, item);
@@ -600,6 +625,7 @@ function Tile({
       selected={selected}
       selectionMode={selectionMode}
       focused={focused}
+      captionFolder={folderCaption ? item.folder : undefined}
       onClick={handleClick}
     />
   );

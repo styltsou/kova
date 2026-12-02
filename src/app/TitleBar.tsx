@@ -7,7 +7,9 @@ import {
   ArrowUp,
   ArrowUpDown,
   ChevronRight,
+  Folder,
   FolderOpen,
+  Images,
   Maximize2,
   Menu,
   Minus,
@@ -24,6 +26,7 @@ import { SidebarToggleIcon } from "@/components/shared/sidebar-toggle-icon";
 import { ThemeToggle } from "@/components/shared/theme-toggle";
 import {
   DropdownMenu,
+  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
@@ -50,6 +53,7 @@ import {
   MIN_THUMBNAIL_SIZE,
   THUMBNAIL_STEP,
   useUIStore,
+  type ViewMode,
 } from "@/stores/ui-store";
 import type { SortKey } from "@/types/gallery";
 
@@ -64,6 +68,16 @@ interface TitleBarProps {
 function isSortKey(value: string): value is SortKey {
   return value === "name" || value === "dateTaken" || value === "modified" || value === "size";
 }
+
+const VIEW_OPTIONS: Array<{
+  value: ViewMode;
+  label: string;
+  shortcut: string;
+  icon: typeof Folder;
+}> = [
+  { value: "folders", label: "Folders", shortcut: "Ctrl 1", icon: Folder },
+  { value: "allPhotos", label: "All photos", shortcut: "Ctrl 2", icon: Images },
+];
 
 const plainIconButton = cn(
   "inline-flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground outline-none transition-colors",
@@ -87,10 +101,20 @@ export function TitleBar({
   const queryClient = useQueryClient();
   const sidebarCollapsed = useUIStore((state) => state.sidebarCollapsed);
   const toggleSidebar = useUIStore((state) => state.toggleSidebar);
-  const sortKey = useUIStore((state) => state.sortKey);
-  const sortDirection = useUIStore((state) => state.sortDirection);
-  const setSortKey = useUIStore((state) => state.setSortKey);
-  const toggleSortDirection = useUIStore((state) => state.toggleSortDirection);
+  const viewMode = useUIStore((state) => state.viewMode);
+  const setViewMode = useUIStore((state) => state.setViewMode);
+  const allPhotos = viewMode === "allPhotos";
+  const sortKey = useUIStore((state) => (allPhotos ? state.treeSortKey : state.sortKey));
+  const sortDirection = useUIStore((state) =>
+    allPhotos ? state.treeSortDirection : state.sortDirection,
+  );
+  const setSortKey = useUIStore((state) => (allPhotos ? state.setTreeSortKey : state.setSortKey));
+  const toggleSortDirection = useUIStore((state) =>
+    allPhotos ? state.toggleTreeSortDirection : state.toggleSortDirection,
+  );
+  const groupByFolder = useUIStore((state) => state.groupByFolder);
+  const setGroupByFolder = useUIStore((state) => state.setGroupByFolder);
+  const refreshTree = useUIStore((state) => state.refreshTree);
   const thumbnailSize = useUIStore((state) => state.thumbnailSize);
   const setThumbnailSize = useUIStore((state) => state.setThumbnailSize);
   const resetThumbnailSize = useUIStore((state) => state.resetThumbnailSize);
@@ -145,9 +169,10 @@ export function TitleBar({
           </DropdownMenuItem>
           <DropdownMenuItem
             disabled={!currentFolder}
-            onSelect={() =>
-              void queryClient.invalidateQueries({ queryKey: ["folder", currentFolder] })
-            }
+            onSelect={() => {
+              if (allPhotos) refreshTree();
+              else void queryClient.invalidateQueries({ queryKey: ["folder", currentFolder] });
+            }}
           >
             <RefreshCw />
             Refresh
@@ -300,6 +325,30 @@ export function TitleBar({
 
       {activity}
 
+      <div
+        role="group"
+        aria-label="View"
+        className="mx-1 flex shrink-0 items-center gap-0.5 rounded-md bg-foreground/[0.05] p-0.5"
+      >
+        {VIEW_OPTIONS.map(({ value, label, shortcut, icon: Icon }) => (
+          <Tip key={value} label={label} shortcut={shortcut}>
+            <button
+              type="button"
+              aria-label={label}
+              aria-pressed={viewMode === value}
+              onClick={() => setViewMode(value)}
+              className={cn(
+                plainIconButton,
+                "size-7 rounded-sm [&_svg]:size-3.5",
+                viewMode === value && "bg-background text-foreground ring-1 ring-border/60",
+              )}
+            >
+              <Icon />
+            </button>
+          </Tip>
+        ))}
+      </div>
+
       <DropdownMenu>
         <Tip label="Sort photos">
           <DropdownMenuTrigger asChild>
@@ -335,6 +384,17 @@ export function TitleBar({
             <DirectionIcon className="size-3.5 text-muted-foreground" />
             {directionLabel}
           </DropdownMenuItem>
+          {allPhotos ? (
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuCheckboxItem
+                checked={groupByFolder}
+                onCheckedChange={(checked) => setGroupByFolder(checked === true)}
+              >
+                Group by folder
+              </DropdownMenuCheckboxItem>
+            </>
+          ) : null}
         </DropdownMenuContent>
       </DropdownMenu>
 

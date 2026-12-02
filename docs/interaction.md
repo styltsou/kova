@@ -51,12 +51,25 @@ They only move grid *focus* to the photo being shown, so closing returns to that
 | Ctrl+Z | Undo the last file action: move to Trash, quick rotate, or a saved edit (works in the viewer too, and after the toast is gone) |
 | Ctrl+A | Select everything |
 | Alt+←/→ | Back / forward through folder history |
-| F5 | Refresh |
+| F5 | Refresh (in All photos: search the tree again) |
+| Ctrl+1 / Ctrl+2 | Folders view / All photos |
 | Ctrl+O, Ctrl+B | Open folder, toggle sidebar |
 
 The viewer owns the keyboard while open (grid shortcuts are ignored except Ctrl+O). Its key
 handler runs in the capture phase and stops propagation, because the grid's window shortcuts
 re-register as the listing changes and their order is not stable.
+
+## Folders and All photos
+
+- A two-option segmented control (**Folders** | **All photos**) sits just left of the sort button.
+  **Ctrl+1** / **Ctrl+2** do the same; both are ignored while the viewer is open. The choice is
+  global and persisted. Switching views clears the selection.
+- All photos shows every photo under the folder in the breadcrumb, with no folder tiles. It has its
+  own sort (Name, ascending, by default) and a **Group by folder** checkbox in the sort menu (on by
+  default). With it off, a tile's hover caption reads `folder · name`.
+- The viewer steps through photos in grid order, across folders. Its info panel's **Folder** row
+  shows the relative path and opens that folder, staying in All photos (for the open folder's own
+  photos it returns to the grid).
 
 ## Grid zoom
 
@@ -93,7 +106,7 @@ to reset, and the main menu. There is no zoom slider.
 
 - The window is frameless; `TitleBar` draws everything. Left to right: main menu, sidebar
   toggle, back/forward, plain breadcrumb (no hover background; the folder name is the page's
-  only `h1`), a separate pin button, activity, sort, theme, window controls.
+  only `h1`), a separate pin button, activity, view toggle, sort, theme, window controls.
 - There is **no "up one folder" button** (the breadcrumb covers it), **no Folio logo**, **no
   second title row**, and **no bottom status bar**.
 - Transient state (selection count, background work, live-update failure) appears only in the

@@ -43,6 +43,12 @@ export function useAppShortcuts({ items, onOpenFolder }: AppShortcutOptions): vo
 
       if (isEditableTarget(event.target)) return;
 
+      if (modifier && (key === "1" || key === "2")) {
+        event.preventDefault();
+        store.setViewMode(key === "1" ? "folders" : "allPhotos");
+        return;
+      }
+
       if (modifier && key === "b") {
         event.preventDefault();
         store.toggleSidebar();
@@ -101,7 +107,8 @@ export function useAppShortcuts({ items, onOpenFolder }: AppShortcutOptions): vo
 
       if (event.key === "F5" && !event.shiftKey) {
         event.preventDefault();
-        void queryClient.invalidateQueries({ queryKey: ["folder", store.currentFolder] });
+        if (store.viewMode === "allPhotos") store.refreshTree();
+        else void queryClient.invalidateQueries({ queryKey: ["folder", store.currentFolder] });
       }
     };
 

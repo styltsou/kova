@@ -9,6 +9,7 @@ import {
   formatShutter,
 } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { useUIStore } from "@/stores/ui-store";
 import type { ExifDetails, FileEntry, ImageMeta } from "@/types/gallery";
 
 interface InfoPanelProps {
@@ -34,14 +35,40 @@ export function InfoPanel({
   onCopyPath,
   copyIcon,
 }: InfoPanelProps) {
-  const rows: Array<[string, string]> = entry
+  // All photos entries carry their folder relative to the open one; Folders entries do not.
+  const relative =
+    entry && "folder" in entry && typeof entry.folder === "string" ? entry.folder : null;
+  const directory = entry ? entry.path.slice(0, entry.path.length - entry.name.length - 1) : "";
+  const directoryName = basename(directory) || "/";
+
+  const openDirectory = () => {
+    const store = useUIStore.getState();
+    // The open folder's own photos are already on show: just return to the grid.
+    if (relative === "") store.closeViewer();
+    else store.navigateTo(directory);
+  };
+
+  const rows: Array<[string, ReactNode]> = entry
     ? [
         ["Name", entry.name],
         ["Dimensions", meta ? `${meta.width} × ${meta.height}` : "—"],
         ["Size", formatBytes(entry.size)],
         ["Date taken", meta?.dateTakenMs != null ? formatDateTime(meta.dateTakenMs) : "—"],
         ["Modified", formatDateTime(entry.modifiedAtMs)],
-        ["Folder", basename(entry.path.slice(0, entry.path.length - entry.name.length - 1)) || "/"],
+        [
+          "Folder",
+          relative === null ? (
+            directoryName
+          ) : (
+            <button
+              type="button"
+              onClick={openDirectory}
+              className="rounded-sm text-left break-words text-folio-accent outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring/60"
+            >
+              {relative === "" ? directoryName : relative.split("/").join(" › ")}
+            </button>
+          ),
+        ],
       ]
     : [];
 

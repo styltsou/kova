@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { FolderOpen, Images } from "lucide-react";
 import { Activity } from "@/app/Activity";
 import { Sidebar } from "@/app/Sidebar";
@@ -7,7 +8,7 @@ import { Toaster } from "@/components/shared/toaster";
 import { useToastStore } from "@/features/trash/toast-store";
 import { WindowResizeHandles } from "@/components/shared/window-resize-handles";
 import { GalleryView } from "@/features/grid/GalleryView";
-import { buildGalleryItems, imagePaths, itemPath } from "@/features/grid/items";
+import { buildGalleryItems, buildTreeItems, imagePaths, itemPath } from "@/features/grid/items";
 import { Viewer } from "@/features/viewer/Viewer";
 import { useAppShortcuts } from "@/hooks/use-app-shortcuts";
 import { useEditProgressEvents } from "@/hooks/use-edit-progress";
@@ -16,6 +17,8 @@ import { useFolderListing, useSpecialDirs } from "@/hooks/use-folder-listing";
 import { useMetadata } from "@/hooks/use-metadata";
 import { useMetadataProgress, useThumbProgress } from "@/hooks/use-progress-events";
 import { useThemeSync } from "@/hooks/use-theme-sync";
+import { useTreeListing } from "@/hooks/use-tree-listing";
+import { useVisibleMetadata } from "@/hooks/use-visible-metadata";
 import { useWindowState } from "@/hooks/use-window-state";
 import { errorMessage } from "@/lib/bindings";
 import { parentPath } from "@/lib/format";
@@ -43,18 +46,62 @@ export function AppShell() {
   );
 
   const dirsQuery = useSpecialDirs();
-  const listingQuery = useFolderListing(currentFolder, sort);
+  const allPhotos = useUIStore((state) => state.viewMode === "allPhotos");
+  const treeSortKey = useUIStore((state) => state.treeSortKey);
+  const treeSortDirection = useUIStore((state) => state.treeSortDirection);
+  const groupByFolder = useUIStore((state) => state.groupByFolder);
+  const treeSort = useMemo<SortOptions>(
+    () => ({ key: treeSortKey, direction: treeSortDirection }),
+    [treeSortKey, treeSortDirection],
+  );
+
+  // Refreshing All photos closes the session for one render and opens a new one.
+  const treeRefresh = useUIStore((state) => state.treeRefresh);
+  const [seenRefresh, setSeenRefresh] = useState(treeRefresh);
+  useEffect(() => setSeenRefresh(treeRefresh), [treeRefresh]);
+  const tree = useTreeListing(
+    currentFolder,
+    treeSort,
+    groupByFolder,
+    allPhotos && seenRefresh === treeRefresh,
+  );
+
+  // `list_folder` would close the tree session, so Folders reads nothing while All photos shows.
+  // Its cached listings are marked stale so that returning re-reads them and restarts watching.
+  const queryClient = useQueryClient();
+  useEffect(() => {
+    if (allPhotos) void queryClient.invalidateQueries({ queryKey: ["folder"] });
+  }, [allPhotos, queryClient]);
+  const listingQuery = useFolderListing(allPhotos ? null : currentFolder, sort);
 
   const listing = listingQuery.data;
   const baseItems = useMemo(() => buildGalleryItems(listing), [listing]);
   const paths = useMemo(() => imagePaths(baseItems), [baseItems]);
-  const metadataQuery = useMetadata(listing?.path ?? currentFolder, paths);
-  const metadata = metadataQuery.data;
-
-  const items = useMemo(
-    () => sortGalleryItems(baseItems, sort, metadata),
-    [baseItems, sort, metadata],
+  const metadataQuery = useMetadata(allPhotos ? null : (listing?.path ?? currentFolder), paths);
+  const folderMetadata = metadataQuery.data;
+  const folderItems = useMemo(
+    () => sortGalleryItems(baseItems, sort, folderMetadata),
+    [baseItems, sort, folderMetadata],
   );
+
+  // All photos: Rust's order is final, and details are read only for what is on screen.
+  const treeItems = useMemo(() => buildTreeItems(tree.entries), [tree.entries]);
+  const treeVersions = useMemo(
+    () => new Map(tree.entries.map((entry) => [entry.path, entry.modifiedAtMs])),
+    [tree.entries],
+  );
+  const [visiblePaths, setVisiblePaths] = useState<string[]>([]);
+  const wantedPaths = useMemo(() => {
+    if (!allPhotos) return [];
+    return viewerPath ? [viewerPath, ...visiblePaths] : visiblePaths;
+  }, [allPhotos, viewerPath, visiblePaths]);
+  const treeMetadata = useVisibleMetadata(wantedPaths, treeVersions);
+
+  const items = allPhotos ? treeItems : folderItems;
+  const metadata = allPhotos ? treeMetadata : folderMetadata;
+  const scanning = allPhotos && tree.status === "scanning";
+  // While a search is running the rows are partial, so nothing is dropped from the selection.
+  const itemsComplete = !allPhotos || tree.status === "ready";
 
   const viewerImages = useMemo(
     () => items.flatMap((item): FileEntry[] => (item.kind === "image" ? [item.entry] : [])),
@@ -63,7 +110,9 @@ export function AppShell() {
 
   const itemsRef = useRef(items);
   itemsRef.current = items;
-  const metadataProgress = useMetadataProgress(listing?.path ?? currentFolder);
+  const metadataProgress = useMetadataProgress(
+    (allPhotos ? tree.root : listing?.path) ?? currentFolder,
+  );
   const thumbPending = useThumbProgress();
   const editProgress = useEditProgressEvents();
 
@@ -89,6 +138,7 @@ export function AppShell() {
 
   // A folder change or watcher update can remove items; selection never points at a ghost.
   useEffect(() => {
+    if (!itemsComplete) return;
     const state = useUIStore.getState();
     const currentItems = itemsRef.current;
     state.pruneSelection(currentItems.map(itemPath));
@@ -96,29 +146,38 @@ export function AppShell() {
     if (focused && !currentItems.some((item) => itemPath(item) === focused)) {
       state.setFocusedPath(null);
     }
-  }, [items]);
+  }, [items, itemsComplete]);
 
   useAppShortcuts({ items, onOpenFolder: openFolderDialog });
   useLaunchTarget();
 
   // "Open with" a photo: open it in the viewer once its folder's listing has arrived, so the
   // viewer never briefly reports it missing. If the listing does not contain it, say so.
+  const loadedPath = allPhotos
+    ? tree.status === "ready"
+      ? tree.root
+      : null
+    : listingQuery.isFetching
+      ? null
+      : (listing?.path ?? null);
   useEffect(() => {
-    if (!pendingOpenPath || !listing || listingQuery.isFetching) return;
-    if (parentPath(pendingOpenPath) !== listing.path) return;
+    if (!pendingOpenPath || !loadedPath) return;
+    if (parentPath(pendingOpenPath) !== loadedPath) return;
     const store = useUIStore.getState();
     store.clearPendingOpen();
-    if (listing.images.some((image) => image.path === pendingOpenPath)) {
+    if (itemsRef.current.some((item) => itemPath(item) === pendingOpenPath)) {
       store.openViewer(pendingOpenPath);
     } else {
       useToastStore.getState().show({ kind: "error", message: "That photo could not be found." });
     }
-  }, [pendingOpenPath, listing, listingQuery.isFetching]);
+  }, [pendingOpenPath, loadedPath, items]);
 
   const home = dirsQuery.data?.home ?? null;
-  const listingError = listingQuery.error
+  const folderError = listingQuery.error
     ? { code: "error", message: errorMessage(listingQuery.error) }
     : null;
+  const listingError = allPhotos ? (tree.status === "error" ? tree.error : null) : folderError;
+  const shownPath = (allPhotos ? tree.root : listing?.path) ?? currentFolder;
 
   return (
     <div
@@ -138,6 +197,8 @@ export function AppShell() {
             metadataProgress={metadataProgress}
             thumbPending={thumbPending}
             editProgress={editProgress}
+            findingCount={scanning ? Math.max(tree.progress.images, tree.entries.length) : null}
+            liveOff={allPhotos && !tree.live}
           />
         }
       />
@@ -153,14 +214,25 @@ export function AppShell() {
           />
 
           <main className="flex min-w-0 flex-1 flex-col">
+            {allPhotos && tree.truncated ? (
+              <p role="status" className="border-b border-border/60 px-3 py-1.5 text-xs">
+                Showing the first {tree.entries.length.toLocaleString()} photos. Open a subfolder to
+                see the rest.
+              </p>
+            ) : null}
             {currentFolder ? (
               <GalleryView
-                folderPath={listing?.path ?? currentFolder}
+                folderPath={shownPath ?? currentFolder}
                 items={items}
                 metadata={metadata}
-                isLoading={listingQuery.isLoading}
+                isLoading={allPhotos ? scanning : listingQuery.isLoading}
                 error={listingError}
-                onRetry={() => void listingQuery.refetch()}
+                onRetry={() => {
+                  if (allPhotos) useUIStore.getState().refreshTree();
+                  else void listingQuery.refetch();
+                }}
+                allPhotos={allPhotos}
+                onVisiblePathsChange={allPhotos ? setVisiblePaths : undefined}
                 onOpenFolder={navigateTo}
                 onOpenFolderDialog={openFolderDialog}
               />

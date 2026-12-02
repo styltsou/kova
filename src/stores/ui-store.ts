@@ -12,12 +12,21 @@ export const DEFAULT_THUMBNAIL_SIZE = 180;
 const MAX_RECENT_FOLDERS = 5;
 const MAX_HISTORY = 50;
 
+export type ViewMode = "folders" | "allPhotos";
+
 export interface UIState {
   sidebarCollapsed: boolean;
   theme: ThemeMode;
   thumbnailSize: number;
   sortKey: SortKey;
   sortDirection: SortDirection;
+  viewMode: ViewMode;
+  /** All photos keeps its own sort, so changing it never disturbs Folders view. */
+  treeSortKey: SortKey;
+  treeSortDirection: SortDirection;
+  groupByFolder: boolean;
+  /** Bumped to ask All photos to search again. Transient. */
+  treeRefresh: number;
   currentFolder: string | null;
   history: string[];
   historyIndex: number;
@@ -38,6 +47,11 @@ export interface UIState {
   resetThumbnailSize: () => void;
   setSortKey: (key: SortKey) => void;
   toggleSortDirection: () => void;
+  setViewMode: (mode: ViewMode) => void;
+  setTreeSortKey: (key: SortKey) => void;
+  toggleTreeSortDirection: () => void;
+  setGroupByFolder: (grouped: boolean) => void;
+  refreshTree: () => void;
   navigateTo: (path: string, options?: { replace?: boolean }) => void;
   initializeFolder: (path: string) => void;
   goBack: () => void;
@@ -65,6 +79,11 @@ export const INITIAL_UI_STATE = {
   thumbnailSize: DEFAULT_THUMBNAIL_SIZE,
   sortKey: "name" as SortKey,
   sortDirection: "asc" as SortDirection,
+  viewMode: "folders" as ViewMode,
+  treeSortKey: "name" as SortKey,
+  treeSortDirection: "asc" as SortDirection,
+  groupByFolder: true,
+  treeRefresh: 0,
   currentFolder: null,
   history: [] as string[],
   historyIndex: -1,
@@ -107,6 +126,27 @@ export const useUIStore = create<UIState>()(
         set((state) => ({
           sortDirection: state.sortDirection === "asc" ? "desc" : "asc",
         })),
+      // The two views show different items, so a selection never carries across.
+      setViewMode: (viewMode) =>
+        set((state) =>
+          state.viewMode === viewMode
+            ? state
+            : { viewMode, selectedPaths: [], anchorPath: null, focusedPath: null },
+        ),
+      setTreeSortKey: (treeSortKey) =>
+        set((state) => ({
+          treeSortKey,
+          treeSortDirection:
+            state.treeSortKey === treeSortKey
+              ? state.treeSortDirection
+              : defaultDirection(treeSortKey),
+        })),
+      toggleTreeSortDirection: () =>
+        set((state) => ({
+          treeSortDirection: state.treeSortDirection === "asc" ? "desc" : "asc",
+        })),
+      setGroupByFolder: (groupByFolder) => set({ groupByFolder }),
+      refreshTree: () => set((state) => ({ treeRefresh: state.treeRefresh + 1 })),
       navigateTo: (path, options) =>
         set((state) => {
           if (state.currentFolder === path && state.history.length > 0) {
@@ -236,7 +276,7 @@ export const useUIStore = create<UIState>()(
     }),
     {
       name: "folio-ui",
-      version: 2,
+      version: 3,
       storage: createJSONStorage(() => localStorage),
       partialize: (state) => ({
         sidebarCollapsed: state.sidebarCollapsed,
@@ -244,11 +284,22 @@ export const useUIStore = create<UIState>()(
         thumbnailSize: state.thumbnailSize,
         sortKey: state.sortKey,
         sortDirection: state.sortDirection,
+        viewMode: state.viewMode,
+        treeSortKey: state.treeSortKey,
+        treeSortDirection: state.treeSortDirection,
+        groupByFolder: state.groupByFolder,
         currentFolder: state.currentFolder,
         pinnedFolders: state.pinnedFolders,
         recentFolders: state.recentFolders,
       }),
-      migrate: (persisted) => persisted as Partial<UIState>,
+      // Version 3 added the All photos settings; everything saved earlier is kept.
+      migrate: (persisted) => ({
+        viewMode: INITIAL_UI_STATE.viewMode,
+        treeSortKey: INITIAL_UI_STATE.treeSortKey,
+        treeSortDirection: INITIAL_UI_STATE.treeSortDirection,
+        groupByFolder: INITIAL_UI_STATE.groupByFolder,
+        ...(persisted as Partial<UIState>),
+      }),
     },
   ),
 );
