@@ -8,10 +8,20 @@ edition = "2024"
 license = "MIT"
 authors = []
 
-# Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
+# Builds are tuned to be light on memory and disk. See "Builds" in README.md.
+
+# Testing: `tauri:dev`, `cargo test`, `cargo clippy`. No debug info and no incremental cache,
+# which together were most of a 12 GB target directory. Panics still report file and line.
+[profile.dev]
+debug = 0
+incremental = false
+
+# Installing: `install:local`. Still fully optimized, but without whole-program LTO, which needs
+# far more memory and time for a somewhat smaller binary.
 [profile.release]
-codegen-units = 1
-lto = true
 opt-level = 3
+lto = false
+codegen-units = 16
+incremental = false
 panic = "abort"
 strip = true

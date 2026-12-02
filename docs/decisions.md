@@ -330,3 +330,17 @@ Recursive scans are allowed only in All photos view, only under the open folder,
 symlinks, and are bounded and cancellable. Rust owns sorting and grouping; rows stream in compact
 chunks over a Tauri `Channel`; image bytes still use only `thumb://` and `media://`.
 `docs/interaction.md` is updated by the later UI tasks together with their tests.
+
+## 2026-12-02 — Light build profiles
+
+**Decision:** Dev builds carry no debug info and no incremental cache. Release builds drop
+whole-program LTO and single codegen unit. Cargo runs 4 jobs at most.
+
+**Context:** `target/` had grown to 12 GB and builds ran the 15 GB development machine out of
+memory. The human asked for builds to be kept as light as possible.
+
+**Alternatives considered:** Environment variables per command (easy to forget); thin LTO.
+
+**Consequences:** Less memory and disk, and faster release builds. Expected costs: a somewhat
+larger installed binary, no symbols in a debugger, and a recompile of both workspace crates on
+each Rust change.

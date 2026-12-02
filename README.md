@@ -41,6 +41,18 @@ bun run tauri:build
 
 Use only `bun`, `bunx`, and `bun run` for JavaScript/TypeScript tooling.
 
+## Builds
+
+| Goal | Command | Cargo profile |
+| --- | --- | --- |
+| Try the app while working on it | `bun run tauri:dev` | dev: unoptimized, no debug info |
+| Run every required check once | `bun run check` | dev |
+| Install for daily use | `bun run install:local` | release: optimized, no LTO |
+| Free disk space | `bun run clean` | removes all build output |
+
+`.cargo/config.toml` limits Cargo to 4 parallel jobs so builds do not exhaust memory. Run
+`bun run clean` when `target/` grows large; the next build then starts from scratch.
+
 ## Install locally
 
 ```bash

@@ -1,0 +1,5 @@
+# Keep builds light on a 16-thread, 15 GB desktop that is also running a browser.
+# Cargo would otherwise start one compiler per thread. Override for one run with
+# CARGO_BUILD_JOBS=16.
+[build]
+jobs = 4
