@@ -1,6 +1,6 @@
 import { motion } from "motion/react";
 import type { ReactNode } from "react";
-import { Clock3, Download, FolderOpen, House, Image, Monitor, Pin, Scan, X } from "lucide-react";
+import { Download, FolderOpen, House, Image, Monitor, Pin, Scan, X } from "lucide-react";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Tip } from "@/components/ui/tooltip";
 import { basename, displayPath } from "@/lib/format";
@@ -47,14 +47,16 @@ function SidebarLink({
   muted,
   onClick,
   onRemove,
+  removeLabel,
 }: {
   active: boolean;
-  icon: LucideIcon;
+  icon?: LucideIcon;
   label: string;
   title?: string;
   muted?: boolean;
   onClick: () => void;
   onRemove?: () => void;
+  removeLabel?: string;
 }) {
   return (
     <div className="group/row relative">
@@ -73,21 +75,23 @@ function SidebarLink({
                 : "text-foreground/80 hover:text-foreground",
           )}
         >
-          <Icon
-            className={cn(
-              "size-4 shrink-0",
-              active ? "text-folio-accent" : "text-muted-foreground",
-            )}
-            strokeWidth={1.75}
-          />
+          {Icon ? (
+            <Icon
+              className={cn(
+                "size-4 shrink-0",
+                active ? "text-folio-accent" : "text-muted-foreground",
+              )}
+              strokeWidth={1.75}
+            />
+          ) : null}
           <span className="truncate">{label}</span>
         </button>
       </Tip>
       {onRemove ? (
-        <Tip label={`Unpin ${label}`} side="right">
+        <Tip label={removeLabel ?? `Unpin ${label}`} side="right">
           <button
             type="button"
-            aria-label={`Unpin ${label}`}
+            aria-label={removeLabel ?? `Unpin ${label}`}
             onClick={onRemove}
             className="absolute right-1.5 top-1/2 flex size-5 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground opacity-0 outline-none transition-opacity hover:bg-foreground/[0.08] hover:text-foreground group-hover/row:opacity-100 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring/60"
           >
@@ -113,6 +117,7 @@ export function Sidebar({ dirs, currentFolder, onNavigate, onOpenFolder }: Sideb
   const pinnedFolders = useUIStore((state) => state.pinnedFolders);
   const recentFolders = useUIStore((state) => state.recentFolders);
   const togglePinned = useUIStore((state) => state.togglePinned);
+  const removeRecentFolder = useUIStore((state) => state.removeRecentFolder);
   const home = dirs?.home ?? null;
 
   const placeItems = places(dirs);
@@ -180,10 +185,11 @@ export function Sidebar({ dirs, currentFolder, onNavigate, onOpenFolder }: Sideb
                       <SidebarLink
                         key={path}
                         active={currentFolder === path}
-                        icon={Clock3}
                         label={basename(path)}
                         title={displayPath(path, home)}
                         onClick={() => onNavigate(path)}
+                        onRemove={() => removeRecentFolder(path)}
+                        removeLabel={`Remove ${basename(path)} from Recent`}
                       />
                     ))}
                   </Section>
