@@ -7,6 +7,7 @@
 //! user opened it explicitly.
 
 use std::cmp::Ordering;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering as AtomicOrdering};
@@ -228,7 +229,7 @@ fn worker(shared: &Shared<'_>) -> Vec<TreeImage> {
             }
         };
 
-        let (images, subdirs) = read_one_dir(shared, &path, id);
+        let (images, subdirs) = read_one_dir(&shared.skipped, &path, id);
 
         let mut stop = false;
         let reserved = reserve_images(shared, images.len());
@@ -282,13 +283,17 @@ fn reserve_images(shared: &Shared<'_>, wanted: usize) -> usize {
 
 type SubDirs = Vec<(String, PathBuf)>;
 
+fn skipped_dir_name(name: &str) -> bool {
+    name.starts_with('.') || name == "node_modules" || name == "__pycache__"
+}
+
 /// Read one directory: the supported images it holds and the subdirectories worth visiting.
 /// A folder holding `.nomedia` yields nothing, and its subtree is not visited.
-fn read_one_dir(shared: &Shared<'_>, path: &Path, id: u32) -> (Vec<TreeImage>, SubDirs) {
+fn read_one_dir(skipped: &AtomicUsize, path: &Path, id: u32) -> (Vec<TreeImage>, SubDirs) {
     let is_root = id == 0;
     let Ok(entries) = fs::read_dir(path) else {
         if !is_root {
-            shared.skipped.fetch_add(1, AtomicOrdering::Relaxed);
+            skipped.fetch_add(1, AtomicOrdering::Relaxed);
         }
         return (Vec::new(), Vec::new());
     };
@@ -308,7 +313,7 @@ fn read_one_dir(shared: &Shared<'_>, path: &Path, id: u32) -> (Vec<TreeImage>, S
         let file_name = entry.file_name();
         let Some(name) = file_name.to_str() else {
             if file_type.is_dir() || file_type.is_file() {
-                shared.skipped.fetch_add(1, AtomicOrdering::Relaxed);
+                skipped.fetch_add(1, AtomicOrdering::Relaxed);
             }
             continue;
         };
@@ -320,7 +325,7 @@ fn read_one_dir(shared: &Shared<'_>, path: &Path, id: u32) -> (Vec<TreeImage>, S
         }
 
         if file_type.is_dir() {
-            if name != "node_modules" && name != "__pycache__" {
+            if !skipped_dir_name(name) {
                 subdirs.push((name.to_owned(), entry.path()));
             }
             continue;
@@ -420,6 +425,323 @@ pub fn tree_image_path(listing: &TreeListing, image: &TreeImage) -> PathBuf {
         listing.root.join(&image.name)
     } else {
         listing.root.join(dir).join(&image.name)
+    }
+}
+
+/// Rows to add after one anchor row.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TreeInsert {
+    /// The row these follow; `None` is the start of the listing.
+    pub after: Option<PathBuf>,
+    pub images: Vec<TreeImage>,
+}
+
+/// What [`apply_changes`] did to a listing. To bring a copy of the old order up to date, drop
+/// `removed`, then apply every insert. A changed file is both removed and inserted.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct TreeDelta {
+    /// Entries appended to [`TreeListing::dirs`].
+    pub dirs: Vec<String>,
+    pub removed: Vec<PathBuf>,
+    pub inserted: Vec<TreeInsert>,
+}
+
+impl TreeDelta {
+    /// Removed plus inserted rows.
+    pub fn rows(&self) -> usize {
+        self.removed.len() + self.inserted.iter().map(|i| i.images.len()).sum::<usize>()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.dirs.is_empty() && self.rows() == 0
+    }
+}
+
+/// Bring `listing`, already ordered by `sort`, up to date after `changed_paths` (absolute,
+/// under the root) changed. Only the parents of changed files are re-read; a changed directory,
+/// a new one, or one whose `.nomedia` changed is re-read with everything under it. The root
+/// path itself stands for the whole tree.
+pub fn apply_changes(
+    listing: &mut TreeListing,
+    sort: TreeSort,
+    changed_paths: &[PathBuf],
+    options: &TreeOptions,
+) -> TreeDelta {
+    let mut ids: HashMap<String, u32> = listing.dirs.iter().cloned().zip(0u32..).collect();
+    let (deep, shallow) = classify_changes(&listing.root, &ids, changed_paths);
+
+    let mut rescan = Rescan {
+        root: &listing.root,
+        dirs: &mut listing.dirs,
+        ids: &mut ids,
+        max_dirs: options.max_dirs,
+        visited: HashSet::new(),
+        found: Vec::new(),
+        skipped: AtomicUsize::new(0),
+        truncated: false,
+        delta_dirs: Vec::new(),
+    };
+    for rel in &deep {
+        if dir_is_visible(rescan.root, rel) {
+            rescan.walk(rel.clone());
+        }
+    }
+    for rel in shallow {
+        if has_ancestor_in(&deep, &rel) || !rescan.visited.insert(rel.clone()) {
+            continue;
+        }
+        for child in rescan.read(&rel) {
+            if !rescan.ids.contains_key(&child) {
+                rescan.walk(child);
+            }
+        }
+    }
+    let Rescan {
+        visited,
+        found,
+        truncated,
+        delta_dirs,
+        ..
+    } = rescan;
+    listing.truncated |= truncated;
+
+    // Only images of re-read directories, or of ones under a vanished subtree, can differ.
+    let affected: Vec<bool> = listing
+        .dirs
+        .iter()
+        .map(|rel| visited.contains(rel) || has_ancestor_in(&deep, rel))
+        .collect();
+
+    let old: HashMap<(u32, &str), usize> = listing
+        .images
+        .iter()
+        .enumerate()
+        .filter(|(_, image)| affected[image.dir as usize])
+        .map(|(index, image)| ((image.dir, image.name.as_str()), index))
+        .collect();
+    let mut unchanged = HashSet::new();
+    let mut fresh = Vec::new();
+    for image in found {
+        match old.get(&(image.dir, image.name.as_str())) {
+            Some(&index) if same_file(&listing.images[index], &image) => {
+                unchanged.insert(index);
+            }
+            _ => fresh.push(image),
+        }
+    }
+    let gone: HashSet<usize> = old
+        .into_values()
+        .filter(|index| !unchanged.contains(index))
+        .collect();
+
+    let mut delta = TreeDelta {
+        dirs: delta_dirs,
+        ..TreeDelta::default()
+    };
+    let room = options
+        .max_images
+        .saturating_sub(listing.images.len() - gone.len());
+    if fresh.len() > room {
+        fresh.truncate(room);
+        listing.truncated = true;
+    }
+    if gone.is_empty() && fresh.is_empty() {
+        return delta;
+    }
+    delta.removed = listing
+        .images
+        .iter()
+        .enumerate()
+        .filter(|(index, _)| gone.contains(index))
+        .map(|(_, image)| tree_image_path(listing, image))
+        .collect();
+    let mut index = 0;
+    listing.images.retain(|_| {
+        index += 1;
+        !gone.contains(&(index - 1))
+    });
+    let added: HashSet<(u32, String)> = fresh
+        .iter()
+        .map(|image| (image.dir, image.name.clone()))
+        .collect();
+    listing.images.append(&mut fresh);
+    // The order is total, so rows that stayed keep their relative order.
+    sort_tree(listing, sort);
+
+    if added.is_empty() {
+        return delta;
+    }
+    let mut anchor: Option<&TreeImage> = None;
+    let mut open = false;
+    for image in &listing.images {
+        if added.contains(&(image.dir, image.name.clone())) {
+            if !open {
+                delta.inserted.push(TreeInsert {
+                    after: anchor.map(|anchor| tree_image_path(listing, anchor)),
+                    images: Vec::new(),
+                });
+                open = true;
+            }
+            if let Some(insert) = delta.inserted.last_mut() {
+                insert.images.push(image.clone());
+            }
+        } else {
+            anchor = Some(image);
+            open = false;
+        }
+    }
+    delta
+}
+
+fn same_file(old: &TreeImage, new: &TreeImage) -> bool {
+    old.size == new.size && old.modified_at_ms == new.modified_at_ms && old.kind == new.kind
+}
+
+/// Split changed paths into directories to re-read with their subtrees, and directories to
+/// re-read alone. Both are relative to the root.
+fn classify_changes(
+    root: &Path,
+    ids: &HashMap<String, u32>,
+    changed_paths: &[PathBuf],
+) -> (HashSet<String>, HashSet<String>) {
+    let mut deep = HashSet::new();
+    let mut shallow = HashSet::new();
+    for path in changed_paths {
+        let Ok(relative) = path.strip_prefix(root) else {
+            continue;
+        };
+        if relative.as_os_str().is_empty() {
+            deep.insert(String::new());
+            continue;
+        }
+        let parent = relative.parent().and_then(Path::to_str);
+        let (Some(parent), Some(name)) = (parent, path.file_name().and_then(|name| name.to_str()))
+        else {
+            continue;
+        };
+        if parent
+            .split('/')
+            .any(|part| !part.is_empty() && skipped_dir_name(part))
+        {
+            continue;
+        }
+        if name == NOMEDIA {
+            deep.insert(parent.to_owned());
+            continue;
+        }
+        if name.starts_with('.') {
+            continue;
+        }
+        let rel = join_rel(parent, name);
+        let is_dir = fs::symlink_metadata(path).is_ok_and(|metadata| metadata.is_dir());
+        if is_dir || ids.contains_key(&rel) {
+            deep.insert(rel);
+        } else {
+            shallow.insert(parent.to_owned());
+        }
+    }
+    // A parent that is gone, hidden or not yet known is handled as a whole subtree.
+    shallow.retain(|rel| {
+        let alone = ids.contains_key(rel) && dir_is_visible(root, rel);
+        if !alone {
+            deep.insert(rel.clone());
+        }
+        alone
+    });
+    let all = deep.clone();
+    deep.retain(|rel| rel.is_empty() || !has_ancestor_in(&all, parent_rel(rel)));
+    (deep, shallow)
+}
+
+fn join_rel(parent: &str, name: &str) -> String {
+    if parent.is_empty() {
+        name.to_owned()
+    } else {
+        format!("{parent}/{name}")
+    }
+}
+
+fn parent_rel(rel: &str) -> &str {
+    rel.rsplit_once('/').map_or("", |(parent, _)| parent)
+}
+
+/// Whether `rel` or one of its ancestors (the root included) is in `set`.
+fn has_ancestor_in(set: &HashSet<String>, mut rel: &str) -> bool {
+    loop {
+        if set.contains(rel) {
+            return true;
+        }
+        if rel.is_empty() {
+            return false;
+        }
+        rel = parent_rel(rel);
+    }
+}
+
+/// Whether a scan of the tree would visit `rel` and list its images.
+fn dir_is_visible(root: &Path, rel: &str) -> bool {
+    let mut path = root.to_path_buf();
+    if rel.is_empty() {
+        return path.is_dir();
+    }
+    rel.split('/').all(|part| {
+        path.push(part);
+        !skipped_dir_name(part)
+            && fs::symlink_metadata(&path).is_ok_and(|metadata| metadata.is_dir())
+            && !fs::symlink_metadata(path.join(NOMEDIA)).is_ok_and(|metadata| metadata.is_file())
+    })
+}
+
+/// The single-threaded re-read behind [`apply_changes`].
+struct Rescan<'a> {
+    root: &'a Path,
+    dirs: &'a mut Vec<String>,
+    ids: &'a mut HashMap<String, u32>,
+    max_dirs: usize,
+    visited: HashSet<String>,
+    found: Vec<TreeImage>,
+    skipped: AtomicUsize,
+    truncated: bool,
+    delta_dirs: Vec<String>,
+}
+
+impl Rescan<'_> {
+    /// Read one directory, registering it if new; returns its subdirectories.
+    fn read(&mut self, rel: &str) -> Vec<String> {
+        let id = match self.ids.get(rel) {
+            Some(&id) => id,
+            None if self.dirs.len() >= self.max_dirs => {
+                self.truncated = true;
+                return Vec::new();
+            }
+            None => {
+                let id = self.dirs.len() as u32;
+                self.dirs.push(rel.to_owned());
+                self.delta_dirs.push(rel.to_owned());
+                self.ids.insert(rel.to_owned(), id);
+                id
+            }
+        };
+        let path = if rel.is_empty() {
+            self.root.to_path_buf()
+        } else {
+            self.root.join(rel)
+        };
+        let (mut images, subdirs) = read_one_dir(&self.skipped, &path, id);
+        self.found.append(&mut images);
+        subdirs
+            .into_iter()
+            .map(|(name, _)| join_rel(rel, &name))
+            .collect()
+    }
+
+    fn walk(&mut self, rel: String) {
+        let mut stack = vec![rel];
+        while let Some(rel) = stack.pop() {
+            if self.visited.insert(rel.clone()) {
+                stack.extend(self.read(&rel));
+            }
+        }
     }
 }
 
@@ -769,5 +1091,152 @@ mod tests {
                 Some(image.name.as_str())
             );
         }
+    }
+
+    fn by_name_grouped() -> TreeSort {
+        TreeSort {
+            sort: SortOptions {
+                key: SortKey::Name,
+                direction: SortDirection::Ascending,
+            },
+            group_by_folder: true,
+        }
+    }
+
+    fn paths(listing: &TreeListing) -> Vec<PathBuf> {
+        listing
+            .images
+            .iter()
+            .map(|image| tree_image_path(listing, image))
+            .collect()
+    }
+
+    /// What the frontend does with a delta.
+    fn apply_delta(
+        mut order: Vec<PathBuf>,
+        listing: &TreeListing,
+        delta: &TreeDelta,
+    ) -> Vec<PathBuf> {
+        order.retain(|path| !delta.removed.contains(path));
+        for insert in &delta.inserted {
+            let at = insert.after.as_ref().map_or(0, |after| {
+                order.iter().position(|path| path == after).expect("anchor") + 1
+            });
+            let rows = insert.images.iter().map(|i| tree_image_path(listing, i));
+            order.splice(at..at, rows);
+        }
+        order
+    }
+
+    /// Apply the changes, then check the delta and a fresh scan agree with the listing.
+    fn update(listing: &mut TreeListing, changed: &[&str]) -> TreeDelta {
+        let before = paths(listing);
+        let dirs_before = listing.dirs.clone();
+        let changed: Vec<PathBuf> = changed.iter().map(|rel| listing.root.join(rel)).collect();
+        let delta = apply_changes(
+            listing,
+            by_name_grouped(),
+            &changed,
+            &TreeOptions::default(),
+        );
+        assert_eq!(apply_delta(before, listing, &delta), paths(listing));
+        assert_eq!(listing.dirs, [dirs_before, delta.dirs.clone()].concat());
+        let mut fresh = scan(&listing.root, &TreeOptions::default());
+        sort_tree(&mut fresh, by_name_grouped());
+        assert_eq!(paths(&fresh), paths(listing));
+        delta
+    }
+
+    fn sorted_scan(root: &Path) -> TreeListing {
+        let mut listing = scan(root, &TreeOptions::default());
+        sort_tree(&mut listing, by_name_grouped());
+        listing
+    }
+
+    #[test]
+    fn changes_to_a_deep_photo_are_applied() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        for file in [
+            "a.jpg",
+            "x/y/z/b.jpg",
+            "x/y/z/d.jpg",
+            "x/y/z/deeper/e.jpg",
+            "z.jpg",
+        ] {
+            touch(temp.path(), file);
+        }
+        let mut listing = sorted_scan(temp.path());
+        let root = listing.root.clone();
+
+        touch(&root, "x/y/z/c.jpg");
+        touch(&root, "0.jpg");
+        let delta = update(&mut listing, &["x/y/z/c.jpg", "0.jpg"]);
+        assert_eq!(delta.rows(), 2);
+        assert_eq!(delta.inserted[0].after, None);
+
+        fs::write(root.join("x/y/z/b.jpg"), b"longer").expect("modify");
+        let delta = update(&mut listing, &["x/y/z/b.jpg"]);
+        assert_eq!(delta.removed, [root.join("x/y/z/b.jpg")]);
+        assert_eq!(delta.rows(), 2);
+
+        fs::remove_file(root.join("x/y/z/d.jpg")).expect("remove");
+        let delta = update(&mut listing, &["x/y/z/d.jpg"]);
+        assert_eq!(delta.removed, [root.join("x/y/z/d.jpg")]);
+        assert_eq!(delta.rows(), 1);
+
+        assert!(update(&mut listing, &["x/y/z/b.jpg", ".hidden"]).is_empty());
+    }
+
+    #[test]
+    fn whole_subfolders_come_and_go() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        touch(temp.path(), "a.jpg");
+        touch(temp.path(), "m/keep.jpg");
+        let mut listing = sorted_scan(temp.path());
+        let root = listing.root.clone();
+
+        touch(&root, "m/new/one.jpg");
+        touch(&root, "m/new/sub/two.jpg");
+        touch(&root, "m/new/node_modules/no.jpg");
+        // The new folder and a file inside it are reported together.
+        let delta = update(&mut listing, &["m/new", "m/new/sub/two.jpg", "m/keep.jpg"]);
+        assert_eq!(delta.dirs, ["m/new", "m/new/sub"]);
+        assert_eq!(delta.rows(), 2);
+
+        fs::remove_dir_all(root.join("m/new")).expect("remove");
+        let delta = update(&mut listing, &["m/new/sub/two.jpg", "m/new"]);
+        assert_eq!(delta.rows(), 2);
+        assert!(delta.dirs.is_empty());
+
+        // Recreated under the same name: the old dir id is reused.
+        touch(&root, "m/new/sub/three.jpg");
+        let delta = update(&mut listing, &["m/new"]);
+        assert!(delta.dirs.is_empty());
+        assert_eq!(delta.rows(), 1);
+
+        fs::rename(root.join("m"), root.join("n")).expect("rename");
+        update(&mut listing, &["m", "n"]);
+
+        // A lost-events report names the root.
+        touch(&root, "n/new/four.jpg");
+        update(&mut listing, &[""]);
+    }
+
+    #[test]
+    fn nomedia_hides_and_shows_a_folder() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        touch(temp.path(), "a.jpg");
+        touch(temp.path(), "p/b.jpg");
+        touch(temp.path(), "p/q/c.jpg");
+        let mut listing = sorted_scan(temp.path());
+        let root = listing.root.clone();
+
+        touch(&root, "p/.nomedia");
+        assert_eq!(update(&mut listing, &["p/.nomedia"]).removed.len(), 2);
+        touch(&root, "p/q/d.jpg");
+        assert!(update(&mut listing, &["p/q/d.jpg"]).is_empty());
+
+        fs::remove_file(root.join("p/.nomedia")).expect("remove");
+        assert_eq!(update(&mut listing, &["p/.nomedia"]).rows(), 3);
     }
 }

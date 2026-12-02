@@ -1,18 +1,24 @@
 //! The one "All photos" tree session: scan on a background thread, stream the listing over a
-//! Tauri channel, re-sort on request. Scanning and ordering live in `gallery-core`.
+//! Tauri channel, re-sort on request, keep it live. Scanning, ordering and watching live in
+//! `gallery-core`.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, mpsc};
 use std::thread;
 
+use gallery_core::tree::{TreeDelta, apply_changes};
+use gallery_core::watcher::{TreeWatchError, TreeWatcher};
 use gallery_core::{CoreError, TreeListing, TreeOptions, TreeSort, scan_tree, sort_tree};
 use tauri::ipc::Channel;
 
-use crate::dto::{ApiError, TreeMessageDto, tree_row};
+use crate::dto::{ApiError, TreeInsertDto, TreeLiveOffReasonDto, TreeMessageDto, tree_row};
 
 const CHUNK_ROWS: usize = 5_000;
+/// A larger delta is sent as a whole new listing.
+const MAX_DELTA_ROWS: usize = 5_000;
+const MAX_WATCHED_DIRS: usize = 10_000;
 
 struct SortState {
     wanted: TreeSort,
@@ -31,6 +37,7 @@ pub struct TreeSession {
     cancel: Arc<AtomicBool>,
     channel: Channel<TreeMessageDto>,
     generation: Arc<AtomicU32>,
+    watcher: Arc<Mutex<Option<TreeWatcher>>>,
 }
 
 impl TreeSession {
@@ -54,11 +61,18 @@ impl TreeSession {
             cancel: Arc::new(AtomicBool::new(false)),
             channel,
             generation: Arc::new(AtomicU32::new(1)),
+            watcher: Arc::new(Mutex::new(None)),
         }
     }
 
     pub fn cancel(&self) {
         self.cancel.store(true, Ordering::Relaxed);
+        self.stop_watching();
+    }
+
+    fn stop_watching(&self) {
+        let old = self.watcher.lock().ok().and_then(|mut slot| slot.take());
+        drop(old);
     }
 
     fn cancelled(&self) -> bool {
@@ -124,6 +138,103 @@ impl TreeSession {
         }
         // The sort may have changed while this thread was sorting.
         self.resort();
+        self.watch();
+    }
+
+    fn live_off(&self, reason: TreeLiveOffReasonDto) {
+        self.send(TreeMessageDto::LiveOff {
+            session: self.id,
+            reason,
+        });
+    }
+
+    /// Start live updates for the listing that was just sent.
+    fn watch(&self) {
+        let Some(dirs) = self.listing.lock().ok().map(|listing| listing.dirs.len()) else {
+            return;
+        };
+        if self.cancelled() {
+            return;
+        }
+        if dirs > MAX_WATCHED_DIRS {
+            return self.live_off(TreeLiveOffReasonDto::TooManyFolders);
+        }
+        // Re-reading happens on its own thread so the watcher's is never blocked. The thread
+        // ends when the watcher, and with it the sender, is dropped.
+        let (sender, receiver) = mpsc::channel::<Vec<PathBuf>>();
+        let watcher = match TreeWatcher::new(&self.root, move |paths| {
+            let _ = sender.send(paths);
+        }) {
+            Ok(watcher) => watcher,
+            Err(TreeWatchError::WatchLimit) => {
+                return self.live_off(TreeLiveOffReasonDto::WatchLimit);
+            }
+            Err(TreeWatchError::Other(_)) => return self.live_off(TreeLiveOffReasonDto::Error),
+        };
+        let limit = watcher.limit_flag();
+        let session = self.clone();
+        let spawned = thread::Builder::new()
+            .name("tree-live".into())
+            .spawn(move || {
+                while let Ok(mut paths) = receiver.recv() {
+                    paths.extend(receiver.try_iter().flatten());
+                    if session.cancelled() {
+                        return;
+                    }
+                    session.apply_live(&paths);
+                    if limit.load(Ordering::Relaxed) {
+                        session.stop_watching();
+                        return session.live_off(TreeLiveOffReasonDto::WatchLimit);
+                    }
+                }
+            });
+        if spawned.is_err() {
+            return self.live_off(TreeLiveOffReasonDto::Error);
+        }
+        if let Ok(mut slot) = self.watcher.lock()
+            && !self.cancelled()
+        {
+            *slot = Some(watcher);
+        }
+    }
+
+    /// Update the listing for changed paths and tell the frontend.
+    fn apply_live(&self, paths: &[PathBuf]) {
+        let Ok(mut listing) = self.listing.lock() else {
+            return;
+        };
+        let Some(applied) = self.sort.lock().ok().and_then(|sort| sort.applied) else {
+            return;
+        };
+        if self.cancelled() {
+            return;
+        }
+        let delta = apply_changes(&mut listing, applied, paths, &TreeOptions::default());
+        if delta.rows() > MAX_DELTA_ROWS {
+            self.generation.fetch_add(1, Ordering::Relaxed);
+            self.send_listing(&listing);
+        } else if !delta.is_empty() {
+            self.send_delta(delta);
+        }
+    }
+
+    fn send_delta(&self, delta: TreeDelta) {
+        // Every path in a listing is the UTF-8 root joined with UTF-8 names.
+        let text = |path: PathBuf| path.to_string_lossy().into_owned();
+        self.send(TreeMessageDto::Changed {
+            session: self.id,
+            generation: self.generation.load(Ordering::Relaxed),
+            dirs: delta.dirs,
+            removed: delta.removed.into_iter().map(text).collect(),
+            inserted: delta
+                .inserted
+                .into_iter()
+                .map(|insert| TreeInsertDto {
+                    after: insert.after.map(text),
+                    rows: insert.images.iter().map(tree_row).collect(),
+                })
+                .collect(),
+        });
     }
 
     fn send_listing(&self, listing: &TreeListing) {
@@ -440,5 +551,54 @@ mod tests {
         session.cancel();
         session.run();
         assert!(messages.lock().expect("messages").is_empty());
+    }
+
+    #[test]
+    fn live_changes_are_sent_as_a_delta_or_a_new_listing() {
+        let tree = TempTree::new("live");
+        fs::write(tree.0.join("sub/a.jpg"), b"x").expect("file");
+        let (channel, messages) = recording_channel();
+        let session = TreeSession::new(
+            3,
+            tree.0.clone(),
+            by_name(SortDirection::Ascending),
+            channel,
+        );
+        session.run();
+        // Drive updates by hand.
+        session.stop_watching();
+        let last = || {
+            messages
+                .lock()
+                .expect("messages")
+                .last()
+                .cloned()
+                .expect("message")
+        };
+
+        fs::write(tree.0.join("sub/b.jpg"), b"x").expect("file");
+        session.apply_live(&[tree.0.join("sub/b.jpg")]);
+        let changed = last();
+        assert_eq!(changed["type"], "changed");
+        assert_eq!(changed["generation"], 1);
+        let anchor = tree.0.join("sub/a.jpg");
+        assert_eq!(
+            changed["inserted"][0]["after"],
+            anchor.to_str().expect("utf-8")
+        );
+        assert_eq!(changed["inserted"][0]["rows"][0][1], "b.jpg");
+
+        fs::create_dir(tree.0.join("many")).expect("dir");
+        for index in 0..=MAX_DELTA_ROWS {
+            fs::write(tree.0.join(format!("many/{index}.jpg")), b"x").expect("file");
+        }
+        session.apply_live(&[tree.0.join("many")]);
+        let messages = messages.lock().expect("messages");
+        let begin = messages
+            .iter()
+            .rfind(|message| message["type"] == "begin")
+            .expect("begin");
+        assert_eq!(begin["generation"], 2);
+        assert_eq!(begin["total"], MAX_DELTA_ROWS + 3);
     }
 }
