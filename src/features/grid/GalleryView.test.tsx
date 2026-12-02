@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GalleryView } from "@/features/grid/GalleryView";
 import { computeGridLayout, GRID_GAP } from "@/features/grid/layout";
 import type { GalleryItem } from "@/features/grid/items";
+import { SECTION_HEADER_HEIGHT } from "@/features/grid/SectionHeader";
 import { useAppShortcuts } from "@/hooks/use-app-shortcuts";
 import { trashImages } from "@/lib/bindings";
 import { INITIAL_UI_STATE, useUIStore } from "@/stores/ui-store";
@@ -75,11 +76,13 @@ function rows(container: HTMLElement) {
 function expectContiguous(container: HTMLElement, tileSize: number) {
   const laidOut = rows(container);
   expect(laidOut.length).toBeGreaterThan(1);
-  laidOut.forEach((row, index) => {
-    expect(row.height).toBe(tileSize);
+  let top = laidOut[0]?.top ?? 0;
+  for (const row of laidOut) {
+    expect([tileSize, SECTION_HEADER_HEIGHT]).toContain(row.height);
     // No overlap and no stray gap: every row sits exactly one stride below the previous one.
-    expect(row.top).toBe((laidOut[0]?.top ?? 0) + index * (tileSize + GRID_GAP));
-  });
+    expect(row.top).toBe(top);
+    top += row.height === SECTION_HEADER_HEIGHT ? SECTION_HEADER_HEIGHT : tileSize + GRID_GAP;
+  }
 }
 
 describe("grid layout across window resizes", () => {
@@ -142,6 +145,91 @@ describe("grid layout across window resizes", () => {
       act(() => useUIStore.getState().setThumbnailSize(size));
       expectContiguous(container, computeGridLayout(1200, size).tileSize);
     }
+  });
+});
+
+describe("folder sections", () => {
+  // Sections of 1, 2, 3, ... photos, so headers fall at irregular rows.
+  const grouped: GalleryItem[] = Array.from({ length: 12 }, (_, section) =>
+    Array.from({ length: section + 1 }, (_, index): GalleryItem => {
+      const name = `${section}-${index}.jpg`;
+      const folder = section === 0 ? "" : `2024/trip-${section}`;
+      return {
+        kind: "image",
+        folder,
+        entry: {
+          path: `${FOLDER}/${folder}/${name}`,
+          name,
+          size: 1,
+          modifiedAtMs: 1,
+          kind: "jpeg",
+        },
+      };
+    }),
+  ).flat();
+
+  beforeEach(() => {
+    useUIStore.setState({ ...INITIAL_UI_STATE });
+    vi.stubGlobal("ResizeObserver", ControllableResizeObserver);
+    stubSize("clientWidth", () => viewport.width);
+    stubSize("clientHeight", () => viewport.height);
+    stubSize("offsetWidth", () => viewport.width);
+    stubSize("offsetHeight", () => viewport.height);
+    viewport.width = 1200;
+  });
+
+  afterEach(() => {
+    observers.clear();
+    for (const undo of restore.splice(0)) undo();
+    vi.unstubAllGlobals();
+  });
+
+  function renderGrouped(onOpenFolder: (path: string) => void = () => undefined) {
+    return render(
+      <GalleryView
+        folderPath={FOLDER}
+        items={grouped}
+        metadata={undefined}
+        isLoading={false}
+        error={null}
+        onRetry={() => undefined}
+        onOpenFolder={onOpenFolder}
+        onOpenFolderDialog={() => undefined}
+        allPhotos
+      />,
+    );
+  }
+
+  it("keeps header and tile rows contiguous across resizes and zoom", () => {
+    const { container } = renderGrouped();
+    const thumbnailSize = useUIStore.getState().thumbnailSize;
+    for (const width of [1200, 1250, 640, 1500]) {
+      resizeTo(width);
+      expectContiguous(container, computeGridLayout(width, thumbnailSize).tileSize);
+    }
+    act(() => useUIStore.getState().setThumbnailSize(120));
+    expectContiguous(container, computeGridLayout(1500, 120).tileSize);
+
+    act(() => useUIStore.getState().setGroupByFolder(false));
+    expect(container.querySelector("h2")).toBeNull();
+    expectContiguous(container, computeGridLayout(1500, 120).tileSize);
+  });
+
+  it("opens a section's folder from its header and skips headers with the arrows", () => {
+    const onOpenFolder = vi.fn();
+    const { getByRole } = renderGrouped(onOpenFolder);
+
+    expect(getByRole("heading", { level: 2, name: "Many 1 photo" })).toBeInTheDocument();
+    fireEvent.click(getByRole("button", { name: "2024 › trip-1 2 photos" }));
+    expect(onOpenFolder).toHaveBeenCalledWith(`${FOLDER}/2024/trip-1`);
+    expect(useUIStore.getState().selectedPaths).toEqual([]);
+
+    act(() => useUIStore.getState().setFocusedPath(grouped[0]?.entry.path ?? null));
+    const region = getByRole("region");
+    fireEvent.keyDown(region, { key: "ArrowDown" });
+    expect(useUIStore.getState().focusedPath).toBe(grouped[1]?.entry.path);
+    fireEvent.keyDown(region, { key: "ArrowDown" });
+    expect(useUIStore.getState().focusedPath).toBe(grouped[3]?.entry.path);
   });
 });
 

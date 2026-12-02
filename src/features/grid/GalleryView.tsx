@@ -10,6 +10,9 @@ import { ImageTile } from "@/features/grid/ImageTile";
 import type { GalleryItem } from "@/features/grid/items";
 import { itemPath } from "@/features/grid/items";
 import { computeGridLayout, GRID_GAP, GRID_PADDING } from "@/features/grid/layout";
+import { buildRows, moveVertical } from "@/features/grid/rows";
+import type { GridRow } from "@/features/grid/rows";
+import { SECTION_HEADER_HEIGHT, SectionHeader } from "@/features/grid/SectionHeader";
 import { useElementSize } from "@/hooks/use-element-size";
 import { useVisibleThumbnails } from "@/hooks/use-visible-thumbnails";
 import type { MetadataMap } from "@/hooks/use-metadata";
@@ -59,6 +62,7 @@ export function GalleryView({
   const viewerOpen = useUIStore((state) => state.viewerPath !== null);
   const groupByFolder = useUIStore((state) => state.groupByFolder);
   const folderCaptions = allPhotos && !groupByFolder;
+  const grouped = allPhotos && groupByFolder;
   // Each view remembers its own scroll position for the same folder.
   const scrollKey = allPhotos ? `all:${folderPath}` : folderPath;
 
@@ -93,25 +97,31 @@ export function GalleryView({
   }, [scrollElement]);
 
   const { columns, tileSize } = computeGridLayout(size.width, thumbnailSize);
-  const rowCount = Math.ceil(items.length / columns);
+  const { rows, rowOfIndex } = useMemo(
+    () => buildRows(items, columns, grouped),
+    [items, columns, grouped],
+  );
   const virtualize = size.height > 0 && size.width > 0;
 
   const rowStride = tileSize + GRID_GAP;
-  const estimateRowSize = useCallback(() => rowStride, [rowStride]);
+  const estimateRowSize = useCallback(
+    (index: number) => (rows[index]?.kind === "header" ? SECTION_HEADER_HEIGHT : rowStride),
+    [rows, rowStride],
+  );
 
   const rowVirtualizer = useVirtualizer({
-    count: rowCount,
+    count: rows.length,
     getScrollElement: () => scrollRef.current,
     estimateSize: estimateRowSize,
     overscan: 2,
   });
 
-  // Rows are a fixed stride, but the virtualizer caches each row's size and offset. When a
-  // window resize or zoom changes the tile size or column count, drop that cache before paint;
+  // The virtualizer caches each row's size and offset. When a window resize or zoom changes the
+  // tile size or column count, or new items move the headers, drop that cache before paint;
   // otherwise new row heights are laid over old offsets and tiles overlap or leave gaps.
   useLayoutEffect(() => {
     rowVirtualizer.measure();
-  }, [rowStride, columns, rowVirtualizer]);
+  }, [estimateRowSize, columns, rowVirtualizer]);
 
   const virtualRows = rowVirtualizer.getVirtualItems();
   const selected = useMemo(() => new Set(selectedPaths), [selectedPaths]);
@@ -154,7 +164,7 @@ export function GalleryView({
     if (index < 0) return;
 
     if (virtualize) {
-      rowVirtualizer.scrollToIndex(Math.floor(index / columns), { align: "auto" });
+      rowVirtualizer.scrollToIndex(rowOfIndex[index] ?? 0, { align: "auto" });
     }
 
     // While the viewer is open the grid is inert; focus returns when it closes.
@@ -167,7 +177,7 @@ export function GalleryView({
       element?.focus({ preventScroll: true });
     });
     return () => window.cancelAnimationFrame(frame);
-  }, [focusedPath, columns, indexByPath, virtualize, rowVirtualizer, viewerOpen]);
+  }, [focusedPath, rowOfIndex, indexByPath, virtualize, rowVirtualizer, viewerOpen]);
 
   const visiblePaths = useMemo(() => {
     if (!virtualize) {
@@ -178,14 +188,15 @@ export function GalleryView({
     }
 
     const paths: string[] = [];
-    for (const row of virtualRows) {
-      for (let column = 0; column < columns; column += 1) {
-        const item = items[row.index * columns + column];
-        if (item?.kind === "image") paths.push(item.entry.path);
+    for (const virtualRow of virtualRows) {
+      const row = rows[virtualRow.index];
+      if (row?.kind !== "tiles") continue;
+      for (const item of items.slice(row.start, row.end)) {
+        if (item.kind === "image") paths.push(item.entry.path);
       }
     }
     return paths;
-  }, [virtualize, virtualRows, columns, items]);
+  }, [virtualize, virtualRows, rows, items]);
 
   useVisibleThumbnails(visiblePaths);
 
@@ -266,6 +277,12 @@ export function GalleryView({
       }
     };
 
+    // Sections leave short rows, so Up and Down follow the rows rather than the column count.
+    const below = (delta: 1 | -1) =>
+      grouped
+        ? moveVertical(rows, rowOfIndex, currentIndex, delta)
+        : currentIndex + delta * columns;
+
     switch (event.key) {
       case "ArrowRight":
         event.preventDefault();
@@ -277,11 +294,11 @@ export function GalleryView({
         return;
       case "ArrowDown":
         event.preventDefault();
-        moveTo(currentIndex + columns, event.shiftKey);
+        moveTo(below(1), event.shiftKey);
         return;
       case "ArrowUp":
         event.preventDefault();
-        moveTo(currentIndex - columns, event.shiftKey);
+        moveTo(below(-1), event.shiftKey);
         return;
       case "Home":
         event.preventDefault();
@@ -402,6 +419,41 @@ export function GalleryView({
     }
   };
 
+  const renderRow = (row: GridRow) => {
+    if (row.kind === "header") {
+      return (
+        <SectionHeader
+          rootPath={folderPath}
+          folder={row.folder}
+          count={row.count}
+          onOpenFolder={onOpenFolder}
+        />
+      );
+    }
+
+    return (
+      <div
+        className="grid h-full"
+        style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`, gap: GRID_GAP }}
+      >
+        {items.slice(row.start, row.end).map((item, column) => (
+          <Tile
+            key={itemPath(item)}
+            item={item}
+            index={row.start + column}
+            tileSize={tileSize}
+            metadata={metadata}
+            selected={selected.has(itemPath(item))}
+            selectionMode={selectionMode}
+            focused={focusedPath === itemPath(item)}
+            folderCaption={folderCaptions}
+            onSelect={selectItem}
+          />
+        ))}
+      </div>
+    );
+  };
+
   if (error) {
     return (
       <section className="flex min-h-0 flex-1 flex-col items-center justify-center px-6 text-center">
@@ -512,63 +564,44 @@ export function GalleryView({
         <div style={{ paddingInline: GRID_PADDING, paddingTop: GRID_PADDING }}>
           {virtualize ? (
             <div className="relative w-full" style={{ height: rowVirtualizer.getTotalSize() }}>
-              {virtualRows.map((row) => {
-                const start = row.index * columns;
-                const rowItems = items.slice(start, start + columns);
+              {virtualRows.map((virtualRow) => {
+                const row = rows[virtualRow.index];
+                if (!row) return null;
 
                 return (
                   <div
-                    key={row.key}
-                    className="absolute left-0 top-0 grid w-full"
+                    key={virtualRow.key}
+                    className="absolute left-0 top-0 w-full"
                     style={{
-                      height: tileSize,
-                      transform: `translateY(${row.start}px)`,
-                      gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`,
-                      gap: GRID_GAP,
+                      height: row.kind === "header" ? SECTION_HEADER_HEIGHT : tileSize,
+                      transform: `translateY(${virtualRow.start}px)`,
                     }}
                   >
-                    {rowItems.map((item, column) => (
-                      <Tile
-                        key={itemPath(item)}
-                        item={item}
-                        index={start + column}
-                        tileSize={tileSize}
-                        metadata={metadata}
-                        selected={selected.has(itemPath(item))}
-                        selectionMode={selectionMode}
-                        focused={focusedPath === itemPath(item)}
-                        folderCaption={folderCaptions}
-                        onSelect={selectItem}
-                      />
-                    ))}
+                    {renderRow(row)}
                   </div>
                 );
               })}
             </div>
           ) : (
-            <div
-              className="grid"
-              style={{
-                gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`,
-                gap: GRID_GAP,
-              }}
-            >
-              {items.slice(0, MAX_PLACEHOLDER_TILES).map((item, index) => (
-                <div key={itemPath(item)} style={{ height: tileSize }}>
-                  <Tile
-                    item={item}
-                    index={index}
-                    tileSize={tileSize}
-                    metadata={metadata}
-                    selected={selected.has(itemPath(item))}
-                    selectionMode={selectionMode}
-                    focused={focusedPath === itemPath(item)}
-                    folderCaption={folderCaptions}
-                    onSelect={selectItem}
-                  />
-                </div>
-              ))}
-            </div>
+            rows
+              .filter(
+                (row) =>
+                  (row.kind === "header" ? row.firstIndex : row.start) < MAX_PLACEHOLDER_TILES,
+              )
+              .map((row) =>
+                row.kind === "header" ? (
+                  <div key={`header-${row.firstIndex}`} style={{ height: SECTION_HEADER_HEIGHT }}>
+                    {renderRow(row)}
+                  </div>
+                ) : (
+                  <div
+                    key={`tiles-${row.start}`}
+                    style={{ height: tileSize, marginBottom: GRID_GAP }}
+                  >
+                    {renderRow(row)}
+                  </div>
+                ),
+              )
           )}
         </div>
       </div>

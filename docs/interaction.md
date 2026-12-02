@@ -41,7 +41,7 @@ They only move grid *focus* to the photo being shown, so closing returns to that
 
 | Key | Action |
 | --- | --- |
-| Arrows, Home, End | Move focus (Shift extends the selection) |
+| Arrows, Home, End | Move focus (Shift extends the selection). In folder sections Up/Down skip headers |
 | Enter | Open the focused photo or folder (also in selection mode) |
 | Space | Toggle the focused item. Exactly once; key-up activation is cancelled so the button's click does not toggle it back (unverified in WebKit; see `handleKeyUp` in `GalleryView.tsx`) |
 | Esc | Clear the selection |
@@ -70,6 +70,13 @@ re-register as the listing changes and their order is not stable.
 - The viewer steps through photos in grid order, across folders. Its info panel's **Folder** row
   shows the relative path and opens that folder, staying in All photos (for the open folder's own
   photos it returns to the grid).
+- Grouped, each folder that holds photos is a section under a header: its relative path
+  (`2024 › Japan › Kyoto`; the open folder's own photos use its name) and a photo count. Clicking a
+  header opens that folder, staying in All photos. Headers are never focused as grid items or
+  selected.
+- Each section starts a new row. Up/Down skip headers and keep the column, or take the last tile of
+  a shorter row; in the first and last rows they stay put. Left/Right, Home/End, Shift ranges and
+  Ctrl+A follow the flat photo order across sections.
 
 ## Grid zoom
 
@@ -196,4 +203,5 @@ file never stops the others (each outcome is reported).
   injection, and a real process kill mid-save.
 - `src/features/grid/GalleryView.test.tsx` → row positions stay contiguous across window
   resizes and zoom changes (the virtualizer's cached offsets must be reset when the tile size
-  changes).
+  changes), including folder section headers; `src/features/grid/rows.test.ts` covers section rows
+  and vertical moves.
