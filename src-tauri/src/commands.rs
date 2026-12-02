@@ -1,9 +1,11 @@
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 
-use gallery_core::{
-    load_metadata_with_progress, scan_folder, special_dirs as core_special_dirs, summarize_folder,
-};
+/// Parallel readers for `load_metadata`; thumbnails and the tree's date reader also need cores.
+const METADATA_THREADS: usize = 4;
+
+use gallery_core::{scan_folder, special_dirs as core_special_dirs, summarize_folder};
 use tauri::ipc::Channel;
 use tauri::{AppHandle, State};
 
@@ -147,16 +149,22 @@ pub async fn load_metadata(
     let paths: Vec<PathBuf> = paths.into_iter().map(PathBuf::from).collect();
     let progress_app = app.clone();
 
+    // Several readers: a cold folder (or a masonry layout's whole tree) is mostly file reads.
     let metadata = tauri::async_runtime::spawn_blocking(move || {
-        load_metadata_with_progress(&paths, cache.as_deref(), |completed, total| {
-            if !quiet {
-                events::metadata_progress(&progress_app, completed, total);
-            }
-        })
+        gallery_core::meta::load_metadata_parallel(
+            &paths,
+            cache.as_deref(),
+            METADATA_THREADS,
+            &AtomicBool::new(false),
+            |completed, total| {
+                if !quiet {
+                    events::metadata_progress(&progress_app, completed, total);
+                }
+            },
+        )
     })
     .await
-    .map_err(|_| internal("metadata task failed"))?
-    .map_err(ApiError::from)?;
+    .map_err(|_| internal("metadata task failed"))?;
 
     if total > 0 && !quiet {
         events::metadata_progress(&app, total, total);
