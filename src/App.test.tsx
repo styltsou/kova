@@ -1460,6 +1460,19 @@ describe("all photos", () => {
     await waitFor(() => expect(loadMetadata).toHaveBeenCalledWith(expect.any(Array), true));
   });
 
+  // `list_folder` closes the tree session in Rust, so one sent while switching kills the search.
+  it("does not list the folder again when switching to All photos", async () => {
+    const user = renderApp();
+    await findHeading("Pictures");
+    vi.mocked(listFolder).mockClear();
+
+    await user.click(screen.getByRole("button", { name: "All photos" }));
+    await screen.findByRole("button", { name: /^kyoto\.jpg/ });
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+
+    expect(listFolder).not.toHaveBeenCalled();
+  });
+
   it("switches views with Ctrl+1 and Ctrl+2", async () => {
     const user = renderApp();
     await findHeading("Pictures");

@@ -68,9 +68,12 @@ export function AppShell() {
 
   // `list_folder` would close the tree session, so Folders reads nothing while All photos shows.
   // Its cached listings are marked stale so that returning re-reads them and restarts watching.
+  // Marking must not refetch: this runs while the Folders query is still subscribed.
   const queryClient = useQueryClient();
   useEffect(() => {
-    if (allPhotos) void queryClient.invalidateQueries({ queryKey: ["folder"] });
+    if (allPhotos) {
+      void queryClient.invalidateQueries({ queryKey: ["folder"], refetchType: "none" });
+    }
   }, [allPhotos, queryClient]);
   const listingQuery = useFolderListing(allPhotos ? null : currentFolder, sort);
 
