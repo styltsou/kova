@@ -1,0 +1,580 @@
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import type { KeyboardEvent, MouseEvent } from "react";
+import { useVirtualizer } from "@tanstack/react-virtual";
+import { FolderOpen, ImageOff, Images, Loader2, RotateCw } from "lucide-react";
+import { useEditStore } from "@/features/edit/edit-store";
+import { rotatePhotos, trashPhotos } from "@/features/trash/actions";
+import { useToastStore } from "@/features/trash/toast-store";
+import { FolderTile } from "@/features/grid/FolderTile";
+import { ImageTile } from "@/features/grid/ImageTile";
+import type { GalleryItem } from "@/features/grid/items";
+import { itemPath } from "@/features/grid/items";
+import { computeGridLayout, GRID_GAP, GRID_PADDING } from "@/features/grid/layout";
+import { useElementSize } from "@/hooks/use-element-size";
+import { useVisibleThumbnails } from "@/hooks/use-visible-thumbnails";
+import type { MetadataMap } from "@/hooks/use-metadata";
+import { useUIStore } from "@/stores/ui-store";
+import type { ApiError } from "@/types/gallery";
+
+const SKELETON_TILES = 18;
+
+/**
+ * Before the scroll container is measured the grid cannot virtualize. Render at most a
+ * screenful of tiles in that frame instead of every item in a large folder.
+ */
+const MAX_PLACEHOLDER_TILES = 80;
+
+const scrollPositions = new Map<string, number>();
+
+interface GalleryViewProps {
+  folderPath: string;
+  items: GalleryItem[];
+  metadata: MetadataMap | undefined;
+  isLoading: boolean;
+  error: ApiError | null;
+  onRetry: () => void;
+  onOpenFolder: (path: string) => void;
+  onOpenFolderDialog: () => void;
+}
+
+export function GalleryView({
+  folderPath,
+  items,
+  metadata,
+  isLoading,
+  error,
+  onRetry,
+  onOpenFolder,
+  onOpenFolderDialog,
+}: GalleryViewProps) {
+  const thumbnailSize = useUIStore((state) => state.thumbnailSize);
+  const selectedPaths = useUIStore((state) => state.selectedPaths);
+  const focusedPath = useUIStore((state) => state.focusedPath);
+  const viewerOpen = useUIStore((state) => state.viewerPath !== null);
+
+  const [measureRef, size] = useElementSize<HTMLDivElement>();
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const previousScroll = useRef<{ path: string; offset: number } | null>(null);
+
+  const [scrollElement, setScrollElement] = useState<HTMLDivElement | null>(null);
+
+  const setScrollRef = useCallback(
+    (node: HTMLDivElement | null) => {
+      measureRef(node);
+      scrollRef.current = node;
+      setScrollElement(node);
+    },
+    [measureRef],
+  );
+
+  // Ctrl+scroll and trackpad pinch (delivered as ctrl+wheel) zoom the grid. React's wheel
+  // handlers are passive, so listen natively to be able to stop the page from scrolling.
+  useEffect(() => {
+    if (!scrollElement) return;
+
+    const handleWheel = (event: WheelEvent) => {
+      if (!event.ctrlKey && !event.metaKey) return;
+      event.preventDefault();
+      useUIStore.getState().scaleThumbnailSize(Math.exp(-event.deltaY * 0.002));
+    };
+
+    scrollElement.addEventListener("wheel", handleWheel, { passive: false });
+    return () => scrollElement.removeEventListener("wheel", handleWheel);
+  }, [scrollElement]);
+
+  const { columns, tileSize } = computeGridLayout(size.width, thumbnailSize);
+  const rowCount = Math.ceil(items.length / columns);
+  const virtualize = size.height > 0 && size.width > 0;
+
+  const rowStride = tileSize + GRID_GAP;
+  const estimateRowSize = useCallback(() => rowStride, [rowStride]);
+
+  const rowVirtualizer = useVirtualizer({
+    count: rowCount,
+    getScrollElement: () => scrollRef.current,
+    estimateSize: estimateRowSize,
+    overscan: 2,
+  });
+
+  // Rows are a fixed stride, but the virtualizer caches each row's size and offset. When a
+  // window resize or zoom changes the tile size or column count, drop that cache before paint;
+  // otherwise new row heights are laid over old offsets and tiles overlap or leave gaps.
+  useLayoutEffect(() => {
+    rowVirtualizer.measure();
+  }, [rowStride, columns, rowVirtualizer]);
+
+  const virtualRows = rowVirtualizer.getVirtualItems();
+  const selected = useMemo(() => new Set(selectedPaths), [selectedPaths]);
+  const selectionMode = selectedPaths.length > 0;
+
+  // Restore the previous scroll offset when returning to a folder. The offset is saved
+  // against the folder that owned the scroll container, not the folder being opened.
+  useEffect(() => {
+    const element = scrollRef.current;
+    if (!element) return;
+
+    const previous = previousScroll.current;
+    if (previous && previous.path !== folderPath) {
+      scrollPositions.set(previous.path, previous.offset);
+    }
+
+    const offset = scrollPositions.get(folderPath) ?? 0;
+    element.scrollTop = offset;
+    previousScroll.current = { path: folderPath, offset };
+  }, [folderPath]);
+
+  const handleScroll = () => {
+    const element = scrollRef.current;
+    if (!element) return;
+    if (previousScroll.current?.path === folderPath) {
+      previousScroll.current.offset = element.scrollTop;
+    }
+  };
+
+  // Roving focus follows the store so arrow keys, clicks, and virtual scrolling agree.
+  useEffect(() => {
+    if (!focusedPath) return;
+    const index = items.findIndex((item) => itemPath(item) === focusedPath);
+    if (index < 0) return;
+
+    if (virtualize) {
+      rowVirtualizer.scrollToIndex(Math.floor(index / columns), { align: "auto" });
+    }
+
+    // While the viewer is open the grid is inert; focus returns when it closes.
+    if (viewerOpen) return;
+
+    const frame = window.requestAnimationFrame(() => {
+      const element = scrollRef.current?.querySelector<HTMLElement>(
+        `[data-gallery-index="${index}"]`,
+      );
+      element?.focus({ preventScroll: true });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [focusedPath, columns, items, virtualize, rowVirtualizer, viewerOpen]);
+
+  const visiblePaths = useMemo(() => {
+    if (!virtualize) {
+      return items
+        .slice(0, MAX_PLACEHOLDER_TILES)
+        .filter((item) => item.kind === "image")
+        .map(itemPath);
+    }
+
+    const paths: string[] = [];
+    for (const row of virtualRows) {
+      for (let column = 0; column < columns; column += 1) {
+        const item = items[row.index * columns + column];
+        if (item?.kind === "image") paths.push(item.entry.path);
+      }
+    }
+    return paths;
+  }, [virtualize, virtualRows, columns, items]);
+
+  useVisibleThumbnails(visiblePaths);
+
+  const selectItem = (event: MouseEvent<HTMLButtonElement>, item: GalleryItem) => {
+    // Only the first click of a double-click counts. Opening a folder swaps the grid under the
+    // pointer, so the second click would otherwise act on whatever tile lands there.
+    if (event.detail > 1) return;
+
+    const store = useUIStore.getState();
+    const paths = items.map(itemPath);
+    const path = itemPath(item);
+    store.setFocusedPath(path);
+
+    if (event.shiftKey && store.anchorPath) {
+      const anchorIndex = paths.indexOf(store.anchorPath);
+      const targetIndex = paths.indexOf(path);
+      if (anchorIndex >= 0 && targetIndex >= 0) {
+        const start = Math.min(anchorIndex, targetIndex);
+        const end = Math.max(anchorIndex, targetIndex);
+        store.selectRange(paths.slice(start, end + 1));
+        return;
+      }
+    }
+
+    // Shift with nothing to extend from simply starts a selection.
+    if (event.ctrlKey || event.metaKey || event.shiftKey) {
+      store.toggleSelection(path);
+      return;
+    }
+
+    // Selection mode: once anything is checked, a plain click checks or unchecks instead of
+    // opening. See docs/interaction.md.
+    if (store.selectedPaths.length > 0) {
+      store.toggleSelection(path);
+      return;
+    }
+
+    // Otherwise a plain click opens: folders navigate, photos open the viewer, and nothing
+    // is checked.
+    if (item.kind === "folder") {
+      onOpenFolder(item.entry.path);
+      return;
+    }
+
+    store.openViewer(path);
+  };
+
+  // A focused tile is a button, and Space activates a button on key-up. Space already toggles
+  // the selection on key-down, so cancel the activation or the click would toggle it back.
+  const handleKeyUp = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.key === " ") event.preventDefault();
+  };
+
+  const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (items.length === 0) return;
+
+    const store = useUIStore.getState();
+    const paths = items.map(itemPath);
+    const focusedIndex = store.focusedPath ? paths.indexOf(store.focusedPath) : -1;
+    const anchorIndex = store.anchorPath ? paths.indexOf(store.anchorPath) : focusedIndex;
+    const currentIndex = focusedIndex >= 0 ? focusedIndex : 0;
+
+    const moveTo = (index: number, extend: boolean) => {
+      const next = Math.min(paths.length - 1, Math.max(0, index));
+      const path = paths[next];
+      if (!path) return;
+      store.setFocusedPath(path);
+      if (extend) {
+        const start = Math.min(anchorIndex >= 0 ? anchorIndex : currentIndex, next);
+        const end = Math.max(anchorIndex >= 0 ? anchorIndex : currentIndex, next);
+        store.selectRange(paths.slice(start, end + 1));
+      }
+    };
+
+    switch (event.key) {
+      case "ArrowRight":
+        event.preventDefault();
+        moveTo(currentIndex + 1, event.shiftKey);
+        return;
+      case "ArrowLeft":
+        event.preventDefault();
+        moveTo(currentIndex - 1, event.shiftKey);
+        return;
+      case "ArrowDown":
+        event.preventDefault();
+        moveTo(currentIndex + columns, event.shiftKey);
+        return;
+      case "ArrowUp":
+        event.preventDefault();
+        moveTo(currentIndex - columns, event.shiftKey);
+        return;
+      case "Home":
+        event.preventDefault();
+        moveTo(0, event.shiftKey);
+        return;
+      case "End":
+        event.preventDefault();
+        moveTo(paths.length - 1, event.shiftKey);
+        return;
+      case "Delete": {
+        // Trash the selection. Only photos can be trashed; folders in the selection are left alone.
+        if (store.selectedPaths.length === 0) return;
+        event.preventDefault();
+        const photoPaths = items
+          .filter((item) => item.kind === "image" && store.selectedPaths.includes(itemPath(item)))
+          .map(itemPath);
+        if (photoPaths.length === 0) {
+          useToastStore
+            .getState()
+            .show({ kind: "info", message: "Only photos can be moved to Trash" });
+          return;
+        }
+        void trashPhotos(photoPaths);
+        return;
+      }
+      case "r":
+      case "R": {
+        // Quick rotate: the selection if there is one, otherwise the focused photo.
+        if (event.ctrlKey || event.metaKey || event.altKey) return;
+        event.preventDefault();
+        const chosen =
+          store.selectedPaths.length > 0
+            ? store.selectedPaths
+            : store.focusedPath
+              ? [store.focusedPath]
+              : [];
+        const photos = items.filter(
+          (item) => item.kind === "image" && chosen.includes(itemPath(item)),
+        );
+        const editable = photos.filter(
+          (item) => item.kind === "image" && item.entry.kind !== "gif",
+        );
+        if (editable.length === 0) {
+          if (photos.length > 0) {
+            useToastStore
+              .getState()
+              .show({ kind: "info", message: "GIF images can't be edited yet" });
+          }
+          return;
+        }
+        void rotatePhotos(editable.map(itemPath), !event.shiftKey);
+        return;
+      }
+      case "e":
+      case "E": {
+        // Edit the focused photo: opens it in the viewer, in edit mode.
+        if (event.ctrlKey || event.metaKey || event.altKey) return;
+        const item = items[currentIndex];
+        if (!item || item.kind !== "image") return;
+        event.preventDefault();
+        if (item.entry.kind === "gif") {
+          useToastStore
+            .getState()
+            .show({ kind: "info", message: "GIF images can't be edited yet" });
+          return;
+        }
+        const meta = metadata?.get(item.entry.path);
+        store.openViewer(item.entry.path);
+        if (meta) {
+          useEditStore.getState().begin({
+            path: item.entry.path,
+            modifiedAtMs: item.entry.modifiedAtMs,
+            width: meta.width,
+            height: meta.height,
+          });
+        }
+        return;
+      }
+      case " ":
+        if (store.focusedPath) {
+          event.preventDefault();
+          store.toggleSelection(store.focusedPath);
+        }
+        return;
+      case "Enter": {
+        const item = items[currentIndex];
+        if (!item) return;
+        event.preventDefault();
+        if (item.kind === "folder") {
+          onOpenFolder(item.entry.path);
+        } else {
+          store.openViewer(item.entry.path);
+        }
+        return;
+      }
+      default:
+    }
+  };
+
+  if (error) {
+    return (
+      <section className="flex min-h-0 flex-1 flex-col items-center justify-center px-6 text-center">
+        <span className="mb-4 flex size-11 items-center justify-center rounded-full bg-destructive/10 text-destructive">
+          <ImageOff className="size-5" aria-hidden="true" />
+        </span>
+        <h2 className="text-sm font-medium">This folder could not be opened</h2>
+        <p className="mt-1 max-w-sm text-xs leading-5 text-muted-foreground">{error.message}</p>
+        <div className="mt-4 flex items-center gap-2">
+          <button
+            type="button"
+            onClick={onRetry}
+            className="inline-flex h-7 items-center gap-1.5 rounded-md border border-border px-2.5 text-xs font-medium hover:bg-muted"
+          >
+            <RotateCw className="size-3.5" aria-hidden="true" />
+            Try again
+          </button>
+          <button
+            type="button"
+            onClick={onOpenFolderDialog}
+            className="inline-flex h-7 items-center gap-1.5 rounded-md bg-primary px-2.5 text-xs font-medium text-primary-foreground hover:bg-primary/85"
+          >
+            <FolderOpen className="size-3.5" aria-hidden="true" />
+            Open another folder
+          </button>
+        </div>
+      </section>
+    );
+  }
+
+  if (isLoading && items.length === 0) {
+    return (
+      <section className="flex min-h-0 flex-1 flex-col">
+        <div
+          className="flex-1 overflow-hidden"
+          style={{ paddingInline: GRID_PADDING, paddingTop: GRID_PADDING }}
+          aria-busy="true"
+          aria-label="Loading folder"
+        >
+          <div
+            className="grid gap-2"
+            style={{
+              gridTemplateColumns: `repeat(auto-fill, minmax(min(100%, ${thumbnailSize}px), 1fr))`,
+            }}
+          >
+            {Array.from({ length: SKELETON_TILES }, (_, index) => (
+              <div
+                key={index}
+                className="aspect-square animate-pulse rounded-tile bg-muted/60"
+                aria-hidden="true"
+              />
+            ))}
+          </div>
+          <span className="sr-only">
+            <Loader2 className="animate-spin" /> Loading folder
+          </span>
+        </div>
+      </section>
+    );
+  }
+
+  if (items.length === 0) {
+    return (
+      <section className="flex min-h-0 flex-1 flex-col">
+        <div className="flex flex-1 flex-col items-center justify-center px-6 pb-16 text-center">
+          <span className="mb-4 flex size-11 items-center justify-center rounded-full bg-muted text-muted-foreground">
+            <Images className="size-5" aria-hidden="true" />
+          </span>
+          <h2 className="text-sm font-medium">This folder is empty</h2>
+          <p className="mt-1 max-w-xs text-xs leading-5 text-muted-foreground">
+            Folio shows images directly inside the selected folder. Add photos or open a different
+            folder.
+          </p>
+          <button
+            type="button"
+            onClick={onOpenFolderDialog}
+            className="mt-4 inline-flex h-7 items-center gap-1.5 rounded-md border border-border bg-background px-2.5 text-xs font-medium hover:bg-muted"
+          >
+            <FolderOpen className="size-3.5" aria-hidden="true" />
+            Open folder
+          </button>
+        </div>
+      </section>
+    );
+  }
+
+  return (
+    <section className="flex min-h-0 flex-1 flex-col">
+      <div
+        ref={setScrollRef}
+        onScroll={handleScroll}
+        onKeyDown={handleKeyDown}
+        onKeyUp={handleKeyUp}
+        tabIndex={0}
+        role="region"
+        aria-labelledby="gallery-heading"
+        aria-describedby="gallery-help"
+        className="folio-scrollbar min-h-0 flex-1 overflow-y-auto pb-6 outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring/40"
+      >
+        <p id="gallery-help" className="sr-only">
+          Use the arrow keys to move between items, Enter to open a folder or photo, Space to
+          select, and Escape to clear the selection.
+        </p>
+
+        <div style={{ paddingInline: GRID_PADDING, paddingTop: GRID_PADDING }}>
+          {virtualize ? (
+            <div className="relative w-full" style={{ height: rowVirtualizer.getTotalSize() }}>
+              {virtualRows.map((row) => {
+                const start = row.index * columns;
+                const rowItems = items.slice(start, start + columns);
+
+                return (
+                  <div
+                    key={row.key}
+                    className="absolute left-0 top-0 grid w-full"
+                    style={{
+                      height: tileSize,
+                      transform: `translateY(${row.start}px)`,
+                      gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`,
+                      gap: GRID_GAP,
+                    }}
+                  >
+                    {rowItems.map((item, column) => (
+                      <Tile
+                        key={itemPath(item)}
+                        item={item}
+                        index={start + column}
+                        tileSize={tileSize}
+                        metadata={metadata}
+                        selected={selected.has(itemPath(item))}
+                        selectionMode={selectionMode}
+                        focused={focusedPath === itemPath(item)}
+                        onSelect={selectItem}
+                      />
+                    ))}
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <div
+              className="grid"
+              style={{
+                gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`,
+                gap: GRID_GAP,
+              }}
+            >
+              {items.slice(0, MAX_PLACEHOLDER_TILES).map((item, index) => (
+                <div key={itemPath(item)} style={{ height: tileSize }}>
+                  <Tile
+                    item={item}
+                    index={index}
+                    tileSize={tileSize}
+                    metadata={metadata}
+                    selected={selected.has(itemPath(item))}
+                    selectionMode={selectionMode}
+                    focused={focusedPath === itemPath(item)}
+                    onSelect={selectItem}
+                  />
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+interface TileProps {
+  item: GalleryItem;
+  index: number;
+  tileSize: number;
+  metadata: MetadataMap | undefined;
+  selected: boolean;
+  /** True while anything is checked: unchecked tiles then show an empty check. */
+  selectionMode: boolean;
+  focused: boolean;
+  onSelect: (event: MouseEvent<HTMLButtonElement>, item: GalleryItem) => void;
+}
+
+function Tile({
+  item,
+  index,
+  tileSize,
+  metadata,
+  selected,
+  selectionMode,
+  focused,
+  onSelect,
+}: TileProps) {
+  const handleClick = (event: MouseEvent<HTMLButtonElement>) => onSelect(event, item);
+
+  if (item.kind === "folder") {
+    return (
+      <FolderTile
+        entry={item.entry}
+        index={index}
+        selected={selected}
+        selectionMode={selectionMode}
+        focused={focused}
+        onClick={handleClick}
+      />
+    );
+  }
+
+  return (
+    <ImageTile
+      entry={item.entry}
+      meta={metadata?.get(item.entry.path)}
+      tileSize={tileSize}
+      index={index}
+      selected={selected}
+      selectionMode={selectionMode}
+      focused={focused}
+      onClick={handleClick}
+    />
+  );
+}

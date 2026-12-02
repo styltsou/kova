@@ -1,0 +1,84 @@
+import { useEffect, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { listen } from "@tauri-apps/api/event";
+import { listFolder, specialDirs } from "@/lib/bindings";
+import { queryKeys } from "@/lib/query-keys";
+import { isTauri } from "@/lib/tauri";
+import type { ApiError, FolderErrorEvent, FolderListing, SortOptions } from "@/types/gallery";
+
+export function useSpecialDirs() {
+  return useQuery({
+    queryKey: queryKeys.specialDirs,
+    queryFn: specialDirs,
+    staleTime: 5 * 60_000,
+  });
+}
+
+/**
+ * Read the active folder and keep it live.
+ *
+ * The Rust watcher emits a complete, already-sorted listing; this hook replaces the
+ * cached listing in place so sorting never happens twice. While a sort change is in
+ * flight the previous listing stays visible, but a folder change shows a fresh load.
+ */
+export function useFolderListing(path: string | null, sort: SortOptions) {
+  const queryClient = useQueryClient();
+  const [watchError, setWatchError] = useState<ApiError | null>(null);
+  const canonicalPath = path;
+  const { key: sortKey, direction: sortDirection } = sort;
+
+  const query = useQuery({
+    queryKey: queryKeys.folder(path, sort),
+    queryFn: () => listFolder(path as string, sort),
+    enabled: path !== null,
+    // Keep the current tiles visible while a sort re-queries, but never show another
+    // folder's contents under the new folder's title.
+    placeholderData: (previous) => (previous && previous.path === path ? previous : undefined),
+    staleTime: 10_000,
+  });
+
+  useEffect(() => {
+    setWatchError(null);
+  }, [canonicalPath]);
+
+  useEffect(() => {
+    if (!canonicalPath || !isTauri()) return;
+
+    let cancelled = false;
+    let unlisten: Array<() => void> = [];
+
+    void (async () => {
+      const [changed, failed] = await Promise.all([
+        listen<FolderListing>("folder-changed", (event) => {
+          if (event.payload.path !== canonicalPath) return;
+          setWatchError(null);
+          queryClient.setQueryData<FolderListing>(
+            queryKeys.folder(canonicalPath, { key: sortKey, direction: sortDirection }),
+            event.payload,
+          );
+          void queryClient.invalidateQueries({
+            queryKey: queryKeys.metadata(canonicalPath),
+          });
+        }),
+        listen<FolderErrorEvent>("folder-error", (event) => {
+          if (event.payload.path !== canonicalPath) return;
+          setWatchError(event.payload.error);
+        }),
+      ]);
+
+      if (cancelled) {
+        changed();
+        failed();
+      } else {
+        unlisten = [changed, failed];
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+      for (const stop of unlisten) stop();
+    };
+  }, [canonicalPath, sortKey, sortDirection, queryClient]);
+
+  return { ...query, watchError };
+}

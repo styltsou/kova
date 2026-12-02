@@ -1,0 +1,105 @@
+import type { ReactNode } from "react";
+import {
+  basename,
+  formatAperture,
+  formatBytes,
+  formatCamera,
+  formatDateTime,
+  formatFocalLength,
+  formatShutter,
+} from "@/lib/format";
+import { cn } from "@/lib/utils";
+import type { ExifDetails, FileEntry, ImageMeta } from "@/types/gallery";
+
+interface InfoPanelProps {
+  open: boolean;
+  entry: FileEntry | undefined;
+  meta: ImageMeta | undefined;
+  details: ExifDetails | undefined;
+  copied: boolean;
+  onCopyPath: () => void;
+  copyIcon: ReactNode;
+}
+
+/**
+ * File facts from the listing and metadata cache, plus camera, lens and exposure details read
+ * from EXIF on demand. Fields the file does not have are simply not shown.
+ */
+export function InfoPanel({
+  open,
+  entry,
+  meta,
+  details,
+  copied,
+  onCopyPath,
+  copyIcon,
+}: InfoPanelProps) {
+  const rows: Array<[string, string]> = entry
+    ? [
+        ["Name", entry.name],
+        ["Dimensions", meta ? `${meta.width} × ${meta.height}` : "—"],
+        ["Size", formatBytes(entry.size)],
+        ["Date taken", meta?.dateTakenMs != null ? formatDateTime(meta.dateTakenMs) : "—"],
+        ["Modified", formatDateTime(entry.modifiedAtMs)],
+        ["Folder", basename(entry.path.slice(0, entry.path.length - entry.name.length - 1)) || "/"],
+      ]
+    : [];
+
+  const camera = details ? formatCamera(details.make, details.model) : null;
+  const exposure: Array<[string, string]> = details
+    ? [
+        ["Camera", camera],
+        ["Lens", details.lens],
+        ["Focal length", details.focalLengthMm ? formatFocalLength(details.focalLengthMm) : null],
+        ["Aperture", details.aperture ? formatAperture(details.aperture) : null],
+        ["Shutter", details.exposureTime ? formatShutter(details.exposureTime) : null],
+        ["ISO", details.iso ? `ISO ${details.iso}` : null],
+      ].flatMap(([label, value]) => (value && label ? [[label, value] as [string, string]] : []))
+    : [];
+
+  return (
+    <aside
+      aria-label="Image info"
+      inert={!open}
+      onPointerDown={(event) => event.stopPropagation()}
+      onDoubleClick={(event) => event.stopPropagation()}
+      className={cn(
+        "absolute inset-y-0 right-0 z-10 w-80 max-w-full cursor-default overflow-y-auto border-l border-border bg-background/95 px-5 pb-6 pt-16 backdrop-blur",
+        "transition-transform duration-200 ease-out motion-reduce:transition-none",
+        open ? "translate-x-0" : "translate-x-full",
+      )}
+    >
+      <h2 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+        Details
+      </h2>
+      <dl className="mt-3 space-y-3 text-[13px]">
+        {rows.map(([label, value]) => (
+          <div key={label}>
+            <dt className="text-[11px] text-muted-foreground">{label}</dt>
+            <dd className="mt-0.5 break-words">{value}</dd>
+          </div>
+        ))}
+        {exposure.map(([label, value]) => (
+          <div key={label}>
+            <dt className="text-[11px] text-muted-foreground">{label}</dt>
+            <dd className="mt-0.5 break-words">{value}</dd>
+          </div>
+        ))}
+        {entry ? (
+          <div>
+            <dt className="text-[11px] text-muted-foreground">Path</dt>
+            <dd className="mt-0.5 break-all">{entry.path}</dd>
+            <button
+              type="button"
+              onClick={onCopyPath}
+              className="mt-2 inline-flex h-7 items-center gap-1.5 rounded-md border border-border px-2.5 text-xs font-medium hover:bg-muted"
+            >
+              {copyIcon}
+              {copied ? "Copied" : "Copy path"}
+            </button>
+          </div>
+        ) : null}
+      </dl>
+    </aside>
+  );
+}

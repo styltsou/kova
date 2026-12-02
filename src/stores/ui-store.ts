@@ -1,0 +1,254 @@
+import { create } from "zustand";
+import { createJSONStorage, persist } from "zustand/middleware";
+import { parentPath } from "@/lib/format";
+import { defaultDirection } from "@/lib/sort";
+import type { SortDirection, SortKey, ThemeMode } from "@/types/gallery";
+
+export const MIN_THUMBNAIL_SIZE = 96;
+export const MAX_THUMBNAIL_SIZE = 400;
+export const THUMBNAIL_STEP = 24;
+export const DEFAULT_THUMBNAIL_SIZE = 180;
+
+const MAX_RECENT_FOLDERS = 5;
+const MAX_HISTORY = 50;
+
+export interface UIState {
+  sidebarCollapsed: boolean;
+  theme: ThemeMode;
+  thumbnailSize: number;
+  sortKey: SortKey;
+  sortDirection: SortDirection;
+  currentFolder: string | null;
+  history: string[];
+  historyIndex: number;
+  selectedPaths: string[];
+  anchorPath: string | null;
+  focusedPath: string | null;
+  /** Path of the image open in the viewer. Transient: never persisted. */
+  viewerPath: string | null;
+  /** A photo to open in the viewer as soon as its folder's listing has loaded. Transient. */
+  pendingOpenPath: string | null;
+  pinnedFolders: string[];
+  recentFolders: string[];
+  toggleSidebar: () => void;
+  setTheme: (theme: ThemeMode) => void;
+  setThumbnailSize: (size: number) => void;
+  /** Multiplicative grid zoom for wheel and pinch gestures. */
+  scaleThumbnailSize: (factor: number) => void;
+  resetThumbnailSize: () => void;
+  setSortKey: (key: SortKey) => void;
+  toggleSortDirection: () => void;
+  navigateTo: (path: string, options?: { replace?: boolean }) => void;
+  initializeFolder: (path: string) => void;
+  goBack: () => void;
+  goForward: () => void;
+  goUp: () => void;
+  recordFolderOpened: (path: string) => void;
+  togglePinned: (path: string) => void;
+  openViewer: (path: string) => void;
+  /** Show a folder and, optionally, one photo in it (used by "Open with"). */
+  openTarget: (folder: string, file: string | null) => void;
+  clearPendingOpen: () => void;
+  closeViewer: () => void;
+  setFocusedPath: (path: string | null) => void;
+  selectOnly: (path: string) => void;
+  toggleSelection: (path: string) => void;
+  selectRange: (paths: string[]) => void;
+  selectAll: (paths: string[]) => void;
+  clearSelection: () => void;
+  pruneSelection: (existingPaths: string[]) => void;
+}
+
+export const INITIAL_UI_STATE = {
+  sidebarCollapsed: false,
+  theme: "system" as ThemeMode,
+  thumbnailSize: DEFAULT_THUMBNAIL_SIZE,
+  sortKey: "name" as SortKey,
+  sortDirection: "asc" as SortDirection,
+  currentFolder: null,
+  history: [] as string[],
+  historyIndex: -1,
+  selectedPaths: [] as string[],
+  anchorPath: null,
+  focusedPath: null,
+  viewerPath: null,
+  pendingOpenPath: null,
+  pinnedFolders: [] as string[],
+  recentFolders: [] as string[],
+};
+
+export function clampThumbnailSize(size: number): number {
+  return Math.min(MAX_THUMBNAIL_SIZE, Math.max(MIN_THUMBNAIL_SIZE, size));
+}
+
+function touchRecent(recent: string[], path: string): string[] {
+  return [path, ...recent.filter((entry) => entry !== path)].slice(0, MAX_RECENT_FOLDERS);
+}
+
+export const useUIStore = create<UIState>()(
+  persist(
+    (set) => ({
+      ...INITIAL_UI_STATE,
+      toggleSidebar: () => set((state) => ({ sidebarCollapsed: !state.sidebarCollapsed })),
+      setTheme: (theme) => set({ theme }),
+      setThumbnailSize: (size) => set({ thumbnailSize: clampThumbnailSize(size) }),
+      scaleThumbnailSize: (factor) =>
+        set((state) => ({
+          thumbnailSize: clampThumbnailSize(Math.round(state.thumbnailSize * factor)),
+        })),
+      resetThumbnailSize: () => set({ thumbnailSize: DEFAULT_THUMBNAIL_SIZE }),
+      setSortKey: (sortKey) =>
+        set((state) => ({
+          sortKey,
+          sortDirection:
+            state.sortKey === sortKey ? state.sortDirection : defaultDirection(sortKey),
+        })),
+      toggleSortDirection: () =>
+        set((state) => ({
+          sortDirection: state.sortDirection === "asc" ? "desc" : "asc",
+        })),
+      navigateTo: (path, options) =>
+        set((state) => {
+          if (state.currentFolder === path && state.history.length > 0) {
+            return state;
+          }
+
+          const base = state.history.slice(0, state.historyIndex + 1);
+          const next = options?.replace ? [...base.slice(0, -1), path] : [...base, path];
+          const history = next.slice(-MAX_HISTORY);
+
+          return {
+            currentFolder: path,
+            history,
+            historyIndex: history.length - 1,
+            selectedPaths: [],
+            anchorPath: null,
+            focusedPath: null,
+            viewerPath: null,
+            recentFolders: touchRecent(state.recentFolders, path),
+          };
+        }),
+      initializeFolder: (path) =>
+        set((state) => {
+          const folder = state.currentFolder ?? path;
+          if (state.history.length > 0) return state;
+          return {
+            currentFolder: folder,
+            history: [folder],
+            historyIndex: 0,
+          };
+        }),
+      goBack: () =>
+        set((state) => {
+          if (state.historyIndex <= 0) return state;
+          const index = state.historyIndex - 1;
+          return {
+            historyIndex: index,
+            currentFolder: state.history[index] ?? state.currentFolder,
+            selectedPaths: [],
+            anchorPath: null,
+            focusedPath: null,
+            viewerPath: null,
+          };
+        }),
+      goForward: () =>
+        set((state) => {
+          if (state.historyIndex >= state.history.length - 1) return state;
+          const index = state.historyIndex + 1;
+          return {
+            historyIndex: index,
+            currentFolder: state.history[index] ?? state.currentFolder,
+            selectedPaths: [],
+            anchorPath: null,
+            focusedPath: null,
+            viewerPath: null,
+          };
+        }),
+      goUp: () =>
+        set((state) => {
+          const parent = state.currentFolder ? parentPath(state.currentFolder) : null;
+          if (!parent || !state.currentFolder) return state;
+
+          const base = state.history.slice(0, state.historyIndex + 1);
+          const history = [...base, parent].slice(-MAX_HISTORY);
+          return {
+            currentFolder: parent,
+            history,
+            historyIndex: history.length - 1,
+            selectedPaths: [],
+            anchorPath: null,
+            focusedPath: null,
+            viewerPath: null,
+            recentFolders: touchRecent(state.recentFolders, parent),
+          };
+        }),
+      recordFolderOpened: (path) =>
+        set((state) => ({ recentFolders: touchRecent(state.recentFolders, path) })),
+      togglePinned: (path) =>
+        set((state) => ({
+          pinnedFolders: state.pinnedFolders.includes(path)
+            ? state.pinnedFolders.filter((entry) => entry !== path)
+            : [...state.pinnedFolders, path],
+        })),
+      // Opening or stepping through the viewer moves the grid's focus (not its selection) to the
+      // image being shown, so closing the viewer returns to the same place. Viewing a photo
+      // never checks it.
+      openViewer: (path) => set({ viewerPath: path, focusedPath: path }),
+      closeViewer: () => set({ viewerPath: null }),
+      openTarget: (folder, file) => {
+        const store = useUIStore.getState();
+        store.navigateTo(folder);
+        set({ viewerPath: null, pendingOpenPath: file });
+      },
+      clearPendingOpen: () => set({ pendingOpenPath: null }),
+      setFocusedPath: (focusedPath) => set({ focusedPath }),
+      selectOnly: (path) => set({ selectedPaths: [path], anchorPath: path }),
+      toggleSelection: (path) =>
+        set((state) => ({
+          selectedPaths: state.selectedPaths.includes(path)
+            ? state.selectedPaths.filter((entry) => entry !== path)
+            : [...state.selectedPaths, path],
+          anchorPath: path,
+        })),
+      selectRange: (paths) =>
+        set((state) => ({
+          selectedPaths: paths,
+          anchorPath: state.anchorPath ?? paths[0] ?? null,
+        })),
+      selectAll: (paths) => set({ selectedPaths: paths, anchorPath: paths[0] ?? null }),
+      clearSelection: () => set({ selectedPaths: [], anchorPath: null }),
+      pruneSelection: (existingPaths) =>
+        set((state) => {
+          const existing = new Set(existingPaths);
+          const selectedPaths = state.selectedPaths.filter((path) => existing.has(path));
+          const anchorPath =
+            state.anchorPath && existing.has(state.anchorPath) ? state.anchorPath : null;
+
+          if (
+            selectedPaths.length === state.selectedPaths.length &&
+            anchorPath === state.anchorPath
+          ) {
+            return state;
+          }
+
+          return { selectedPaths, anchorPath };
+        }),
+    }),
+    {
+      name: "folio-ui",
+      version: 2,
+      storage: createJSONStorage(() => localStorage),
+      partialize: (state) => ({
+        sidebarCollapsed: state.sidebarCollapsed,
+        theme: state.theme,
+        thumbnailSize: state.thumbnailSize,
+        sortKey: state.sortKey,
+        sortDirection: state.sortDirection,
+        currentFolder: state.currentFolder,
+        pinnedFolders: state.pinnedFolders,
+        recentFolders: state.recentFolders,
+      }),
+      migrate: (persisted) => persisted as Partial<UIState>,
+    },
+  ),
+);

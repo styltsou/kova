@@ -1,0 +1,29 @@
+[package]
+name = "gallery-core"
+description = "Filesystem, metadata, thumbnail, and cache logic for Folio"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[dependencies]
+base64 = "0.23.1"
+dirs = "6"
+image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "gif", "webp", "bmp", "tiff"] }
+imagesize = "0.15.0"
+jpeg-decoder = "0.3"
+kamadak-exif = "0.6.2"
+little_exif = "0.6.23"
+lru = "0.19.2"
+md-5 = "0.11.0"
+natord = "1"
+notify = "9.0.0"
+notify-debouncer-full = "0.8.0"
+percent-encoding = "2.3.2"
+rusqlite = { version = "0.43.0", features = ["bundled"] }
+thiserror = "2"
+time = "0.3.55"
+trash = "5"
+
+[dev-dependencies]
+tempfile = "3"

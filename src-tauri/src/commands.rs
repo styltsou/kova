@@ -1,0 +1,269 @@
+use std::path::PathBuf;
+
+use gallery_core::{
+    load_metadata_with_progress, scan_folder, special_dirs as core_special_dirs, summarize_folder,
+};
+use tauri::{AppHandle, State};
+
+use crate::dto::{
+    ApiError, EditDto, ExifDetailsDto, FileFailureDto, FolderListingDto, FolderSummaryDto,
+    ImageMetaDto, LaunchTargetDto, RotateOutcomeDto, SaveModeDto, SaveResultDto, SortOptionsDto,
+    SpecialDirsDto, TrashOutcomeDto, UndoFailureDto, UndoOutcomeDto, UndoableDto,
+};
+use crate::events;
+use crate::state::AppState;
+
+type ApiResult<T> = Result<T, ApiError>;
+
+fn internal(message: &str) -> ApiError {
+    ApiError {
+        code: "internal".into(),
+        message: message.into(),
+    }
+}
+
+/// Return the XDG places that actually exist. Missing places are omitted, never created.
+#[tauri::command]
+pub fn special_dirs() -> SpecialDirsDto {
+    core_special_dirs().into()
+}
+
+/// Count the direct subfolders and photos of one folder, for its card in the grid.
+#[tauri::command]
+pub async fn folder_summary(path: String) -> ApiResult<FolderSummaryDto> {
+    let folder = PathBuf::from(path);
+    tauri::async_runtime::spawn_blocking(move || summarize_folder(&folder))
+        .await
+        .map_err(|_| internal("folder summary task failed"))?
+        .map(FolderSummaryDto::from)
+        .map_err(ApiError::from)
+}
+
+/// Scan direct children of `path`, begin watching it, and return a typed listing.
+#[tauri::command]
+pub async fn list_folder(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    path: String,
+    sort: Option<SortOptionsDto>,
+) -> ApiResult<FolderListingDto> {
+    let sort = sort.unwrap_or_default().to_core().map_err(ApiError::from)?;
+    let folder = PathBuf::from(path);
+
+    let listing = tauri::async_runtime::spawn_blocking(move || scan_folder(&folder, sort))
+        .await
+        .map_err(|_| internal("folder scan task failed"))?
+        .map_err(ApiError::from)?;
+
+    state.set_sort(sort);
+    let watched = listing.path.clone();
+    let dto = FolderListingDto::from_core(listing).map_err(ApiError::from)?;
+    state.watch(app, watched);
+
+    Ok(dto)
+}
+
+/// Read dimensions, orientation, and date-taken for a batch of images.
+///
+/// Metadata is deliberately separate from `list_folder`: name sorting must never wait on EXIF.
+#[tauri::command]
+pub async fn load_metadata(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    paths: Vec<String>,
+) -> ApiResult<Vec<ImageMetaDto>> {
+    let cache = state.metadata.clone();
+    let total = paths.len();
+    let paths: Vec<PathBuf> = paths.into_iter().map(PathBuf::from).collect();
+    let progress_app = app.clone();
+
+    let metadata = tauri::async_runtime::spawn_blocking(move || {
+        load_metadata_with_progress(&paths, cache.as_deref(), |completed, total| {
+            events::metadata_progress(&progress_app, completed, total);
+        })
+    })
+    .await
+    .map_err(|_| internal("metadata task failed"))?
+    .map_err(ApiError::from)?;
+
+    if total > 0 {
+        events::metadata_progress(&app, total, total);
+    }
+
+    Ok(metadata
+        .into_iter()
+        .filter_map(ImageMetaDto::from_core)
+        .collect())
+}
+
+/// Tell the thumbnail queue which images are currently mounted.
+#[tauri::command]
+pub fn set_visible(state: State<'_, AppState>, paths: Vec<String>) {
+    let paths: Vec<PathBuf> = paths.into_iter().map(PathBuf::from).collect();
+    state.thumbs.set_visible(&paths);
+}
+
+/// Move images to the freedesktop Trash. Each path is validated in Rust; a failure on one file
+/// never stops the others, and nothing is ever deleted permanently. Each success comes back with
+/// an opaque token that [`undo_file_actions`] accepts.
+#[tauri::command]
+pub async fn trash_images(
+    state: State<'_, AppState>,
+    paths: Vec<String>,
+) -> ApiResult<TrashOutcomeDto> {
+    let ledger = state.ledger.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut outcome = TrashOutcomeDto {
+            trashed: Vec::new(),
+            failed: Vec::new(),
+        };
+        for path in paths {
+            match gallery_core::trash_image(&PathBuf::from(&path)) {
+                Ok(receipt) => {
+                    let original = receipt.original_path.to_string_lossy().into_owned();
+                    outcome.trashed.push(UndoableDto {
+                        path: original,
+                        token: ledger.record_trash(receipt),
+                    });
+                }
+                Err(error) => outcome.failed.push(FileFailureDto {
+                    path,
+                    error: ApiError::from(error),
+                }),
+            }
+        }
+        outcome
+    })
+    .await
+    .map_err(|_| internal("trash task failed"))
+}
+
+/// Undo trashes and replaces by token. A token Rust did not issue, or already used, does nothing.
+/// Never overwrites a file that has appeared at the original path.
+#[tauri::command]
+pub async fn undo_file_actions(
+    state: State<'_, AppState>,
+    tokens: Vec<String>,
+) -> ApiResult<UndoOutcomeDto> {
+    let ledger = state.ledger.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut outcome = UndoOutcomeDto {
+            restored: Vec::new(),
+            failed: Vec::new(),
+        };
+        for token in tokens {
+            match ledger.undo(&token) {
+                Ok(path) => outcome.restored.push(UndoableDto {
+                    path: path.to_string_lossy().into_owned(),
+                    token,
+                }),
+                Err(error) => outcome.failed.push(UndoFailureDto {
+                    token,
+                    error: ApiError::from(error),
+                }),
+            }
+        }
+        outcome
+    })
+    .await
+    .map_err(|_| internal("undo task failed"))
+}
+
+fn save_result(
+    ledger: &gallery_core::RecoveryLedger,
+    outcome: gallery_core::SaveOutcome,
+) -> SaveResultDto {
+    let token = outcome
+        .original
+        .map(|original| ledger.record_replace(outcome.path.clone(), original));
+    SaveResultDto {
+        path: outcome.path.to_string_lossy().into_owned(),
+        token,
+        warnings: outcome.warnings,
+        width: outcome.width,
+        height: outcome.height,
+    }
+}
+
+/// Save an edit as a new `-edited` copy or by replacing the original (which goes to the Trash).
+/// `expected_modified_ms` is the file's modification time when editing began; the save is refused
+/// if the file has changed since.
+#[tauri::command]
+pub async fn save_edit(
+    state: State<'_, AppState>,
+    path: String,
+    edit: EditDto,
+    mode: SaveModeDto,
+    expected_modified_ms: Option<u64>,
+) -> ApiResult<SaveResultDto> {
+    let edit = edit.to_core().map_err(ApiError::from)?;
+    let ledger = state.ledger.clone();
+    let source = PathBuf::from(path);
+
+    tauri::async_runtime::spawn_blocking(move || {
+        gallery_core::save_edit(&gallery_core::SaveRequest {
+            source: &source,
+            edit,
+            mode: mode.into(),
+            expected_modified_ms,
+        })
+        .map(|outcome| save_result(&ledger, outcome))
+    })
+    .await
+    .map_err(|_| internal("save task failed"))?
+    .map_err(ApiError::from)
+}
+
+/// Rotate photos a quarter turn through the same safe replace as a normal edit, reporting
+/// progress and a per-file outcome. Successes are undoable by token.
+#[tauri::command]
+pub async fn rotate_images(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    paths: Vec<String>,
+    clockwise: bool,
+) -> ApiResult<RotateOutcomeDto> {
+    let ledger = state.ledger.clone();
+    let paths: Vec<PathBuf> = paths.into_iter().map(PathBuf::from).collect();
+
+    tauri::async_runtime::spawn_blocking(move || {
+        let results = gallery_core::rotate_images(&paths, clockwise, |completed, total| {
+            events::edit_progress(&app, completed, total);
+        });
+
+        let mut outcome = RotateOutcomeDto {
+            rotated: Vec::new(),
+            failed: Vec::new(),
+        };
+        for (path, result) in results {
+            match result {
+                Ok(saved) => outcome.rotated.push(save_result(&ledger, saved)),
+                Err(error) => outcome.failed.push(FileFailureDto {
+                    path: path.to_string_lossy().into_owned(),
+                    error: ApiError::from(error),
+                }),
+            }
+        }
+        outcome
+    })
+    .await
+    .map_err(|_| internal("rotate task failed"))
+}
+
+/// Camera, lens and exposure details for the image open in the viewer's info panel.
+#[tauri::command]
+pub async fn image_details(path: String) -> ApiResult<ExifDetailsDto> {
+    let path = PathBuf::from(path);
+    tauri::async_runtime::spawn_blocking(move || gallery_core::read_details(&path))
+        .await
+        .map_err(|_| internal("details task failed"))?
+        .map(ExifDetailsDto::from)
+        .map_err(ApiError::from)
+}
+
+/// The file or folder Folio was launched with ("Open with", `folio photo.jpg`), if any. Returned
+/// once per run.
+#[tauri::command]
+pub fn launch_target(state: State<'_, AppState>) -> Option<LaunchTargetDto> {
+    state.take_launch_target()
+}

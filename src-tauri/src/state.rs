@@ -1,0 +1,114 @@
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
+
+use gallery_core::{
+    FolderWatcher, MediaService, MetadataCache, RecoveryLedger, SortOptions, ThumbnailService,
+    scan_folder,
+};
+use tauri::AppHandle;
+
+use crate::dto::{ApiError, FolderListingDto, LaunchTargetDto};
+use crate::events;
+
+/// Shared application state. All filesystem and image work lives in `gallery-core`.
+pub struct AppState {
+    pub thumbs: Arc<ThumbnailService>,
+    pub media: Arc<MediaService>,
+    /// Issues and validates the tokens that undo a trash or a replace.
+    pub ledger: Arc<RecoveryLedger>,
+    pub metadata: Option<Arc<MetadataCache>>,
+    active_sort: Arc<Mutex<SortOptions>>,
+    active_path: Arc<Mutex<Option<PathBuf>>>,
+    watcher: Mutex<Option<FolderWatcher>>,
+    /// The file or folder Folio was started with, handed to the frontend once.
+    launch: Mutex<Option<LaunchTargetDto>>,
+}
+
+impl AppState {
+    pub fn new(progress: Option<Arc<dyn Fn(usize) + Send + Sync>>) -> Self {
+        let metadata = MetadataCache::open_default().ok().map(Arc::new);
+        let thumbs = Arc::new(ThumbnailService::with_progress(
+            Default::default(),
+            progress,
+        ));
+
+        Self {
+            thumbs,
+            media: Arc::new(MediaService::new()),
+            ledger: Arc::new(RecoveryLedger::new()),
+            metadata,
+            active_sort: Arc::new(Mutex::new(SortOptions::default())),
+            active_path: Arc::new(Mutex::new(None)),
+            watcher: Mutex::new(None),
+            launch: Mutex::new(
+                gallery_core::launch_target_from_args(std::env::args(), None)
+                    .and_then(LaunchTargetDto::from_core),
+            ),
+        }
+    }
+
+    /// The startup target, once: a reload of the page does not re-open it.
+    pub fn take_launch_target(&self) -> Option<LaunchTargetDto> {
+        self.launch.lock().ok()?.take()
+    }
+
+    pub fn set_sort(&self, sort: SortOptions) {
+        if let Ok(mut active) = self.active_sort.lock() {
+            *active = sort;
+        }
+    }
+
+    /// Watch the new active folder, replacing any previous watcher.
+    ///
+    /// A watcher failure is not fatal: the initial listing still works and the frontend
+    /// simply will not receive live updates.
+    pub fn watch(&self, app: AppHandle, path: PathBuf) {
+        if let Ok(mut active) = self.active_path.lock() {
+            *active = Some(path.clone());
+        }
+
+        let active_path = Arc::clone(&self.active_path);
+        let active_sort = Arc::clone(&self.active_sort);
+        let watched_path = path.clone();
+
+        let watcher = FolderWatcher::new(&path, move || {
+            let is_current = active_path
+                .lock()
+                .map(|active| active.as_deref() == Some(watched_path.as_path()))
+                .unwrap_or(false);
+            if !is_current {
+                return;
+            }
+
+            let sort = active_sort.lock().map(|sort| *sort).unwrap_or_default();
+
+            match scan_folder(&watched_path, sort) {
+                Ok(listing) => match FolderListingDto::from_core(listing) {
+                    Ok(listing) => events::folder_changed(&app, listing),
+                    Err(error) => {
+                        events::folder_error(
+                            &app,
+                            watched_path.to_string_lossy().into_owned(),
+                            ApiError::from(error),
+                        );
+                    }
+                },
+                Err(error) => {
+                    events::folder_error(
+                        &app,
+                        watched_path.to_string_lossy().into_owned(),
+                        ApiError::from(error),
+                    );
+                }
+            }
+        });
+
+        let Ok(watcher) = watcher else {
+            return;
+        };
+
+        if let Ok(mut slot) = self.watcher.lock() {
+            *slot = Some(watcher);
+        }
+    }
+}

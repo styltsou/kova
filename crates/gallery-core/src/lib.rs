@@ -1,0 +1,40 @@
+//! `gallery-core` owns all filesystem, metadata, thumbnail, cache, watcher, and safe-save
+//! behavior for Folio. It must never depend on Tauri.
+
+pub mod details;
+pub mod edit;
+pub mod encode;
+pub mod error;
+pub mod fastdecode;
+pub mod launch;
+pub mod ledger;
+pub mod media;
+pub mod meta;
+pub mod model;
+pub mod save;
+pub mod scan;
+pub mod thumbs;
+pub mod trash;
+pub mod watcher;
+
+pub use details::{ExifDetails, read_details};
+pub use edit::{CropRect, EditState, PixelRect, Transform};
+pub use error::{CoreError, CoreResult, ErrorCode};
+pub use launch::{LaunchTarget, launch_target_from_args, resolve_launch_target};
+pub use ledger::RecoveryLedger;
+pub use media::{
+    MAX_MEDIA_BYTES, MAX_NATIVE_EDGE, MediaFile, MediaService, decode_key, read_media,
+};
+pub use meta::{MetadataCache, load_metadata, load_metadata_with_progress, read_meta};
+pub use model::{
+    FileEntry, FolderEntry, FolderListing, FolderSummary, ImageKind, ImageMeta, SortDirection,
+    SortKey, SortOptions, SpecialDirs,
+};
+pub use save::{
+    Faults, RotateResult, SaveMode, SaveOutcome, SaveRequest, Stage, revert_replace, rotate_images,
+    save as save_edit, save_with_faults,
+};
+pub use scan::{initial_folder, scan_folder, special_dirs, summarize_folder};
+pub use thumbs::{THUMB_BUCKETS, Thumbnail, ThumbnailConfig, ThumbnailService};
+pub use trash::{TrashReceipt, restore as restore_trashed, trash_image};
+pub use watcher::FolderWatcher;

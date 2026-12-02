@@ -1,0 +1,304 @@
+# Architecture Decisions
+
+## 2026-11-30 — M0 uses native window decorations
+
+**Decision:** Keep the native GNOME window decorations for M0. The in-app header is a normal
+application header, not a custom title bar.
+
+**Context:** The blueprint prefers a custom title bar visually but explicitly prioritises
+reliability under GNOME Wayland/X11. M0 has no window-control implementation.
+
+**Alternatives considered:** Implementing custom window controls immediately.
+
+**Consequences:** No fake window buttons and no Wayland drag/accessibility risk. The custom
+decoration decision remains open for a later milestone.
+
+## 2026-11-30 — shadcn/ui theme lives in `src/styles/theme.css`
+
+**Decision:** Use the shadcn `radix-nova` preset with CSS variables. The generated stylesheet was
+moved to `src/styles/theme.css` without rewriting its tokens. One application accent token
+(`--folio-accent`, `#0A84FF`) and one 6px tile radius token were added alongside the generated
+semantic tokens.
+
+**Context:** The blueprint requires one theme source of truth while the M0 instructions require
+preserving shadcn's generated theming foundation.
+
+**Alternatives considered:** Keeping `src/index.css` and maintaining a second theme file.
+
+**Consequences:** One imported theme file with generated shadcn tokens plus two Folio-specific
+application tokens. Future shadcn components should be added with `components.json` pointing at
+this file.
+
+## 2026-11-30 — The M0 gallery uses local SVG fixtures
+
+**Decision:** The prototype uses curated local SVG artwork in `public/fixtures`. No remote images
+are hotlinked and no filesystem access is implemented.
+
+**Context:** M0 needs realistic, varied gallery content without pretending to scan files.
+
+**Alternatives considered:** Remote placeholder services or real image files from the user's
+machine.
+
+**Consequences:** The app works offline and has no network dependency. Fixtures are development
+prototype content and must not be presented as a shipped gallery in later milestones.
+
+## 2026-11-30 — Prototype UI preferences use localStorage
+
+**Decision:** Zustand persists sidebar state, theme mode, thumbnail size, and sort key to
+localStorage under `folio-ui`. Selection and active view reset on launch.
+
+**Context:** This is a static M0 shell. The blueprint requires one persistence decision before
+real settings are implemented.
+
+**Alternatives considered:** Rust-managed settings or the Tauri Store plugin.
+
+**Consequences:** This is a frontend-only prototype convenience, not the production settings
+architecture. The production settings store remains an open decision for a later milestone.
+
+## 2026-11-30 — Static prototype navigation includes Library and Albums sections
+
+**Decision:** The M0 sidebar includes All Photos, Recent, Favorites, Folders, and Albums, as
+requested by the M0 task prompt. These map to static fixture views only.
+
+**Context:** The v1 non-goals exclude albums, favorites, and a recursive All Photos timeline.
+
+**Alternatives considered:** Showing only the blueprint's Places/Pinned/Recent sections.
+
+**Consequences:** These are presentation shells with sample data, not implemented library
+features. No favorites/albums persistence, indexing, or recursive scanning exists. They must not
+be described as functional v1 features.
+
+## 2026-11-30 — Tauri identifier and window defaults follow the blueprint
+
+**Decision:** Set the identifier to `com.folio.gallery`, product name to `Folio`, and default
+window size to 1280 × 820 with a 900 × 600 minimum. The scaffold used
+`com.styltsou.folio` and 800 × 600.
+
+**Context:** The blueprint specifies the identifier and recommended initial window.
+
+**Consequences:** The app is treated as a new application identity for Tauri data paths. No
+released data exists yet, so no migration is needed.
+
+## 2026-11-30 — Production CSP is strict; development CSP is disabled
+
+**Decision:** Configure a restrictive production CSP and set `devCsp` to `null` so the Vite dev
+server is not constrained during M0 development.
+
+**Context:** No custom protocols exist yet. M1 must extend `img-src`/`connect-src` for the
+`thumb://` and `media://` protocols and then re-verify the production CSP.
+
+**Consequences:** The production shell has a restrictive policy. Development remains convenient.
+CSP must be reviewed again when custom URI protocols are added.
+
+## 2026-12-01 — M1 moves filesystem and image work into `gallery-core`
+
+**Decision:** Add a root Cargo workspace with `crates/gallery-core` (Tauri-independent) and
+`src-tauri`. Scanning, metadata, thumbnail generation, caching, and watching live in
+`gallery-core`; `src-tauri` only adapts commands, events, protocols, and state.
+
+**Context:** The blueprint forbids filesystem logic in Tauri handlers and React, and requires a
+core crate that can be tested without a desktop shell.
+
+**Alternatives considered:** Implementing scanning and thumbnails directly in command handlers.
+
+**Consequences:** Core behavior is covered by `cargo test` with temporary directories. The
+frontend only sees typed listings, metadata, and URL helpers.
+
+## 2026-12-01 — Thumbnails are served by `thumb://`, never over IPC
+
+**Decision:** Use `thumb://localhost/{bucket}/{urlsafe-base64-path}?v={mtime}-{size}` with
+256 px and 512 px buckets. The protocol handler resolves and validates the cache path, waits
+for the bounded worker pool, and responds with JPEG (quality 82) or PNG for alpha images.
+
+**Context:** Image bytes must not travel through Tauri IPC, and a cache-busting version is
+required so replaced files never show a stale thumbnail.
+
+**Alternatives considered:** Returning base64 payloads from a command; using `asset://`.
+
+**Consequences:** The webview streams thumbnails directly from the custom protocol. Production
+CSP allows `thumb:` in `img-src`. The same approach is reserved for `media://` in M2.
+
+## 2026-12-01 — Thumbnail and metadata caches are filesystem stores
+
+**Decision:** Keep generated thumbnails under `~/.cache/folio/thumbs`, read validated
+freedesktop `large` thumbnails as a secondary source, and cache image metadata in
+`~/.cache/folio/metadata.sqlite3` keyed by path, size, and modification time.
+
+**Context:** Thumbnails are the dominant cold cost and metadata requires header parsing; both
+must survive restarts without a library database.
+
+**Alternatives considered:** In-memory caches only; storing metadata in the listing response.
+
+**Consequences:** Warm starts are dominated by IPC and rendering rather than decoding. Cache
+files are disposable and can be deleted at any time.
+
+## 2026-12-01 — The watcher emits complete, sorted listings
+
+**Decision:** `notify-debouncer-full` watches the active folder with a 250 ms debounce. On a
+change, `gallery-core` re-scans the folder on the watcher thread and emits the complete,
+already-sorted listing; the frontend replaces the cached listing in place.
+
+**Context:** Incremental patch events duplicate sort and filter logic on both sides of the
+boundary and are easy to get wrong.
+
+**Alternatives considered:** Emitting per-file create/remove/rename events and patching state in
+React.
+
+**Consequences:** Changes are consistent and sorting happens once, at the cost of re-scanning a
+folder that is already fast (9 ms for 5,000 entries). Watcher failure is surfaced in the status
+bar but never breaks the initial listing.
+
+## 2026-12-01 — Virtualization measures the scroll container when it attaches
+
+**Decision:** `useElementSize` returns a callback ref and measures in `useLayoutEffect`. Before
+the first measurement, the grid renders at most a fixed number of placeholder tiles instead of
+every item.
+
+**Context:** The scroll container only exists after the first listing arrives. A mount-only
+observer never attached, so the grid silently rendered all 5,000 tiles and used hundreds of
+megabytes. A plain effect also let that oversized tree paint once.
+
+**Alternatives considered:** Measuring `window` and guessing the layout; always virtualizing
+with an estimated viewport.
+
+**Consequences:** Large folders mount only visible rows plus overscan (about 24–30 tiles at
+1280×820), and the measured size corrects the initial estimate before paint. jsdom keeps the
+bounded placeholder path because it never reports a height.
+
+## 2026-12-01 — Backend data belongs to TanStack Query; interaction state to Zustand
+
+**Decision:** Folder listings, metadata, and progress events are owned by TanStack Query.
+Zustand owns persisted UI state (theme, thumbnail size, sort, folder history, pins) and
+transient selection/focus.
+
+**Context:** Mixing server data into a persisted store caused stale listings and duplicated
+sorting in the prototype.
+
+**Consequences:** A folder change never shows another folder's photos (`placeholderData` is
+path-guarded), while a sort change keeps the current tiles visible until the re-query settles.
+
+## 2026-12-02 — M2 viewer: partial slice, original bytes via `media://`
+
+**Decision:** The viewer loads originals from `media://localhost/{urlsafe-base64-path}?v={mtime}`.
+`gallery-core::media` decodes the key, canonicalizes to a regular file, allow-lists supported
+image extensions, refuses files over 512 MiB, and reads the bytes on a blocking thread. The
+webview decodes and displays them, which also applies EXIF orientation. Viewer state
+(`viewerPath`) is transient and lives in the Zustand store; the grid stays mounted but `inert`
+under the viewer so scroll position and selection survive.
+
+**Context:** The human asked for "M2, or maybe not even all of it". This slice covers the
+protocol, open/close, fit/zoom/pan, previous/next, neighbour preload, and a basic info panel.
+
+**Alternatives considered:** Unmounting the grid while the viewer is open (loses scroll and
+re-measures on return); a Rust-side decoded rendition for every image (slow, large IPC-free
+payloads for no gain on ordinary files).
+
+**Consequences:** Not done in this slice: trash and undo, EXIF camera/lens/exposure fields,
+decoded renditions for TIFF and images over 8,000 px (TIFF currently shows the "can't be
+displayed" state), the 100 MP test, and the shared-element transition (a plain fade is used).
+The viewer's keyboard handler runs in the capture phase and stops propagation, because the
+grid's window shortcuts re-register as the listing changes and their order is not stable.
+
+## 2026-12-02 — M2 completed: Trash via the `trash` crate, renditions for TIFF and huge images
+
+**Decision:** Trash and restore use the `trash` crate (freedesktop.org Trash spec, per-mount
+trash directories). This is a new dependency, accepted as part of finishing M2. Folio still never
+deletes permanently. `gallery_core::trash` only accepts an absolute path to a regular,
+non-symlink file with a supported image extension; folders are never trashed. A receipt carries
+the original path and the item's `.trashinfo` id, found by diffing trash ids before and after
+(`time_deleted` is unreliable on Linux without extra features). Restore refuses to overwrite
+anything at the original path and checks that the receipt matches the trashed item.
+
+TIFF and images whose long edge exceeds 8,000 px are served by `MediaService` as a decoded,
+EXIF-upright, downscaled rendition (JPEG q90, or PNG when there is transparency). The decision
+is made from the header only. Decoding is serialized (one at a time) and the last three
+renditions are cached, which bounds memory when stepping through very large photos.
+
+**Alternatives considered:** Implementing the Trash spec by hand (cross-device moves and
+`.trashinfo` handling are easy to get wrong); letting the webview decode 100 MP originals
+(stalls the UI); caching all renditions on disk (extra invalidation surface, not needed yet).
+
+**Consequences:** The viewer shows at most 8,000 px, so 100% zoom on a larger original is not
+pixel-exact; the blueprint's future full-resolution-on-zoom path remains open. Undo history is
+in memory only and is lost on quit. Trashing from the grid skips folders silently with a toast.
+
+## 2026-12-02 — M3: edit algebra, safe save, recovery tokens
+
+**Edit algebra.** The eight rotate/flip states are the dihedral group D4, stored as signed 2×2
+matrices in `gallery_core::edit::Transform` and mirrored in `src/features/edit/transform.ts`.
+Composition, inverses and "four quarter turns = identity" hold by construction and are tested,
+including that every sequence of up to four operations agrees with applying the pixel operations
+directly. Across IPC an edit is `{ quarterTurns, mirrored, crop }` (mirror first, then rotate).
+The crop is a normalized rectangle in the rotated/flipped space. **Rounding rule:** each *edge*
+is rounded to the nearest pixel (halves away from zero) and the size is the difference of the
+rounded edges, so adjacent crops tile exactly; a crop that rounds to zero pixels is refused, never
+widened. Rust and TypeScript share test cases for this.
+
+**Save pipeline** (`gallery_core::save`). Encode to a hidden temp file in the same directory, fsync,
+re-open and decode to validate size/format/orientation, then either link it to `name-edited.ext`
+with a no-clobber hard link (copy) or, for replace, trash the original and link the temp into its
+path, restoring the original if that fails. Permissions are carried over. A save is refused if the
+file changed since editing began. Every stage has a fault-injection point; tests inject a failure at
+each and assert the original is intact and no temp file remains. A test also kills the process
+(`abort`) between "original trashed" and "edit in place": the original is then in the Trash and
+restorable, and the finished edit is in a hidden `.folio-tmp` file. **The Trash move and the
+rename are two operations, so replace is not atomic**; that window is documented and tested, not
+claimed away. Stale temp files from a crash are left in place, not auto-deleted.
+
+**Recovery tokens.** Undo is by opaque token from a Rust-side `RecoveryLedger`, per the blueprint
+(§17): the frontend cannot name a file to restore, forged or reused tokens do nothing, and a
+failed undo keeps its token so it can be retried. This replaced the earlier receipt-passing trash
+API. Undoing a replace trashes the edited file and restores the original, and puts the edit back if
+the restore fails.
+
+**Deviations from the blueprint, deliberately:**
+- *No lossless JPEG transform.* It needs libjpeg-turbo (`turbojpeg`), which needs cmake and nasm at
+  build time and packaging of a native library; neither is available here and installing system
+  build dependencies was out of scope. JPEG rotate/flip-only edits re-encode at quality 95 (the
+  blueprint's fallback quality), crops at 92. `save::SaveRequest` and `EditState::is_transform_only`
+  are the seam where a lossless path can be added. Consequently the "lossless JPEG pixel equivalence"
+  and "non-MCU-aligned fallback" tests do not apply; four-rotation identity is tested on lossless
+  formats instead.
+- *WebP is always written lossless.* The `image` crate only has a lossless WebP encoder; lossy
+  sources therefore grow in size but lose nothing further. The blueprint's quality-90 lossy WebP
+  needs libwebp.
+- *XMP is preserved for JPEG only* (standard single-segment packets; extended XMP is dropped).
+  EXIF (with Orientation reset to 1 and pixel-dimension tags updated) is carried for every format
+  `little_exif` can write; the ICC profile for JPEG, PNG, WebP and TIFF. An embedded EXIF
+  thumbnail is not removed (blueprint P1). Anything not kept becomes a warning in the save result.
+- *GIF cannot be edited* (it would flatten animations).
+- *Dependencies:* `little_exif` moved from dev- to runtime dependency. (`trash` was added in M2.)
+
+## 2026-12-02 — Instant-feeling photos and "Open with"
+
+**Scaled JPEG decoding.** Added `jpeg-decoder` (pure Rust, image-rs project) for DCT-domain 1/2,
+1/4 and 1/8 decoding, used for thumbnails and huge-image renditions. Its `scale()` picks the
+smallest scale covering the request in *at least one* axis, which is wrong for panoramas, so
+`fastdecode` chooses the divisor itself and verifies both sides. `fast_image_resize` was measured
+and rejected: the built-in area-averaging filter was close or faster and needs no new dependency.
+
+**Aspect-preserving thumbnails** (cache format v2): the shorter side is the bucket and small images
+are never upscaled. The grid crops with `object-fit: cover`; the viewer reuses the same file as an
+instant placeholder, then swaps in the decoded full image.
+
+**Renditions** are decoded to at least 4,096 px on the long edge (enough for 4K/5K screens) and
+capped at 8,000. Zooming past 100% on a huge photo is therefore not pixel-exact (unchanged policy).
+
+**"Open with".** `folio <file-or-folder>` and `file://` URIs (as `%U`) are resolved and validated
+in Rust (`gallery_core::launch`); a photo opens its folder and shows the photo once the listing has
+loaded. `tauri-plugin-single-instance` (new dependency, as in Glade) forwards a second launch to
+the running window instead of opening another. The launcher passes `%F` and lists Folio for
+JPEG/PNG/WebP/GIF/BMP/TIFF; it does not set defaults and does not claim folders.
+
+## 2026-12-02 — Tailwind scans only the app sources
+
+**Decision:** `src/styles/theme.css` imports Tailwind with `source("../")` plus `@source` for
+`index.html`, and `.gitignore` lists `target`.
+
+**Context:** Automatic source detection walked the whole project, including Cargo's `target/`
+(23 GB, 223,000 files by then). `vite build` reached about 11 GB of memory and the kernel's OOM
+killer took down the build along with the application it was launched from, repeatedly.
+
+**Consequences:** The frontend build went from 19 s or more to under 1 s, peaking around 0.55 GB.
+Class names used outside `src/` and `index.html` are no longer picked up; add an `@source` line if
+that is ever needed.

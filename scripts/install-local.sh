@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+# Build Folio in release mode and install it for the current user (no sudo):
+#   binary   -> ~/.local/bin/folio
+#   launcher -> ~/.local/share/applications/folio.desktop
+#   icons    -> ~/.local/share/icons/hicolor/<size>/apps/folio.png (+ scalable svg)
+#
+# Re-run after changing the app to update the installed version.
+#   bun run install:local                  # build + install
+#   bun run install:local -- --skip-build  # reinstall the last build
+#   bun run uninstall:local                # remove everything this script installed
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+[ -f "$HOME/.cargo/env" ] && . "$HOME/.cargo/env"
+
+PREFIX="${PREFIX:-$HOME/.local}"
+
+if [ "${1:-}" != "--skip-build" ]; then
+  # --no-bundle: only the binary is needed; the frontend is embedded in it.
+  bun run tauri build --no-bundle
+fi
+
+# The Cargo workspace puts build output in the repository-root target directory.
+BIN=target/release/folio
+[ -x "$BIN" ] || { echo "No release binary at $BIN. Run without --skip-build." >&2; exit 1; }
+
+install -Dm755 "$BIN" "$PREFIX/bin/folio"
+
+for size in 16 24 32 48 64 128 256 512; do
+  install -Dm644 "assets/icon/${size}.png" "$PREFIX/share/icons/hicolor/${size}x${size}/apps/folio.png"
+done
+install -Dm644 assets/icon/folio.svg "$PREFIX/share/icons/hicolor/scalable/apps/folio.svg"
+
+# %F passes the chosen files; MimeType lists Folio under "Open with" for these image types.
+# It does not make Folio the default for anything (that stays the user's choice), and folders
+# are deliberately not claimed so the file manager keeps opening them.
+mkdir -p "$PREFIX/share/applications"
+cat > "$PREFIX/share/applications/folio.desktop" <<DESKTOP
+[Desktop Entry]
+Type=Application
+Name=Folio
+GenericName=Image Gallery
+Comment=A fast, folder-first image gallery
+Exec=$PREFIX/bin/folio %F
+Icon=folio
+Terminal=false
+Categories=Graphics;Viewer;Photography;
+Keywords=photos;images;gallery;viewer;pictures;
+StartupWMClass=folio
+MimeType=image/jpeg;image/png;image/webp;image/gif;image/bmp;image/tiff;
+DESKTOP
+
+command -v desktop-file-validate >/dev/null && desktop-file-validate "$PREFIX/share/applications/folio.desktop" || true
+command -v update-desktop-database >/dev/null && update-desktop-database "$PREFIX/share/applications" || true
+command -v gtk-update-icon-cache >/dev/null && gtk-update-icon-cache -f -t "$PREFIX/share/icons/hicolor" 2>/dev/null || true
+
+echo "Installed Folio to $PREFIX (launcher: Folio, command: folio)."

@@ -1,0 +1,98 @@
+# Folio — Agent Guide
+
+Folio is a fast, folder-first image gallery for Linux. The filesystem is the library; Folio
+does not import photos into a database. Read `Folio_Implementation_Blueprint_v2.md` before
+making product or architecture changes. The blueprint is the source of truth.
+
+## Current milestone
+
+**M1, M2 and M3 are complete. Do not begin M4 (polish) without explicit human approval.** The
+human is collecting UI/UX issues from a hands-on review and will request a polish pass.
+
+M3 delivered: the edit algebra and crop geometry, edit mode (crop, rotate, flip, aspect presets,
+undo/redo), Save and Save as copy, quick rotate, safe replace-saving through the Trash, metadata
+preservation, and Rust-issued undo tokens. See `docs/decisions.md` for the deliberate deviations
+(no lossless JPEG transform, lossless-only WebP, XMP for JPEG only) and `docs/progress.md` for what
+is not yet verified in the native window.
+
+## Interaction contract
+
+`docs/interaction.md` records behaviours the human decided while using the app (click and
+selection model, the checks on tiles, keyboard map, zoom gestures, viewer controls, title bar
+layout). Treat it like the blueprint: do not change those behaviours without explicit approval,
+and update the doc and its tests together when approval is given.
+
+## Architecture boundaries
+
+```text
+React UI
+  -> typed frontend API wrappers
+  -> Tauri commands / events / custom URI protocols
+  -> gallery-core Rust crate (Tauri-independent)
+  -> filesystem + image libraries
+```
+
+- The React frontend must never read or write arbitrary filesystem paths.
+- Image bytes must never travel through Tauri IPC. Thumbnails use the custom `thumb://`
+  protocol; the viewer uses `media://` the same way.
+- Put scanning, metadata, thumbnail, edit, save, trash, cache, and watch logic in `gallery-core`,
+  not in Tauri command handlers or React.
+- `src-tauri` owns only Tauri startup, commands, events, protocol adaptation, plugins, state,
+  capabilities, and OS integration.
+- Do not add fake Rust APIs, placeholder file operations, or nonfunctional controls. No sample
+  gallery data is allowed: everything shown is read from the filesystem.
+
+## Tooling rules
+
+- Use **Bun** for all JavaScript/TypeScript package and script operations:
+  `bun`, `bunx`, `bun run`. Never use npm, npx, pnpm, or yarn.
+- Use Cargo for Rust.
+- Use Tauri 2 APIs and configuration only.
+- TypeScript stays in strict mode. Do not introduce `any`.
+- Keep generated shadcn/ui primitives in `src/components/ui`; prefer wrappers/variants over
+  broad edits.
+- Keep generated theme tokens in `src/styles/theme.css`. Do not create a parallel token system.
+
+## Required checks
+
+```bash
+bun install
+bun run typecheck
+bun run lint
+bun run test
+bun run build
+cargo fmt --check --manifest-path Cargo.toml
+cargo clippy --manifest-path Cargo.toml --all-targets --workspace -- -D warnings
+cargo test --manifest-path Cargo.toml --workspace
+```
+
+`bun run tauri:dev` and `bun run tauri:build` exercise the native shell. A desktop session or
+compatible virtual display is required.
+
+## User-data safety
+
+- Never run destructive tests against a real photo directory. Use generated temporary fixtures.
+- Do not permanently delete user files. Use freedesktop Trash semantics. Saving an edit must keep
+  the safety sequence in `gallery_core::save`; undo is by Rust-issued token only.
+- Validate and canonicalize paths in Rust at every boundary.
+- Keep Tauri capabilities restrictive and grant only permissions actually used.
+- Surface errors clearly; do not log full user file paths routinely.
+
+## Testing rules
+
+- Most correctness tests belong in Rust when filesystem/image behavior is involved.
+- Frontend tests use Vitest and React Testing Library and should assert user-visible behavior.
+- Use temporary directories for fixtures. Do not depend on a user's home folder or desktop.
+- A test is not "passing" unless it was actually run and exited successfully.
+
+## Milestone workflow
+
+1. Read the blueprint and this file.
+2. Inspect the repository and current state.
+3. Implement exactly one milestone or task.
+4. Run formatting, lint, typecheck, tests, and build checks.
+5. Report changed files, commands/results, limitations, and decisions.
+6. Stop at the milestone gate.
+
+Do not proceed past M1 without approval. Do not silently change scope, architecture, data
+formats, or dependencies.

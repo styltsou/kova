@@ -1,0 +1,57 @@
+mod commands;
+mod dto;
+mod events;
+mod protocols;
+mod state;
+
+use std::path::Path;
+use std::sync::Arc;
+
+use tauri::Manager;
+
+use crate::state::AppState;
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        // Must be the first plugin: a second launch ("Open with" while running) hands its
+        // arguments to this instance and exits, instead of opening another window.
+        .plugin(tauri_plugin_single_instance::init(|app, argv, cwd| {
+            let target = gallery_core::launch_target_from_args(&argv, Some(Path::new(&cwd)))
+                .and_then(dto::LaunchTargetDto::from_core);
+            if let Some(target) = target {
+                events::open_target(app, target);
+            }
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.unminimize();
+                let _ = window.show();
+                let _ = window.set_focus();
+            }
+        }))
+        .plugin(tauri_plugin_dialog::init())
+        .setup(|app| {
+            let handle = app.handle().clone();
+            let progress = Arc::new(move |pending: usize| {
+                events::thumb_progress(&handle, pending);
+            });
+            app.manage(AppState::new(Some(progress)));
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            commands::special_dirs,
+            commands::launch_target,
+            commands::list_folder,
+            commands::folder_summary,
+            commands::image_details,
+            commands::trash_images,
+            commands::undo_file_actions,
+            commands::save_edit,
+            commands::rotate_images,
+            commands::load_metadata,
+            commands::set_visible,
+        ])
+        .register_asynchronous_uri_scheme_protocol("thumb", protocols::thumb)
+        .register_asynchronous_uri_scheme_protocol("media", protocols::media)
+        .run(tauri::generate_context!())
+        .expect("error while running the Folio application");
+}
