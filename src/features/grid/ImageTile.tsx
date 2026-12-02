@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import type { MouseEvent } from "react";
 import { ImageOff } from "lucide-react";
 import { thumbnailUrl, thumbnailBucket } from "@/lib/urls";
@@ -34,13 +34,18 @@ export function ImageTile({
   onClick,
 }: ImageTileProps) {
   const src = thumbnailUrl(entry.path, entry.modifiedAtMs, thumbnailBucket(bucketSize ?? tileSize));
-  const [loaded, setLoaded] = useState(false);
-  const [failed, setFailed] = useState(false);
-
-  useEffect(() => {
-    setLoaded(false);
-    setFailed(false);
-  }, [src]);
+  // The state remembers which URL it belongs to, so a new URL starts unloaded without a reset
+  // effect. A reset effect raced the browser: a cached thumbnail can fire `load` before the
+  // effect runs, and the effect then hid a loaded image for good (seen when scrolling back).
+  const [status, setStatus] = useState<{ src: string; value: "loaded" | "failed" } | null>(null);
+  const loaded = status?.src === src && status.value === "loaded";
+  const failed = status?.src === src && status.value === "failed";
+  const imgRef = useCallback(
+    (img: HTMLImageElement | null) => {
+      if (img?.complete && img.naturalWidth > 0) setStatus({ src, value: "loaded" });
+    },
+    [src],
+  );
 
   return (
     <button
@@ -68,13 +73,14 @@ export function ImageTile({
         </span>
       ) : (
         <img
+          ref={imgRef}
           src={src}
           alt=""
           draggable={false}
           decoding="async"
           loading="lazy"
-          onLoad={() => setLoaded(true)}
-          onError={() => setFailed(true)}
+          onLoad={() => setStatus({ src, value: "loaded" })}
+          onError={() => setStatus({ src, value: "failed" })}
           className={cn(
             "size-full object-cover transition-opacity duration-150",
             loaded ? "opacity-100" : "opacity-0",
