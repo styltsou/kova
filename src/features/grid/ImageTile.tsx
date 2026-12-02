@@ -10,6 +10,8 @@ interface ImageTileProps {
   entry: FileEntry;
   meta: ImageMeta | undefined;
   tileSize: number;
+  /** Shorter side of the tile when it is not square (masonry); picks the thumbnail bucket. */
+  bucketSize?: number;
   index: number;
   selected: boolean;
   selectionMode: boolean;
@@ -23,6 +25,7 @@ export function ImageTile({
   entry,
   meta,
   tileSize,
+  bucketSize,
   index,
   selected,
   selectionMode,
@@ -30,7 +33,7 @@ export function ImageTile({
   captionFolder,
   onClick,
 }: ImageTileProps) {
-  const src = thumbnailUrl(entry.path, entry.modifiedAtMs, thumbnailBucket(tileSize));
+  const src = thumbnailUrl(entry.path, entry.modifiedAtMs, thumbnailBucket(bucketSize ?? tileSize));
   const [loaded, setLoaded] = useState(false);
   const [failed, setFailed] = useState(false);
 

@@ -13,6 +13,7 @@ const MAX_RECENT_FOLDERS = 5;
 const MAX_HISTORY = 50;
 
 export type ViewMode = "folders" | "allPhotos";
+export type GridLayoutMode = "grid" | "masonry";
 
 export interface UIState {
   sidebarCollapsed: boolean;
@@ -25,6 +26,7 @@ export interface UIState {
   treeSortKey: SortKey;
   treeSortDirection: SortDirection;
   groupByFolder: boolean;
+  layout: GridLayoutMode;
   /** Bumped to ask All photos to search again. Transient. */
   treeRefresh: number;
   currentFolder: string | null;
@@ -54,6 +56,7 @@ export interface UIState {
   setTreeSortKey: (key: SortKey) => void;
   toggleTreeSortDirection: () => void;
   setGroupByFolder: (grouped: boolean) => void;
+  setLayout: (layout: GridLayoutMode) => void;
   refreshTree: () => void;
   navigateTo: (path: string, options?: { replace?: boolean }) => void;
   initializeFolder: (path: string) => void;
@@ -61,6 +64,7 @@ export interface UIState {
   goForward: () => void;
   goUp: () => void;
   recordFolderOpened: (path: string) => void;
+  removeRecentFolder: (path: string) => void;
   togglePinned: (path: string) => void;
   openViewer: (path: string) => void;
   /** Show a folder and, optionally, one photo in it (used by "Open with"). */
@@ -86,6 +90,7 @@ export const INITIAL_UI_STATE = {
   treeSortKey: "name" as SortKey,
   treeSortDirection: "asc" as SortDirection,
   groupByFolder: true,
+  layout: "grid" as GridLayoutMode,
   treeRefresh: 0,
   currentFolder: null,
   history: [] as string[],
@@ -151,6 +156,7 @@ export const useUIStore = create<UIState>()(
           treeSortDirection: state.treeSortDirection === "asc" ? "desc" : "asc",
         })),
       setGroupByFolder: (groupByFolder) => set({ groupByFolder }),
+      setLayout: (layout) => set({ layout }),
       refreshTree: () => set((state) => ({ treeRefresh: state.treeRefresh + 1 })),
       navigateTo: (path, options) =>
         set((state) => {
@@ -229,6 +235,8 @@ export const useUIStore = create<UIState>()(
         }),
       recordFolderOpened: (path) =>
         set((state) => ({ recentFolders: touchRecent(state.recentFolders, path) })),
+      removeRecentFolder: (path) =>
+        set((state) => ({ recentFolders: state.recentFolders.filter((entry) => entry !== path) })),
       togglePinned: (path) =>
         set((state) => ({
           pinnedFolders: state.pinnedFolders.includes(path)
@@ -281,7 +289,7 @@ export const useUIStore = create<UIState>()(
     }),
     {
       name: "folio-ui",
-      version: 3,
+      version: 4,
       storage: createJSONStorage(() => localStorage),
       partialize: (state) => ({
         sidebarCollapsed: state.sidebarCollapsed,
@@ -293,16 +301,18 @@ export const useUIStore = create<UIState>()(
         treeSortKey: state.treeSortKey,
         treeSortDirection: state.treeSortDirection,
         groupByFolder: state.groupByFolder,
+        layout: state.layout,
         currentFolder: state.currentFolder,
         pinnedFolders: state.pinnedFolders,
         recentFolders: state.recentFolders,
       }),
-      // Version 3 added the All photos settings; everything saved earlier is kept.
+      // Version 3 added the All photos settings and 4 the layout; everything saved earlier is kept.
       migrate: (persisted) => ({
         viewMode: INITIAL_UI_STATE.viewMode,
         treeSortKey: INITIAL_UI_STATE.treeSortKey,
         treeSortDirection: INITIAL_UI_STATE.treeSortDirection,
         groupByFolder: INITIAL_UI_STATE.groupByFolder,
+        layout: INITIAL_UI_STATE.layout,
         ...(persisted as Partial<UIState>),
       }),
     },

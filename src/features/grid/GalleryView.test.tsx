@@ -358,3 +358,103 @@ describe("select all and delete at scale", () => {
     expect(elapsed).toBeLessThan(1_000);
   });
 });
+
+describe("masonry layout", () => {
+  beforeEach(() => {
+    useUIStore.setState({ ...INITIAL_UI_STATE, layout: "masonry" });
+    vi.stubGlobal("ResizeObserver", ControllableResizeObserver);
+    stubSize("clientWidth", () => 1200);
+    stubSize("clientHeight", () => 700);
+    stubSize("offsetWidth", () => 1200);
+    stubSize("offsetHeight", () => 700);
+  });
+
+  afterEach(() => {
+    observers.clear();
+    for (const undo of restore.splice(0)) undo();
+    vi.unstubAllGlobals();
+  });
+
+  const meta = new Map(
+    items.map((item, index) => [
+      item.entry.path,
+      {
+        path: item.entry.path,
+        // Photo 0 is portrait, photo 1 landscape; the rest are square.
+        width: index === 0 ? 1000 : index === 1 ? 2000 : 1000,
+        height: index === 0 ? 2000 : index === 1 ? 1000 : 1000,
+        orientation: 1,
+        dateTakenMs: null,
+      },
+    ]),
+  );
+
+  function renderMasonry() {
+    return render(
+      <GalleryView
+        folderPath={FOLDER}
+        items={items}
+        metadata={meta}
+        isLoading={false}
+        error={null}
+        onRetry={() => undefined}
+        onOpenFolder={() => undefined}
+        onOpenFolderDialog={() => undefined}
+      />,
+    );
+  }
+
+  function box(container: HTMLElement, index: number) {
+    const tile = container.querySelector<HTMLElement>(`[data-gallery-index="${index}"]`);
+    const wrapper = tile?.parentElement;
+    return {
+      left: Number.parseFloat(wrapper?.style.left ?? "NaN"),
+      top: Number.parseFloat(wrapper?.style.top ?? "NaN"),
+      width: Number.parseFloat(wrapper?.style.width ?? "NaN"),
+      height: Number.parseFloat(wrapper?.style.height ?? "NaN"),
+    };
+  }
+
+  it("keeps the column width and gives each photo a height from its shape", () => {
+    const { container } = renderMasonry();
+    const { tileSize } = computeGridLayout(1200, useUIStore.getState().thumbnailSize);
+
+    const portrait = box(container, 0);
+    const landscape = box(container, 1);
+    expect(portrait.width).toBe(tileSize);
+    expect(landscape.width).toBe(tileSize);
+    expect(portrait.height).toBeGreaterThan(landscape.height);
+    expect(portrait.height).toBeGreaterThan(tileSize);
+    expect(landscape.height).toBeLessThan(tileSize);
+  });
+
+  it("renders only the tiles near the viewport", () => {
+    const { container } = renderMasonry();
+    const rendered = container.querySelectorAll("[data-gallery-index]").length;
+    expect(rendered).toBeGreaterThan(0);
+    expect(rendered).toBeLessThan(items.length);
+  });
+
+  it("moves Up and Down within a column", () => {
+    const { container, getByRole } = renderMasonry();
+    const { columns } = computeGridLayout(1200, useUIStore.getState().thumbnailSize);
+    expect(columns).toBeGreaterThan(1);
+
+    act(() => useUIStore.getState().setFocusedPath(items[0]?.entry.path ?? null));
+    const region = getByRole("region");
+    const startLeft = box(container, 0).left;
+
+    fireEvent.keyDown(region, { key: "ArrowDown" });
+    const focused = useUIStore.getState().focusedPath;
+    const index = items.findIndex((item) => item.entry.path === focused);
+    expect(index).toBeGreaterThan(0);
+    expect(box(container, index).left).toBe(startLeft);
+    expect(box(container, index).top).toBeGreaterThan(box(container, 0).top);
+
+    fireEvent.keyDown(region, { key: "ArrowUp" });
+    expect(useUIStore.getState().focusedPath).toBe(items[0]?.entry.path);
+
+    fireEvent.keyDown(region, { key: "ArrowRight" });
+    expect(useUIStore.getState().focusedPath).toBe(items[1]?.entry.path);
+  });
+});

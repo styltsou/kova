@@ -225,6 +225,20 @@ async function findHeading(name: string) {
 }
 
 describe("application shell", () => {
+  it("removes a recent folder without navigating and adds it again when reopened", async () => {
+    const user = renderApp();
+    await findHeading("Pictures");
+    act(() => useUIStore.getState().recordFolderOpened("/home/user/Albums"));
+    const nav = screen.getByRole("navigation", { name: "Library navigation" });
+    const section = within(nav).getByRole("heading", { name: "Recent" }).closest("section")!;
+    expect(within(section).getByRole("button", { name: "Albums" }).querySelector("svg")).toBeNull();
+    await user.click(within(section).getByRole("button", { name: "Remove Albums from Recent" }));
+    expect(screen.queryByRole("heading", { name: "Recent" })).not.toBeInTheDocument();
+    expect(useUIStore.getState().currentFolder).toBe(data.pictures);
+    act(() => useUIStore.getState().recordFolderOpened("/home/user/Albums"));
+    expect(within(nav).getByRole("heading", { name: "Recent" })).toBeInTheDocument();
+  });
+
   it("lists the real folder contents and never blocks the name sort on metadata", async () => {
     renderApp();
 
@@ -349,6 +363,21 @@ describe("application shell", () => {
       "beach.jpg",
       "IMG_2.jpg",
     ]);
+  });
+
+  it("switches the layout from the sort menu and persists the choice", async () => {
+    const user = renderApp();
+    await findHeading("Pictures");
+
+    await user.click(screen.getByRole("button", { name: /Sort photos/ }));
+    expect(await screen.findByRole("menuitemradio", { name: "Grid" })).toBeChecked();
+    await user.click(screen.getByRole("menuitemradio", { name: "Masonry" }));
+
+    await waitFor(() => expect(useUIStore.getState().layout).toBe("masonry"));
+    expect(localStorage.getItem("folio-ui")).toContain('"layout":"masonry"');
+
+    await user.click(screen.getByRole("button", { name: /Sort photos/ }));
+    expect(await screen.findByRole("menuitemradio", { name: "Masonry" })).toBeChecked();
   });
 
   it("keeps the sidebar a floating panel in sentence case with no footer", async () => {

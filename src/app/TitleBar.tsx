@@ -115,6 +115,8 @@ export function TitleBar({
   );
   const groupByFolder = useUIStore((state) => state.groupByFolder);
   const setGroupByFolder = useUIStore((state) => state.setGroupByFolder);
+  const layout = useUIStore((state) => state.layout);
+  const setLayout = useUIStore((state) => state.setLayout);
   const refreshTree = useUIStore((state) => state.refreshTree);
   const setSettingsOpen = useUIStore((state) => state.setSettingsOpen);
   const thumbnailSize = useUIStore((state) => state.thumbnailSize);
@@ -376,6 +378,17 @@ export function TitleBar({
             <DirectionIcon className="size-3.5 text-muted-foreground" />
             {directionLabel}
           </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuLabel>Layout</DropdownMenuLabel>
+          <DropdownMenuRadioGroup
+            value={layout}
+            onValueChange={(value) => {
+              if (value === "grid" || value === "masonry") setLayout(value);
+            }}
+          >
+            <DropdownMenuRadioItem value="grid">Grid</DropdownMenuRadioItem>
+            <DropdownMenuRadioItem value="masonry">Masonry</DropdownMenuRadioItem>
+          </DropdownMenuRadioGroup>
           {allPhotos ? (
             <>
               <DropdownMenuSeparator />

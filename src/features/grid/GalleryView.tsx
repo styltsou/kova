@@ -15,6 +15,13 @@ import {
   GRID_PADDING,
   GRID_RIGHT_PADDING,
 } from "@/features/grid/layout";
+import {
+  computeMasonry,
+  masonryMoveVertical,
+  visibleHeaders,
+  visibleItems,
+} from "@/features/grid/masonry";
+import type { MasonryLayout } from "@/features/grid/masonry";
 import { buildRows, moveVertical } from "@/features/grid/rows";
 import type { GridRow } from "@/features/grid/rows";
 import { SECTION_HEADER_HEIGHT, SectionHeader } from "@/features/grid/SectionHeader";
@@ -68,6 +75,7 @@ export function GalleryView({
   const groupByFolder = useUIStore((state) => state.groupByFolder);
   const folderCaptions = allPhotos && !groupByFolder;
   const grouped = allPhotos && groupByFolder;
+  const layoutMode = useUIStore((state) => state.layout);
   // Each view remembers its own scroll position for the same folder.
   const scrollKey = allPhotos ? `all:${folderPath}` : folderPath;
 
@@ -107,6 +115,7 @@ export function GalleryView({
     [items, columns, grouped],
   );
   const virtualize = size.height > 0 && size.width > 0;
+  const masonryOn = layoutMode === "masonry" && virtualize;
 
   const rowStride = tileSize + GRID_GAP;
   const estimateRowSize = useCallback(
@@ -138,6 +147,76 @@ export function GalleryView({
     return map;
   }, [items]);
 
+  // Masonry: each photo keeps the column width and takes its height from its shape. Folders and
+  // photos whose shape is not known yet stay square.
+  const masonryLayout = useMemo<MasonryLayout | null>(() => {
+    if (!masonryOn) return null;
+    return computeMasonry({
+      items,
+      aspectOf: (item) => {
+        if (item.kind !== "image") return undefined;
+        const meta = metadata?.get(item.entry.path);
+        return meta && meta.width > 0 && meta.height > 0 ? meta.width / meta.height : undefined;
+      },
+      columns,
+      columnWidth: tileSize,
+      gap: GRID_GAP,
+      grouped,
+      headerHeight: SECTION_HEADER_HEIGHT,
+    });
+  }, [masonryOn, items, metadata, columns, tileSize, grouped]);
+  const masonryRef = useRef(masonryLayout);
+  masonryRef.current = masonryLayout;
+
+  // Scroll position and viewport height drive which masonry tiles exist. Scroll is rAF-throttled.
+  const [scrollTop, setScrollTop] = useState(0);
+  const scrollFrame = useRef(0);
+  useEffect(() => () => window.cancelAnimationFrame(scrollFrame.current), []);
+  const viewportHeight = size.height;
+
+  // When the layout changes (shapes arrived, window resized, a new sort), hold the focused photo,
+  // else the first visible one, at the same distance from the top of the view.
+  const masonrySnapshot = useRef<{
+    key: string;
+    layout: MasonryLayout;
+    items: GalleryItem[];
+    indexByPath: Map<string, number>;
+  } | null>(null);
+  useLayoutEffect(() => {
+    if (!masonryLayout) {
+      masonrySnapshot.current = null;
+      return;
+    }
+    const before = masonrySnapshot.current;
+    masonrySnapshot.current = { key: scrollKey, layout: masonryLayout, items, indexByPath };
+    const element = scrollRef.current;
+    if (!element || !before || before.key !== scrollKey || before.layout === masonryLayout) return;
+
+    const top = element.scrollTop;
+    const relative = top - GRID_PADDING;
+    const focused = useUIStore.getState().focusedPath;
+    let anchor = -1;
+    const focusedIndex = focused ? (before.indexByPath.get(focused) ?? -1) : -1;
+    if (focusedIndex >= 0) {
+      const itemTop = before.layout.top[focusedIndex] ?? 0;
+      const itemHeight = before.layout.height[focusedIndex] ?? 0;
+      if (itemTop + itemHeight > relative && itemTop < relative + element.clientHeight) {
+        anchor = focusedIndex;
+      }
+    }
+    if (anchor < 0) anchor = visibleItems(before.layout, relative, relative + 1)[0] ?? -1;
+    const anchorItem = anchor >= 0 ? before.items[anchor] : undefined;
+    if (!anchorItem) return;
+    const nextIndex = indexByPath.get(itemPath(anchorItem));
+    if (nextIndex === undefined) return;
+
+    const offset = (before.layout.top[anchor] ?? 0) - relative;
+    const next = Math.max(0, (masonryLayout.top[nextIndex] ?? 0) - offset + GRID_PADDING);
+    element.scrollTop = next;
+    setScrollTop(next);
+    if (previousScroll.current?.path === scrollKey) previousScroll.current.offset = next;
+  }, [masonryLayout, scrollKey, items, indexByPath]);
+
   // All photos reorders in place (a new sort, or dates read in the background): keep the focused
   // photo if it is on screen, else the first visible one, where it is.
   const laidOut = useRef<GridSnapshot | null>(null);
@@ -147,7 +226,7 @@ export function GalleryView({
     const next = { key: scrollKey, items, rows, rowOfIndex, rowStride };
     laidOut.current = next;
     const element = scrollRef.current;
-    if (!allPhotos || !virtualize || !element || !before) return;
+    if (!allPhotos || !virtualize || masonryOn || !element || !before) return;
     if (before.key !== scrollKey || !isReorder(before.items, items)) return;
 
     justReordered.current = true;
@@ -160,7 +239,17 @@ export function GalleryView({
     if (previousScroll.current?.path === scrollKey) {
       previousScroll.current.offset = element.scrollTop;
     }
-  }, [allPhotos, virtualize, scrollKey, items, rows, rowOfIndex, rowStride, indexByPath]);
+  }, [
+    allPhotos,
+    virtualize,
+    masonryOn,
+    scrollKey,
+    items,
+    rows,
+    rowOfIndex,
+    rowStride,
+    indexByPath,
+  ]);
 
   // Restore the previous scroll offset when returning to a folder. The offset is saved
   // against the folder that owned the scroll container, not the folder being opened.
@@ -176,6 +265,7 @@ export function GalleryView({
     const offset = scrollPositions.get(scrollKey) ?? 0;
     element.scrollTop = offset;
     previousScroll.current = { path: scrollKey, offset };
+    setScrollTop(offset);
   }, [scrollKey]);
 
   const handleScroll = () => {
@@ -184,9 +274,15 @@ export function GalleryView({
     if (previousScroll.current?.path === scrollKey) {
       previousScroll.current.offset = element.scrollTop;
     }
+    if (!masonryOn || scrollFrame.current) return;
+    scrollFrame.current = window.requestAnimationFrame(() => {
+      scrollFrame.current = 0;
+      setScrollTop(scrollRef.current?.scrollTop ?? 0);
+    });
   };
 
   // Roving focus follows the store so arrow keys, clicks, and virtual scrolling agree.
+  const lastMasonryFocus = useRef<string | null>(null);
   useEffect(() => {
     // A reorder keeps the view where it is rather than following the focused photo.
     const reordered = justReordered.current;
@@ -195,19 +291,39 @@ export function GalleryView({
     const index = indexByPath.get(focusedPath) ?? -1;
     if (index < 0) return;
 
-    if (virtualize && !reordered) {
+    const masonry = masonryRef.current;
+    const element = scrollRef.current;
+    if (masonry && element) {
+      // Only a change of focus scrolls; a re-sort or new shapes are held still by the anchor.
+      if (lastMasonryFocus.current !== focusedPath && !reordered) {
+        const top = (masonry.top[index] ?? 0) + GRID_PADDING;
+        const bottom = top + (masonry.height[index] ?? 0);
+        const view = element.clientHeight;
+        let next = element.scrollTop;
+        if (top - GRID_GAP < next) next = Math.max(0, top - GRID_PADDING);
+        else if (bottom + GRID_GAP > next + view) next = bottom + GRID_PADDING - view;
+        if (next !== element.scrollTop) {
+          element.scrollTop = next;
+          setScrollTop(next);
+        }
+      }
+      lastMasonryFocus.current = focusedPath;
+    } else if (virtualize && !reordered) {
       rowVirtualizer.scrollToIndex(rowOfIndex[index] ?? 0, { align: "auto" });
     }
 
     // While the viewer is open the grid is inert; focus returns when it closes.
     if (viewerOpen) return;
 
-    const frame = window.requestAnimationFrame(() => {
-      const element = scrollRef.current?.querySelector<HTMLElement>(
-        `[data-gallery-index="${index}"]`,
-      );
-      element?.focus({ preventScroll: true });
-    });
+    let frame = 0;
+    let attempts = 0;
+    const focusTile = () => {
+      const tile = scrollRef.current?.querySelector<HTMLElement>(`[data-gallery-index="${index}"]`);
+      if (tile) tile.focus({ preventScroll: true });
+      // A masonry tile may not be rendered until the scroll above has been drawn.
+      else if (masonry && attempts++ < 3) frame = window.requestAnimationFrame(focusTile);
+    };
+    frame = window.requestAnimationFrame(focusTile);
     return () => window.cancelAnimationFrame(frame);
   }, [focusedPath, rowOfIndex, indexByPath, virtualize, rowVirtualizer, viewerOpen]);
 
@@ -220,6 +336,14 @@ export function GalleryView({
     }
 
     const paths: string[] = [];
+    if (masonryLayout) {
+      const from = scrollTop - GRID_PADDING - viewportHeight;
+      for (const index of visibleItems(masonryLayout, from, from + 3 * viewportHeight)) {
+        const item = items[index];
+        if (item?.kind === "image") paths.push(item.entry.path);
+      }
+      return paths;
+    }
     for (const virtualRow of virtualRows) {
       const row = rows[virtualRow.index];
       if (row?.kind !== "tiles") continue;
@@ -228,7 +352,7 @@ export function GalleryView({
       }
     }
     return paths;
-  }, [virtualize, virtualRows, rows, items]);
+  }, [virtualize, virtualRows, rows, items, masonryLayout, scrollTop, viewportHeight]);
 
   useVisibleThumbnails(visiblePaths);
 
@@ -311,9 +435,11 @@ export function GalleryView({
 
     // Sections leave short rows, so Up and Down follow the rows rather than the column count.
     const below = (delta: 1 | -1) =>
-      grouped
-        ? moveVertical(rows, rowOfIndex, currentIndex, delta)
-        : currentIndex + delta * columns;
+      masonryLayout
+        ? masonryMoveVertical(masonryLayout, currentIndex, delta)
+        : grouped
+          ? moveVertical(rows, rowOfIndex, currentIndex, delta)
+          : currentIndex + delta * columns;
 
     switch (event.key) {
       case "ArrowRight":
@@ -486,6 +612,70 @@ export function GalleryView({
     );
   };
 
+  const renderMasonry = (layout: MasonryLayout) => {
+    const from = scrollTop - GRID_PADDING - viewportHeight;
+    const to = from + 3 * viewportHeight;
+    const contentWidth = columns * tileSize + (columns - 1) * GRID_GAP;
+
+    return (
+      <div className="relative w-full" style={{ height: layout.totalHeight }}>
+        {visibleHeaders(layout, from, to).map((headerIndex) => {
+          const header = layout.headers[headerIndex];
+          if (!header) return null;
+          return (
+            <div
+              key={`header-${header.firstIndex}`}
+              className="absolute"
+              style={{
+                left: 0,
+                top: header.top,
+                width: contentWidth,
+                height: SECTION_HEADER_HEIGHT,
+              }}
+            >
+              <SectionHeader
+                rootPath={folderPath}
+                folder={header.folder}
+                count={header.count}
+                onOpenFolder={onOpenFolder}
+              />
+            </div>
+          );
+        })}
+        {visibleItems(layout, from, to).map((index) => {
+          const item = items[index];
+          if (!item) return null;
+          const height = layout.height[index] ?? tileSize;
+          return (
+            <div
+              key={itemPath(item)}
+              className="absolute"
+              style={{
+                left: layout.left[index],
+                top: layout.top[index],
+                width: tileSize,
+                height,
+              }}
+            >
+              <Tile
+                item={item}
+                index={index}
+                tileSize={tileSize}
+                bucketSize={Math.min(tileSize, height)}
+                metadata={metadata}
+                selected={selected.has(itemPath(item))}
+                selectionMode={selectionMode}
+                focused={focusedPath === itemPath(item)}
+                folderCaption={folderCaptions}
+                onSelect={selectItem}
+              />
+            </div>
+          );
+        })}
+      </div>
+    );
+  };
+
   if (error) {
     return (
       <section className="flex min-h-0 flex-1 flex-col items-center justify-center px-6 text-center">
@@ -602,7 +792,9 @@ export function GalleryView({
             paddingRight: GRID_RIGHT_PADDING,
           }}
         >
-          {virtualize ? (
+          {masonryLayout ? (
+            renderMasonry(masonryLayout)
+          ) : virtualize ? (
             <div className="relative w-full" style={{ height: rowVirtualizer.getTotalSize() }}>
               {virtualRows.map((virtualRow) => {
                 const row = rows[virtualRow.index];
@@ -709,6 +901,8 @@ interface TileProps {
   item: GalleryItem;
   index: number;
   tileSize: number;
+  /** Shorter side of a non-square (masonry) tile. */
+  bucketSize?: number;
   metadata: MetadataMap | undefined;
   selected: boolean;
   /** True while anything is checked: unchecked tiles then show an empty check. */
@@ -723,6 +917,7 @@ function Tile({
   item,
   index,
   tileSize,
+  bucketSize,
   metadata,
   selected,
   selectionMode,
@@ -750,6 +945,7 @@ function Tile({
       entry={item.entry}
       meta={metadata?.get(item.entry.path)}
       tileSize={tileSize}
+      bucketSize={bucketSize}
       index={index}
       selected={selected}
       selectionMode={selectionMode}

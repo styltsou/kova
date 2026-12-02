@@ -50,7 +50,7 @@ They only move grid *focus* to the photo being shown, so closing returns to that
 
 | Key | Action |
 | --- | --- |
-| Arrows, Home, End | Move focus (Shift extends the selection). In folder sections Up/Down skip headers |
+| Arrows, Home, End | Move focus (Shift extends the selection). In folder sections Up/Down skip headers. In the Masonry layout Up/Down move to the neighbouring tile in the same column; Left/Right/Home/End and Shift ranges keep the flat item order |
 | Enter | Open the focused photo or folder (also in selection mode) |
 | Space | Toggle the focused item. Exactly once; key-up activation is cancelled so the button's click does not toggle it back (unverified in WebKit; see `handleKeyUp` in `GalleryView.tsx`) |
 | Esc | Clear the selection |
@@ -87,6 +87,15 @@ re-register as the listing changes and their order is not stable.
 - Each section starts a new row. Up/Down skip headers and keep the column, or take the last tile of
   a shorter row; in the first and last rows they stay put. Left/Right, Home/End, Shift ranges and
   Ctrl+A follow the flat photo order across sections.
+
+## Layout
+
+- The sort menu has a **Layout** radio group, **Grid** (default) or **Masonry**, in both views; the choice is
+  persisted. Masonry keeps the column width (and zoom sets the column count) but gives each photo its
+  own height from its aspect ratio. Folders stay square, as do photos whose size is not known yet.
+- When shapes arrive or the window resizes, the focused tile (else the first visible one) stays at the
+  same distance from the top of the view. In All photos, Masonry reads every photo's dimensions in the
+  background (1,000 at a time).
 
 ## Grid zoom
 
@@ -147,6 +156,8 @@ to reset, and the main menu. There is no zoom slider.
   all-caps. Rows are 32px tall with a translucent hover and a subtle active tint. **Home** leads
   the Places list; Pictures, Screenshots, Downloads and Desktop follow in that fixed order, and
   missing folders are omitted.
+- Recent entries have no leading icons. Their remove button appears on hover or keyboard focus;
+  removing an entry only removes it from Recent, and opening that folder again adds it back.
 
 ## Settings
 

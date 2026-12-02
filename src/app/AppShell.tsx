@@ -19,6 +19,7 @@ import { useMetadata } from "@/hooks/use-metadata";
 import { useMetadataProgress, useThumbProgress } from "@/hooks/use-progress-events";
 import { useThemeSync } from "@/hooks/use-theme-sync";
 import { useTreeListing } from "@/hooks/use-tree-listing";
+import { useAspectRatios } from "@/hooks/use-aspect-ratios";
 import { useVisibleMetadata } from "@/hooks/use-visible-metadata";
 import { useWindowState } from "@/hooks/use-window-state";
 import { errorMessage } from "@/lib/bindings";
@@ -102,7 +103,20 @@ export function AppShell() {
   const treeMetadata = useVisibleMetadata(wantedPaths, treeVersions);
 
   const items = allPhotos ? treeItems : folderItems;
-  const metadata = allPhotos ? treeMetadata : folderMetadata;
+  // Masonry needs every photo's shape, so All photos reads them all while it is on.
+  const masonry = useUIStore((state) => state.layout === "masonry");
+  const treePaths = useMemo(() => imagePaths(treeItems), [treeItems]);
+  const aspects = useAspectRatios(
+    allPhotos && masonry,
+    tree.root ?? currentFolder ?? "",
+    treePaths,
+    treeVersions,
+  );
+  const treeShapes = useMemo(
+    () => (aspects && aspects.size > 0 ? new Map([...aspects, ...treeMetadata]) : treeMetadata),
+    [aspects, treeMetadata],
+  );
+  const metadata = allPhotos ? treeShapes : folderMetadata;
   const scanning = allPhotos && tree.status === "scanning";
   // While a search is running the rows are partial, so nothing is dropped from the selection.
   const itemsComplete = !allPhotos || tree.status === "ready";
