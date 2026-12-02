@@ -9,6 +9,7 @@ use tauri::AppHandle;
 
 use crate::dto::{ApiError, FolderListingDto, LaunchTargetDto};
 use crate::events;
+use crate::tree_session::TreeSessions;
 
 /// Shared application state. All filesystem and image work lives in `gallery-core`.
 pub struct AppState {
@@ -17,6 +18,8 @@ pub struct AppState {
     /// Issues and validates the tokens that undo a trash or a replace.
     pub ledger: Arc<RecoveryLedger>,
     pub metadata: Option<Arc<MetadataCache>>,
+    /// The "All photos" session, if one is open.
+    pub tree: TreeSessions,
     active_sort: Arc<Mutex<SortOptions>>,
     active_path: Arc<Mutex<Option<PathBuf>>>,
     watcher: Mutex<Option<FolderWatcher>>,
@@ -37,6 +40,7 @@ impl AppState {
             media: Arc::new(MediaService::new()),
             ledger: Arc::new(RecoveryLedger::new()),
             metadata,
+            tree: TreeSessions::default(),
             active_sort: Arc::new(Mutex::new(SortOptions::default())),
             active_path: Arc::new(Mutex::new(None)),
             watcher: Mutex::new(None),
@@ -55,6 +59,16 @@ impl AppState {
     pub fn set_sort(&self, sort: SortOptions) {
         if let Ok(mut active) = self.active_sort.lock() {
             *active = sort;
+        }
+    }
+
+    /// Drop the folder watcher, if any.
+    pub fn unwatch(&self) {
+        if let Ok(mut active) = self.active_path.lock() {
+            *active = None;
+        }
+        if let Ok(mut slot) = self.watcher.lock() {
+            *slot = None;
         }
     }
 

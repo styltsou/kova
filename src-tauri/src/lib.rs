@@ -3,6 +3,7 @@ mod dto;
 mod events;
 mod protocols;
 mod state;
+mod tree_session;
 
 use std::path::Path;
 use std::sync::Arc;
@@ -41,6 +42,9 @@ pub fn run() {
             commands::special_dirs,
             commands::launch_target,
             commands::list_folder,
+            commands::open_tree,
+            commands::set_tree_sort,
+            commands::close_tree,
             commands::folder_summary,
             commands::image_details,
             commands::trash_images,

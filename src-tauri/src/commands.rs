@@ -3,15 +3,18 @@ use std::path::PathBuf;
 use gallery_core::{
     load_metadata_with_progress, scan_folder, special_dirs as core_special_dirs, summarize_folder,
 };
+use tauri::ipc::Channel;
 use tauri::{AppHandle, State};
 
 use crate::dto::{
     ApiError, EditDto, ExifDetailsDto, FileFailureDto, FolderListingDto, FolderSummaryDto,
-    ImageMetaDto, LaunchTargetDto, RotateOutcomeDto, SaveModeDto, SaveResultDto, SortOptionsDto,
-    SpecialDirsDto, TrashOutcomeDto, UndoFailureDto, UndoOutcomeDto, UndoableDto,
+    ImageMetaDto, LaunchTargetDto, OpenTreeResultDto, RotateOutcomeDto, SaveModeDto, SaveResultDto,
+    SortOptionsDto, SpecialDirsDto, TrashOutcomeDto, TreeMessageDto, UndoFailureDto,
+    UndoOutcomeDto, UndoableDto,
 };
 use crate::events;
 use crate::state::AppState;
+use crate::tree_session::{self, TreeSession};
 
 type ApiResult<T> = Result<T, ApiError>;
 
@@ -50,6 +53,9 @@ pub async fn list_folder(
     let sort = sort.unwrap_or_default().to_core().map_err(ApiError::from)?;
     let folder = PathBuf::from(path);
 
+    state.tree.close_all();
+    let newest_tree = state.tree.newest();
+
     let listing = tauri::async_runtime::spawn_blocking(move || scan_folder(&folder, sort))
         .await
         .map_err(|_| internal("folder scan task failed"))?
@@ -58,20 +64,79 @@ pub async fn list_folder(
     state.set_sort(sort);
     let watched = listing.path.clone();
     let dto = FolderListingDto::from_core(listing).map_err(ApiError::from)?;
-    state.watch(app, watched);
+    // A tree opened while this folder was being scanned owns the view now.
+    if state.tree.newest() == newest_tree {
+        state.watch(app, watched);
+    }
 
     Ok(dto)
+}
+
+/// Start an "All photos" session for `path`, replacing any previous one and the folder
+/// watcher. The listing arrives over `on_event`, possibly before this returns.
+#[tauri::command]
+pub async fn open_tree(
+    state: State<'_, AppState>,
+    path: String,
+    sort: SortOptionsDto,
+    group_by_folder: bool,
+    on_event: Channel<TreeMessageDto>,
+) -> ApiResult<OpenTreeResultDto> {
+    let sort = sort.to_tree(group_by_folder).map_err(ApiError::from)?;
+    let id = state.tree.reserve();
+    let (root, name) = tauri::async_runtime::spawn_blocking(move || {
+        tree_session::resolve_root(&PathBuf::from(path))
+    })
+    .await
+    .map_err(|_| internal("open tree task failed"))?
+    .map_err(ApiError::from)?;
+
+    let session = TreeSession::new(id, root, sort, on_event);
+    if state.tree.install(session.clone()) {
+        state.unwatch();
+        session.start();
+    }
+    Ok(OpenTreeResultDto {
+        root: name,
+        session: id,
+    })
+}
+
+/// Re-sort the open tree session; the new order arrives as a `reorder` message.
+#[tauri::command]
+pub async fn set_tree_sort(
+    state: State<'_, AppState>,
+    session: u64,
+    sort: SortOptionsDto,
+    group_by_folder: bool,
+) -> ApiResult<()> {
+    let sort = sort.to_tree(group_by_folder).map_err(ApiError::from)?;
+    let Some(session) = state.tree.get(session) else {
+        return Ok(());
+    };
+    tauri::async_runtime::spawn_blocking(move || session.set_sort(sort))
+        .await
+        .map_err(|_| internal("tree sort task failed"))
+}
+
+/// Cancel and drop a tree session. An unknown session is ignored.
+#[tauri::command]
+pub fn close_tree(state: State<'_, AppState>, session: u64) {
+    state.tree.close(session);
 }
 
 /// Read dimensions, orientation, and date-taken for a batch of images.
 ///
 /// Metadata is deliberately separate from `list_folder`: name sorting must never wait on EXIF.
+/// With `quiet`, no `metadata-progress` is emitted (used for on-screen tiles).
 #[tauri::command]
 pub async fn load_metadata(
     app: AppHandle,
     state: State<'_, AppState>,
     paths: Vec<String>,
+    quiet: Option<bool>,
 ) -> ApiResult<Vec<ImageMetaDto>> {
+    let quiet = quiet.unwrap_or(false);
     let cache = state.metadata.clone();
     let total = paths.len();
     let paths: Vec<PathBuf> = paths.into_iter().map(PathBuf::from).collect();
@@ -79,14 +144,16 @@ pub async fn load_metadata(
 
     let metadata = tauri::async_runtime::spawn_blocking(move || {
         load_metadata_with_progress(&paths, cache.as_deref(), |completed, total| {
-            events::metadata_progress(&progress_app, completed, total);
+            if !quiet {
+                events::metadata_progress(&progress_app, completed, total);
+            }
         })
     })
     .await
     .map_err(|_| internal("metadata task failed"))?
     .map_err(ApiError::from)?;
 
-    if total > 0 {
+    if total > 0 && !quiet {
         events::metadata_progress(&app, total, total);
     }
 
