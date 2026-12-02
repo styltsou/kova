@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { FolderOpen, Images } from "lucide-react";
 import { Activity } from "@/app/Activity";
+import { SettingsDialog } from "@/app/SettingsDialog";
 import { Sidebar } from "@/app/Sidebar";
 import { TitleBar } from "@/app/TitleBar";
 import { Toaster } from "@/components/shared/toaster";
@@ -249,6 +250,7 @@ export function AppShell() {
       </div>
 
       <Toaster />
+      <SettingsDialog />
 
       <WindowResizeHandles
         enabled={windowState.resizable && !windowState.maximized && !windowState.fullscreen}

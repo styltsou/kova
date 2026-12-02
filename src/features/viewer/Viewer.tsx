@@ -196,6 +196,8 @@ export function Viewer({ path, images, metadata }: ViewerProps) {
     const handleKeyDown = (event: KeyboardEvent) => {
       // Edit mode owns the keyboard while it is open.
       if (useEditStore.getState().session) return;
+      // The Settings dialog (a portal) owns the keyboard while it is open.
+      if (useUIStore.getState().settingsOpen) return;
       if (event.ctrlKey || event.metaKey || event.altKey) return;
       showChrome();
 

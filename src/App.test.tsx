@@ -360,6 +360,15 @@ describe("application shell", () => {
     expect(headings.map((heading) => heading.textContent)).toEqual(["Places", "Folders"]);
     for (const heading of headings) expect(heading.className).not.toContain("uppercase");
 
+    // Home leads Places; the rest keep a fixed order after it.
+    const placesSection = within(nav).getByRole("heading", { name: "Places" }).closest("section");
+    expect(placesSection).not.toBeNull();
+    const placeLabels = within(placesSection as HTMLElement)
+      .getAllByRole("button")
+      .map((button) => button.textContent?.trim())
+      .filter(Boolean);
+    expect(placeLabels).toEqual(["Home", "Pictures", "Screenshots"]);
+
     expect(screen.queryByText(/nothing leaves your machine/i)).not.toBeInTheDocument();
     // Only the top is inset, matching the grid's padding; the panel sits flush against the
     // left and bottom of the window.
@@ -388,23 +397,38 @@ describe("application shell", () => {
     expect(screen.getByRole("navigation", { name: "Library navigation" })).toBeInTheDocument();
   });
 
-  it("switches the theme from the appearance menu", async () => {
+  it("opens Settings from the menu and switches the theme there", async () => {
     const user = renderApp();
     await findHeading("Pictures");
 
-    await user.click(screen.getByRole("button", { name: "Change appearance" }));
-    await user.click(await screen.findByRole("menuitemradio", { name: "Dark" }));
+    await user.click(screen.getByRole("button", { name: "Main menu" }));
+    await user.click(await screen.findByRole("menuitem", { name: /Settings/ }));
+
+    const dialog = await screen.findByRole("dialog", { name: "Settings" });
+    await user.click(within(dialog).getByRole("button", { name: "Dark" }));
 
     await waitFor(() => {
       expect(document.documentElement).toHaveClass("dark");
     });
     expect(useUIStore.getState().theme).toBe("dark");
 
-    await user.click(screen.getByRole("button", { name: "Change appearance" }));
-    await user.click(await screen.findByRole("menuitemradio", { name: "Light" }));
+    await user.click(within(dialog).getByRole("button", { name: "Light" }));
 
     await waitFor(() => {
       expect(document.documentElement).not.toHaveClass("dark");
+    });
+  });
+
+  it("opens Settings with Ctrl+, and closes it with Escape", async () => {
+    const user = renderApp();
+    await findHeading("Pictures");
+
+    await user.keyboard("{Control>},{/Control}");
+    expect(await screen.findByRole("dialog", { name: "Settings" })).toBeInTheDocument();
+
+    await user.keyboard("{Escape}");
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     });
   });
 

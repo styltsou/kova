@@ -37,10 +37,13 @@ export interface UIState {
   viewerPath: string | null;
   /** A photo to open in the viewer as soon as its folder's listing has loaded. Transient. */
   pendingOpenPath: string | null;
+  /** The Settings dialog is open. Transient: never persisted. */
+  settingsOpen: boolean;
   pinnedFolders: string[];
   recentFolders: string[];
   toggleSidebar: () => void;
   setTheme: (theme: ThemeMode) => void;
+  setSettingsOpen: (open: boolean) => void;
   setThumbnailSize: (size: number) => void;
   /** Multiplicative grid zoom for wheel and pinch gestures. */
   scaleThumbnailSize: (factor: number) => void;
@@ -92,6 +95,7 @@ export const INITIAL_UI_STATE = {
   focusedPath: null,
   viewerPath: null,
   pendingOpenPath: null,
+  settingsOpen: false,
   pinnedFolders: [] as string[],
   recentFolders: [] as string[],
 };
@@ -110,6 +114,7 @@ export const useUIStore = create<UIState>()(
       ...INITIAL_UI_STATE,
       toggleSidebar: () => set((state) => ({ sidebarCollapsed: !state.sidebarCollapsed })),
       setTheme: (theme) => set({ theme }),
+      setSettingsOpen: (settingsOpen) => set({ settingsOpen }),
       setThumbnailSize: (size) => set({ thumbnailSize: clampThumbnailSize(size) }),
       scaleThumbnailSize: (factor) =>
         set((state) => ({

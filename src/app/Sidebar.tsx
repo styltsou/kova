@@ -1,6 +1,6 @@
 import { motion } from "motion/react";
 import type { ReactNode } from "react";
-import { Clock3, Download, FolderOpen, House, Image, Monitor, Pin, X } from "lucide-react";
+import { Clock3, Download, FolderOpen, House, Image, Monitor, Pin, Scan, X } from "lucide-react";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Tip } from "@/components/ui/tooltip";
 import { basename, displayPath } from "@/lib/format";
@@ -31,11 +31,11 @@ function places(dirs: SpecialDirs | undefined): Place[] {
   if (!dirs) return [];
 
   return [
+    { path: dirs.home, label: "Home", icon: House },
     { path: dirs.pictures, label: "Pictures", icon: Image },
-    { path: dirs.screenshots, label: "Screenshots", icon: Monitor },
+    { path: dirs.screenshots, label: "Screenshots", icon: Scan },
     { path: dirs.downloads, label: "Downloads", icon: Download },
     { path: dirs.desktop, label: "Desktop", icon: Monitor },
-    { path: dirs.home, label: "Home", icon: House },
   ].flatMap((place) => (place.path ? [{ ...place, path: place.path }] : []));
 }
 

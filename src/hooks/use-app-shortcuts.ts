@@ -30,6 +30,14 @@ export function useAppShortcuts({ items, onOpenFolder }: AppShortcutOptions): vo
         return;
       }
 
+      // Settings is global: it opens over the grid and the viewer, and toggles closed again.
+      // The viewer and edit mode ignore keys while it is open.
+      if (modifier && event.key === ",") {
+        event.preventDefault();
+        store.setSettingsOpen(!store.settingsOpen);
+        return;
+      }
+
       // Undo the last move to Trash, from the grid or the viewer.
       // (While editing, Ctrl+Z undoes an edit step instead; the edit UI handles it first.)
       if (modifier && !event.shiftKey && key === "z" && !useEditStore.getState().session) {

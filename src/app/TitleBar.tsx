@@ -17,13 +17,14 @@ import {
   PanelLeftOpen,
   Pin,
   RefreshCw,
+  Settings,
   Square,
   X,
   ZoomIn,
   ZoomOut,
 } from "lucide-react";
 import { SidebarToggleIcon } from "@/components/shared/sidebar-toggle-icon";
-import { ThemeToggle } from "@/components/shared/theme-toggle";
+import { SegmentedControl } from "@/components/shared/segmented-control";
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -115,6 +116,7 @@ export function TitleBar({
   const groupByFolder = useUIStore((state) => state.groupByFolder);
   const setGroupByFolder = useUIStore((state) => state.setGroupByFolder);
   const refreshTree = useUIStore((state) => state.refreshTree);
+  const setSettingsOpen = useUIStore((state) => state.setSettingsOpen);
   const thumbnailSize = useUIStore((state) => state.thumbnailSize);
   const setThumbnailSize = useUIStore((state) => state.setThumbnailSize);
   const resetThumbnailSize = useUIStore((state) => state.resetThumbnailSize);
@@ -224,6 +226,12 @@ export function TitleBar({
             {sidebarCollapsed ? "Show sidebar" : "Hide sidebar"}
             <DropdownMenuShortcut>Ctrl B</DropdownMenuShortcut>
           </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem onSelect={() => setSettingsOpen(true)}>
+            <Settings />
+            Settings…
+            <DropdownMenuShortcut>Ctrl ,</DropdownMenuShortcut>
+          </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
 
@@ -325,29 +333,13 @@ export function TitleBar({
 
       {activity}
 
-      <div
-        role="group"
-        aria-label="View"
-        className="mx-1 flex shrink-0 items-center gap-0.5 rounded-md bg-foreground/[0.05] p-0.5"
-      >
-        {VIEW_OPTIONS.map(({ value, label, shortcut, icon: Icon }) => (
-          <Tip key={value} label={label} shortcut={shortcut}>
-            <button
-              type="button"
-              aria-label={label}
-              aria-pressed={viewMode === value}
-              onClick={() => setViewMode(value)}
-              className={cn(
-                plainIconButton,
-                "size-7 rounded-sm [&_svg]:size-3.5",
-                viewMode === value && "bg-background text-foreground ring-1 ring-border/60",
-              )}
-            >
-              <Icon />
-            </button>
-          </Tip>
-        ))}
-      </div>
+      <SegmentedControl
+        className="mx-1"
+        ariaLabel="View"
+        value={viewMode}
+        options={VIEW_OPTIONS}
+        onValueChange={setViewMode}
+      />
 
       <DropdownMenu>
         <Tip label="Sort photos">
@@ -397,8 +389,6 @@ export function TitleBar({
           ) : null}
         </DropdownMenuContent>
       </DropdownMenu>
-
-      <ThemeToggle />
 
       {native ? (
         <div className="ml-1 flex items-center gap-0.5 border-l border-border/60 pl-1.5">

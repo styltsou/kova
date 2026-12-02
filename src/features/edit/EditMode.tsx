@@ -33,6 +33,7 @@ import {
 } from "@/features/edit/edit-store";
 import { cssTransform } from "@/features/edit/transform";
 import { saveEditedPhoto } from "@/features/trash/actions";
+import { SegmentedControl } from "@/components/shared/segmented-control";
 import { Tip } from "@/components/ui/tooltip";
 import {
   DropdownMenu,
@@ -43,6 +44,7 @@ import {
 import { useElementSize } from "@/hooks/use-element-size";
 import { mediaUrl } from "@/lib/urls";
 import { cn } from "@/lib/utils";
+import { useUIStore } from "@/stores/ui-store";
 import type { FileEntry, SaveMode } from "@/types/gallery";
 
 const STAGE_PADDING = 40;
@@ -126,6 +128,8 @@ export function EditMode({ entry, onExit }: EditModeProps) {
     const handleKeyDown = (event: KeyboardEvent) => {
       const current = store.getState().session;
       if (!current) return;
+      // The Settings dialog (a portal above edit mode) owns the keyboard while it is open.
+      if (useUIStore.getState().settingsOpen) return;
 
       const modifier = event.ctrlKey || event.metaKey;
       const key = event.key.toLowerCase();
@@ -381,28 +385,13 @@ export function EditMode({ entry, onExit }: EditModeProps) {
       </div>
 
       <div className="flex shrink-0 flex-wrap items-center justify-center gap-x-4 gap-y-2 border-t border-border/60 px-3 py-2">
-        <div
-          className="flex items-center gap-0.5 rounded-lg bg-muted/60 p-0.5"
-          role="group"
-          aria-label="Aspect ratio"
-        >
-          {ASPECT_PRESETS.map((preset) => (
-            <button
-              key={preset.value}
-              type="button"
-              aria-pressed={session.aspect === preset.value}
-              onClick={() => store.getState().setAspect(preset.value)}
-              className={cn(
-                "h-7 rounded-md px-2.5 text-[12px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/60",
-                session.aspect === preset.value
-                  ? "bg-background font-medium text-foreground shadow-sm"
-                  : "text-muted-foreground hover:text-foreground",
-              )}
-            >
-              {preset.label}
-            </button>
-          ))}
-        </div>
+        <SegmentedControl
+          ariaLabel="Aspect ratio"
+          value={session.aspect}
+          options={ASPECT_PRESETS}
+          onValueChange={(aspect) => store.getState().setAspect(aspect)}
+          variant="label"
+        />
 
         <div className="flex items-center gap-0.5">
           <ToolButton
