@@ -361,9 +361,10 @@ describe("application shell", () => {
     for (const heading of headings) expect(heading.className).not.toContain("uppercase");
 
     expect(screen.queryByText(/nothing leaves your machine/i)).not.toBeInTheDocument();
-    // Only the top is inset; the panel sits flush against the left and bottom of the window.
+    // Only the top is inset, matching the grid's padding; the panel sits flush against the
+    // left and bottom of the window.
     expect(screen.getByLabelText("Sidebar").firstElementChild).toHaveStyle({
-      paddingTop: "8px",
+      paddingTop: "10px",
       paddingLeft: "0px",
       paddingBottom: "0px",
     });

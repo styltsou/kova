@@ -10,8 +10,8 @@ import type { SpecialDirs } from "@/types/gallery";
 import type { LucideIcon } from "lucide-react";
 
 const SIDEBAR_WIDTH = 224;
-/** Gap between the title bar and the panel. The panel is flush with the window's other edges. */
-const SIDEBAR_INSET = 8;
+/** Gap between the title bar and the panel, equal to the grid's top padding. */
+const SIDEBAR_INSET = 10;
 
 interface SidebarProps {
   dirs: SpecialDirs | undefined;

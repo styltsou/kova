@@ -9,7 +9,12 @@ import { FolderTile } from "@/features/grid/FolderTile";
 import { ImageTile } from "@/features/grid/ImageTile";
 import type { GalleryItem } from "@/features/grid/items";
 import { itemPath } from "@/features/grid/items";
-import { computeGridLayout, GRID_GAP, GRID_PADDING } from "@/features/grid/layout";
+import {
+  computeGridLayout,
+  GRID_GAP,
+  GRID_PADDING,
+  GRID_RIGHT_PADDING,
+} from "@/features/grid/layout";
 import { buildRows, moveVertical } from "@/features/grid/rows";
 import type { GridRow } from "@/features/grid/rows";
 import { SECTION_HEADER_HEIGHT, SectionHeader } from "@/features/grid/SectionHeader";
@@ -581,14 +586,22 @@ export function GalleryView({
         role="region"
         aria-labelledby="gallery-heading"
         aria-describedby="gallery-help"
-        className="folio-scrollbar min-h-0 flex-1 overflow-y-auto pb-6 outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring/40"
+        className="folio-scrollbar min-h-0 flex-1 overflow-y-auto outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring/40"
       >
         <p id="gallery-help" className="sr-only">
           Use the arrow keys to move between items, Enter to open a folder or photo, Space to
           select, and Escape to clear the selection.
         </p>
 
-        <div style={{ paddingInline: GRID_PADDING, paddingTop: GRID_PADDING }}>
+        <div
+          style={{
+            paddingTop: GRID_PADDING,
+            paddingBottom: GRID_PADDING,
+            paddingLeft: GRID_PADDING,
+            // The scrollbar gutter below supplies the right inset; see GRID_RIGHT_PADDING.
+            paddingRight: GRID_RIGHT_PADDING,
+          }}
+        >
           {virtualize ? (
             <div className="relative w-full" style={{ height: rowVirtualizer.getTotalSize() }}>
               {virtualRows.map((virtualRow) => {

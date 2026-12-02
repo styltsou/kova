@@ -49,10 +49,13 @@ export function ImageTile({
       onClick={onClick}
       className={cn(
         "group relative block size-full select-none overflow-hidden rounded-tile bg-muted/70 text-left",
-        "outline-none transition-shadow focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
+        "outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
+        // The ring lives on ::after. An inset box-shadow on the button paints *under* the
+        // <img>, so neither the hover ring nor the selected ring was visible.
+        "after:pointer-events-none after:absolute after:inset-0 after:rounded-tile after:content-[''] after:transition-[box-shadow] after:duration-150",
         selected
-          ? "ring-2 ring-inset ring-folio-accent"
-          : "ring-1 ring-inset ring-black/5 hover:ring-black/15 dark:ring-white/5 dark:hover:ring-white/15",
+          ? "after:ring-2 after:ring-inset after:ring-folio-accent"
+          : "after:ring-1 after:ring-inset after:ring-black/5 hover:after:ring-black/20 dark:after:ring-white/5 dark:hover:after:ring-white/20",
       )}
     >
       {failed ? (

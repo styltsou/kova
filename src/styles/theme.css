@@ -164,8 +164,10 @@
 
 @layer utilities {
   .folio-scrollbar {
-    scrollbar-width: thin;
-    scrollbar-color: var(--border) transparent;
+    /* Reserve the classic scrollbar's 10px gutter even when the content fits, so the gallery's
+       right inset never collapses for short folders. The width comes from ::-webkit-scrollbar;
+       do not add `scrollbar-width`, which would override it and change the gutter. */
+    scrollbar-gutter: stable;
   }
 
   .folio-scrollbar::-webkit-scrollbar {

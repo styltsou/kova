@@ -52,7 +52,7 @@ export function FolderTile({
         dimmed ? "bg-transparent hover:bg-muted/50" : "bg-muted/50 hover:bg-muted",
         selected
           ? "ring-2 ring-inset ring-folio-accent"
-          : "ring-1 ring-inset ring-border/70 dark:ring-white/5",
+          : "ring-1 ring-inset ring-black/5 hover:ring-black/20 dark:ring-white/5 dark:hover:ring-white/20",
       )}
     >
       <Folder
