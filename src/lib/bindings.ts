@@ -23,6 +23,11 @@ export function specialDirs(): Promise<SpecialDirs> {
   return invoke<SpecialDirs>("special_dirs");
 }
 
+/** Show a photo in the system file manager. */
+export function reveal(path: string): Promise<void> {
+  return invoke("reveal", { path });
+}
+
 export function launchTarget(): Promise<LaunchTarget | null> {
   return invoke<LaunchTarget | null>("launch_target");
 }

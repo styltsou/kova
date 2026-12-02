@@ -1,3 +1,5 @@
+use std::path::PathBuf;
+
 use tauri::{AppHandle, Emitter};
 
 use crate::dto::{
@@ -31,4 +33,19 @@ pub fn edit_progress(app: &AppHandle, completed: usize, total: usize) {
 /// A later launch ("Open with" while Folio is already running) forwarded to this window.
 pub fn open_target(app: &AppHandle, target: LaunchTargetDto) {
     let _ = app.emit("open-target", target);
+}
+
+/// Open the first dropped path that is a folder or a supported photo, or say that none is.
+pub fn dropped(app: &AppHandle, paths: &[PathBuf]) {
+    let target = paths
+        .iter()
+        .filter_map(|path| path.to_str())
+        .find_map(|path| gallery_core::resolve_launch_target(path, None).ok())
+        .and_then(LaunchTargetDto::from_core);
+    match target {
+        Some(target) => open_target(app, target),
+        None => {
+            let _ = app.emit("open-rejected", ());
+        }
+    }
 }

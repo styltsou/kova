@@ -130,6 +130,14 @@ to reset, and the main menu. There is no zoom slider.
 
 ## Window and title bar
 
+## Opening from outside
+
+- The viewer's info panel has **Show in Files**, which opens the file manager with the photo
+  selected.
+- Dropping a folder or supported photo on the window opens it like "Open with". The first usable
+  item wins; a drop with none says so. While editing, nothing opens and a toast asks to save or
+  cancel first.
+
 - The window is frameless; `TitleBar` draws everything. Left to right: main menu, sidebar
   toggle, back/forward, plain breadcrumb (no hover background; the folder name is the page's
   only `h1`), a separate pin button, activity, view toggle, sort, window controls.

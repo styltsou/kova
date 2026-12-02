@@ -341,6 +341,20 @@ pub async fn image_details(path: String) -> ApiResult<ExifDetailsDto> {
         .map_err(ApiError::from)
 }
 
+/// Show a photo in the system file manager, with the file selected.
+#[tauri::command]
+pub async fn reveal(path: String) -> ApiResult<()> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let file = gallery_core::scan::canonicalize_file(&PathBuf::from(path))?;
+        tauri_plugin_opener::reveal_item_in_dir(file).map_err(|_| {
+            gallery_core::CoreError::Internal("could not open the file manager".into())
+        })
+    })
+    .await
+    .map_err(|_| internal("reveal task failed"))?
+    .map_err(ApiError::from)
+}
+
 /// The file or folder Folio was launched with ("Open with", `folio photo.jpg`), if any. Returned
 /// once per run.
 #[tauri::command]

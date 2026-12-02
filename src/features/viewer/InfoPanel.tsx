@@ -1,4 +1,7 @@
 import type { ReactNode } from "react";
+import { FolderSearch } from "lucide-react";
+import { useToastStore } from "@/features/trash/toast-store";
+import { errorMessage, reveal } from "@/lib/bindings";
 import {
   basename,
   formatAperture,
@@ -40,6 +43,12 @@ export function InfoPanel({
     entry && "folder" in entry && typeof entry.folder === "string" ? entry.folder : null;
   const directory = entry ? entry.path.slice(0, entry.path.length - entry.name.length - 1) : "";
   const directoryName = basename(directory) || "/";
+
+  const showInFiles = (path: string) => {
+    reveal(path).catch((error: unknown) => {
+      useToastStore.getState().show({ kind: "error", message: errorMessage(error) });
+    });
+  };
 
   const openDirectory = () => {
     const store = useUIStore.getState();
@@ -116,14 +125,24 @@ export function InfoPanel({
           <div>
             <dt className="text-[11px] text-muted-foreground">Path</dt>
             <dd className="mt-0.5 break-all">{entry.path}</dd>
-            <button
-              type="button"
-              onClick={onCopyPath}
-              className="mt-2 inline-flex h-7 items-center gap-1.5 rounded-md border border-border px-2.5 text-xs font-medium hover:bg-muted"
-            >
-              {copyIcon}
-              {copied ? "Copied" : "Copy path"}
-            </button>
+            <div className="mt-2 flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={onCopyPath}
+                className="inline-flex h-7 items-center gap-1.5 rounded-md border border-border px-2.5 text-xs font-medium hover:bg-muted"
+              >
+                {copyIcon}
+                {copied ? "Copied" : "Copy path"}
+              </button>
+              <button
+                type="button"
+                onClick={() => showInFiles(entry.path)}
+                className="inline-flex h-7 items-center gap-1.5 rounded-md border border-border px-2.5 text-xs font-medium hover:bg-muted"
+              >
+                <FolderSearch className="size-3.5" aria-hidden="true" />
+                Show in Files
+              </button>
+            </div>
           </div>
         ) : null}
       </dl>

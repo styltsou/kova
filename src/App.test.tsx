@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import App from "@/App";
 import {
   launchTarget,
+  reveal,
   closeTree,
   listFolder,
   loadMetadata,
@@ -141,6 +142,7 @@ vi.mock("@/lib/bindings", async (importOriginal) => {
     ...actual,
     specialDirs: vi.fn(async () => data.dirs),
     launchTarget: vi.fn(async () => null),
+    reveal: vi.fn(async () => undefined),
     listFolder: vi.fn(async (path: string) => {
       if (path === "/home/user/Gone") {
         throw { code: "notFound", message: "This location no longer exists." };
@@ -1424,6 +1426,20 @@ describe("editing", () => {
     act(() => useUIStore.getState().closeViewer());
 
     await waitFor(() => expect(useEditStore.getState().session).toBeNull());
+  });
+});
+
+describe("show in files", () => {
+  it("reveals the viewed photo from the info panel", async () => {
+    const user = renderApp();
+    await findHeading("Pictures");
+    await user.click(await screen.findByRole("button", { name: /^beach\.jpg/ }));
+    await screen.findByRole("dialog", { name: "Viewing beach.jpg" });
+    await user.keyboard("i");
+
+    await user.click(await screen.findByRole("button", { name: "Show in Files" }));
+
+    expect(reveal).toHaveBeenCalledWith(`${data.pictures}/beach.jpg`);
   });
 });
 

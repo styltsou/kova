@@ -8,7 +8,7 @@ mod tree_session;
 use std::path::Path;
 use std::sync::Arc;
 
-use tauri::Manager;
+use tauri::{DragDropEvent, Manager, WindowEvent};
 
 use crate::state::AppState;
 
@@ -30,6 +30,13 @@ pub fn run() {
             }
         }))
         .plugin(tauri_plugin_dialog::init())
+        // A folder or photo dragged onto the window opens like a launch argument. Handled here
+        // so dropped paths are validated in Rust and the page never sees unresolved ones.
+        .on_window_event(|window, event| {
+            if let WindowEvent::DragDrop(DragDropEvent::Drop { paths, .. }) = event {
+                events::dropped(window.app_handle(), paths);
+            }
+        })
         .setup(|app| {
             let handle = app.handle().clone();
             let progress = Arc::new(move |pending: usize| {
@@ -53,6 +60,7 @@ pub fn run() {
             commands::rotate_images,
             commands::load_metadata,
             commands::set_visible,
+            commands::reveal,
         ])
         .register_asynchronous_uri_scheme_protocol("thumb", protocols::thumb)
         .register_asynchronous_uri_scheme_protocol("media", protocols::media)
