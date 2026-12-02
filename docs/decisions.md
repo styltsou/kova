@@ -302,3 +302,31 @@ killer took down the build along with the application it was launched from, repe
 **Consequences:** The frontend build went from 19 s or more to under 1 s, peaking around 0.55 GB.
 Class names used outside `src/` and `index.html` are no longer picked up; add an `@source` line if
 that is ever needed.
+
+## 2026-12-02 — All photos view (recursive listing, bounded)
+
+**Decision:** Folio gains an "All photos" view: every supported photo under the open folder, at
+any depth, in one grid, as a persisted global toggle next to the existing Folders view
+(`docs/proposals/all-photos.md`, plan in `docs/proposals/all-photos-plan.md`). Limits: 200,000
+photos, 50,000 folders, and live updates only up to 10,000 watched folders (beyond that, live
+updates are off, the UI says so and F5 refreshes). Defaults: Folders is the default view for new
+users; group by folder is on; All photos has its own persisted sort, defaulting to Name A-Z when
+grouped; the toggle is a segmented control in the title bar left of the sort button; Ctrl+1 is
+Folders and Ctrl+2 is All photos; `.nomedia` folders, `node_modules` and `__pycache__` are
+skipped (hidden entries and symlinks as before), with user exclusions deferred.
+
+**Context:** Deep trees need many clicks through folders that hold no photos. The blueprint
+listed a recursive timeline as a non-goal and forbade recursive scans. Measurements in the
+proposal show a tree walk is cheap (300,000 photos in about 83 ms on 8 threads, warm cache); the
+cost is EXIF reading and UI-side sorting, which the design avoids.
+
+**Alternatives considered:** A library database or import index (rejected: the filesystem stays
+the library); a timeline spanning folders the user did not open (still a non-goal); a persistent
+on-disk tree index (deferred); no limits (rejected: UI memory is about 250 bytes per photo, and
+unbounded watchers exhaust system watch limits).
+
+**Consequences:** Blueprint sections 2.4, 2.5, 9.4, 13.3, 13.3b, 13.4, 24 and 29 were updated.
+Recursive scans are allowed only in All photos view, only under the open folder, never follow
+symlinks, and are bounded and cancellable. Rust owns sorting and grouping; rows stream in compact
+chunks over a Tauri `Channel`; image bytes still use only `thumb://` and `media://`.
+`docs/interaction.md` is updated by the later UI tasks together with their tests.

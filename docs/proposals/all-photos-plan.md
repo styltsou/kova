@@ -19,8 +19,11 @@ change without approval). T0 applies the approved doc changes.
 - **This folder is not a git repository.** Before starting, run `git init`, check `.gitignore`
   covers `target/`, `node_modules/` and `dist/`, and commit. Commit after each task is reviewed, so
   every task's diff can be read and reverted.
-- **Every task runs all required checks** from AGENTS.md and reports their real output. A task is
-  not done if a check was not run.
+- **Agents run only targeted checks:** `cargo test -p gallery-core <module>` and `cargo fmt
+  --check` for Rust, and `bun run typecheck`, `bunx eslint <files>` and `bunx vitest run <paths>`
+  for the UI, once each at the end. No release builds, `bun run build`, workspace-wide clippy or
+  benchmarks. The orchestrator commits each wave unverified and runs the full required checks
+  from AGENTS.md once, after the last wave.
 - **Contract changes go through you, not the agent.** If an agent believes the contract below is
   wrong, it says so in its report and does not change it.
 

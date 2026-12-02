@@ -1,8 +1,10 @@
+use std::collections::HashMap;
 use std::fs::{self, File};
 use std::io::BufReader;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use std::time::UNIX_EPOCH;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::time::{Duration, Instant, UNIX_EPOCH};
 
 use exif::{In, Reader, Tag};
 use rusqlite::{Connection, OptionalExtension, params};
@@ -78,6 +80,18 @@ fn parse_exif_datetime(value: &str) -> Option<i64> {
         .unix_timestamp();
 
     Some(timestamp.saturating_mul(1000))
+}
+
+/// One cached row, returned without validation. The caller compares `size` and
+/// `modified_at_ms` against the file on disk and treats a mismatch as stale.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CachedMeta {
+    pub size: u64,
+    pub modified_at_ms: u64,
+    pub date_taken_ms: Option<i64>,
+    pub width: u32,
+    pub height: u32,
+    pub orientation: u8,
 }
 
 /// SQLite-backed metadata cache keyed by canonical path and validated by size + mtime.
@@ -190,6 +204,51 @@ impl MetadataCache {
         Ok(())
     }
 
+    /// Every cached row whose path lies under `root`, in one range query on the primary key.
+    ///
+    /// Stale rows (size or mtime changed) are returned too; the caller must check them.
+    pub fn cached_under(&self, root: &Path) -> CoreResult<HashMap<PathBuf, CachedMeta>> {
+        let key = cache_key(root);
+        let trimmed = key.trim_end_matches('/');
+        // '0' is the character right after '/', so this bounds exactly "root/…".
+        let lower = format!("{trimmed}/");
+        let upper = format!("{trimmed}0");
+
+        let connection = self
+            .connection
+            .lock()
+            .map_err(|_| CoreError::Internal("metadata cache lock poisoned".into()))?;
+        let mut statement = connection
+            .prepare_cached(
+                "SELECT path, size, mtime_ms, date_taken_ms, width, height, orientation
+                 FROM image_meta
+                 WHERE path >= ?1 AND path < ?2",
+            )
+            .map_err(cache_error)?;
+        let rows = statement
+            .query_map(params![lower, upper], |row| {
+                Ok((
+                    PathBuf::from(row.get::<_, String>(0)?),
+                    CachedMeta {
+                        size: row.get::<_, i64>(1)? as u64,
+                        modified_at_ms: row.get::<_, i64>(2)? as u64,
+                        date_taken_ms: row.get::<_, Option<i64>>(3)?,
+                        width: row.get::<_, u32>(4)?,
+                        height: row.get::<_, u32>(5)?,
+                        orientation: row.get::<_, u8>(6)?,
+                    },
+                ))
+            })
+            .map_err(cache_error)?;
+
+        let mut result = HashMap::new();
+        for row in rows {
+            let (path, meta) = row.map_err(cache_error)?;
+            result.insert(path, meta);
+        }
+        Ok(result)
+    }
+
     /// Drop every cached row, for a future "clear cache" action and for tests.
     pub fn clear(&self) -> CoreResult<()> {
         let connection = self
@@ -265,6 +324,86 @@ where
     }
 
     Ok(result)
+}
+
+/// Load metadata for one path: cache first, then the file. `None` when the file is missing,
+/// is not a regular file, or cannot be read.
+fn load_one(path: &Path, cache: Option<&MetadataCache>) -> Option<ImageMeta> {
+    let metadata = fs::metadata(path).ok()?;
+    if !metadata.is_file() {
+        return None;
+    }
+    let size = metadata.len();
+    let modified = modified_at_ms(&metadata);
+
+    if let Some(cache) = cache
+        && let Ok(Some(meta)) = cache.get(path, size, modified)
+    {
+        return Some(meta);
+    }
+
+    let meta = read_meta(path).ok()?;
+    if let Some(cache) = cache {
+        let _ = cache.put(&meta);
+    }
+    Some(meta)
+}
+
+/// Same results (and order) as [`load_metadata_with_progress`], on `threads` worker threads.
+///
+/// `cancel` is checked before each file; once set, workers stop and the metadata read so far
+/// is returned. `progress(completed, total)` is called at most every 100 ms from worker
+/// threads, plus one final call with `(completed, total)` after all workers finish.
+pub fn load_metadata_parallel<F>(
+    paths: &[PathBuf],
+    cache: Option<&MetadataCache>,
+    threads: usize,
+    cancel: &AtomicBool,
+    progress: F,
+) -> Vec<ImageMeta>
+where
+    F: Fn(usize, usize) + Sync,
+{
+    const PROGRESS_INTERVAL: Duration = Duration::from_millis(100);
+
+    let total = paths.len();
+    let threads = threads.clamp(1, total.max(1));
+    let next = AtomicUsize::new(0);
+    let completed = AtomicUsize::new(0);
+    let last_report = Mutex::new(Instant::now());
+
+    let mut indexed: Vec<(usize, ImageMeta)> = std::thread::scope(|scope| {
+        let workers: Vec<_> = (0..threads)
+            .map(|_| {
+                scope.spawn(|| {
+                    let mut local = Vec::new();
+                    while !cancel.load(Ordering::Relaxed) {
+                        let index = next.fetch_add(1, Ordering::Relaxed);
+                        let Some(path) = paths.get(index) else { break };
+                        if let Some(meta) = load_one(path, cache) {
+                            local.push((index, meta));
+                        }
+                        let done = completed.fetch_add(1, Ordering::Relaxed) + 1;
+                        if let Ok(mut last) = last_report.try_lock()
+                            && last.elapsed() >= PROGRESS_INTERVAL
+                        {
+                            *last = Instant::now();
+                            progress(done, total);
+                        }
+                    }
+                    local
+                })
+            })
+            .collect();
+        workers
+            .into_iter()
+            .flat_map(|worker| worker.join().unwrap_or_default())
+            .collect()
+    });
+
+    progress(completed.load(Ordering::Relaxed), total);
+    indexed.sort_by_key(|(index, _)| *index);
+    indexed.into_iter().map(|(_, meta)| meta).collect()
 }
 
 pub fn modified_at_ms(metadata: &fs::Metadata) -> u64 {
@@ -390,5 +529,138 @@ mod tests {
         let meta = read_meta(&path).expect("meta");
         assert_eq!(meta.path, path);
         assert_eq!((meta.width, meta.height), (2, 3));
+    }
+
+    fn make_pngs(dir: &Path, count: usize) -> Vec<PathBuf> {
+        fs::create_dir_all(dir).expect("dir");
+        (0..count)
+            .map(|index| {
+                let path = dir.join(format!("img-{index:03}.png"));
+                image::RgbImage::new(2 + index as u32, 3)
+                    .save(&path)
+                    .expect("png");
+                path
+            })
+            .collect()
+    }
+
+    #[test]
+    fn cached_under_returns_only_entries_under_the_root() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let inside = make_pngs(&temp.path().join("root/sub"), 2);
+        let sibling = make_pngs(&temp.path().join("root-other"), 1);
+        let cache = MetadataCache::open(&temp.path().join("cache.sqlite3")).expect("cache");
+        for path in inside.iter().chain(&sibling) {
+            cache.put(&read_meta(path).expect("meta")).expect("put");
+        }
+
+        let found = cache
+            .cached_under(&temp.path().join("root"))
+            .expect("query");
+        assert_eq!(found.len(), 2);
+        assert!(inside.iter().all(|path| found.contains_key(path)));
+
+        let with_slash = cache
+            .cached_under(&temp.path().join("root/"))
+            .expect("query");
+        assert_eq!(with_slash.len(), 2);
+    }
+
+    #[test]
+    fn cached_under_returns_stale_entries_for_the_caller_to_check() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let path = make_pngs(temp.path(), 1).remove(0);
+        let cache = MetadataCache::open(&temp.path().join("cache.sqlite3")).expect("cache");
+        cache.put(&read_meta(&path).expect("meta")).expect("put");
+        let before = fs::metadata(&path).expect("stat");
+
+        image::RgbImage::new(40, 40).save(&path).expect("rewrite");
+        let after = fs::metadata(&path).expect("stat");
+        assert_ne!(before.len(), after.len());
+
+        let found = cache.cached_under(temp.path()).expect("query");
+        let entry = found.get(&path).expect("stale entry still returned");
+        assert_eq!(entry.size, before.len());
+        assert_ne!(entry.size, after.len());
+        assert_eq!((entry.width, entry.height), (2, 3));
+    }
+
+    #[test]
+    fn parallel_results_equal_sequential_results() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let mut paths = make_pngs(temp.path(), 24);
+        paths.insert(5, temp.path().join("missing.png"));
+        let cache = MetadataCache::open(&temp.path().join("cache.sqlite3")).expect("cache");
+
+        let sequential = load_metadata(&paths, Some(&cache)).expect("sequential");
+        let cancel = AtomicBool::new(false);
+        let last = Mutex::new((0, 0));
+        let cold = load_metadata_parallel(&paths, None, 4, &cancel, |done, total| {
+            *last.lock().unwrap() = (done, total);
+        });
+        let warm = load_metadata_parallel(&paths, Some(&cache), 3, &cancel, |_, _| {});
+
+        assert_eq!(sequential.len(), 24);
+        assert_eq!(cold, sequential);
+        assert_eq!(warm, sequential);
+        assert_eq!(*last.lock().unwrap(), (paths.len(), paths.len()));
+    }
+
+    #[test]
+    fn parallel_load_stops_early_when_cancelled() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let paths = make_pngs(temp.path(), 20);
+        let cancel = AtomicBool::new(true);
+        let loaded = load_metadata_parallel(&paths, None, 4, &cancel, |_, _| {});
+        assert!(loaded.is_empty());
+
+        let cancel = AtomicBool::new(false);
+        let many: Vec<PathBuf> = (0..50_000).map(|_| paths[0].clone()).collect();
+        let loaded = std::thread::scope(|scope| {
+            scope.spawn(|| {
+                std::thread::sleep(Duration::from_millis(5));
+                cancel.store(true, Ordering::Relaxed);
+            });
+            load_metadata_parallel(&many, None, 2, &cancel, |_, _| {})
+        });
+        assert!(loaded.len() < 50_000, "cancel should stop before finishing");
+    }
+
+    #[test]
+    #[ignore = "timing measurement; run with --ignored --nocapture"]
+    fn cached_under_time_for_100k_rows() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let cache = MetadataCache::open(&temp.path().join("cache.sqlite3")).expect("cache");
+        {
+            let mut connection = cache.connection.lock().unwrap();
+            let transaction = connection.transaction().expect("tx");
+            {
+                let mut insert = transaction
+                    .prepare(
+                        "INSERT INTO image_meta
+                         (path, size, mtime_ms, width, height, orientation, date_taken_ms)
+                         VALUES (?1, 1, 2, 3, 4, 1, NULL)",
+                    )
+                    .expect("prepare");
+                for index in 0..100_000 {
+                    let folder = if index % 10 == 0 { "other" } else { "root" };
+                    insert
+                        .execute(params![format!(
+                            "/pics/{folder}/d{}/{index}.jpg",
+                            index % 50
+                        )])
+                        .expect("insert");
+                }
+            }
+            transaction.commit().expect("commit");
+        }
+        let started = Instant::now();
+        let found = cache.cached_under(Path::new("/pics/root")).expect("query");
+        println!(
+            "cached_under: {} rows in {:?}",
+            found.len(),
+            started.elapsed()
+        );
+        assert_eq!(found.len(), 90_000);
     }
 }

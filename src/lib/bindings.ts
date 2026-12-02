@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { Channel, invoke } from "@tauri-apps/api/core";
 import type {
   ApiError,
   ExifDetails,
@@ -6,6 +6,8 @@ import type {
   FolderSummary,
   ImageMeta,
   LaunchTarget,
+  OpenTreeResult,
+  TreeMessage,
   EditPayload,
   RotateOutcome,
   SaveMode,
@@ -36,8 +38,32 @@ export function folderSummary(path: string): Promise<FolderSummary> {
   return invoke<FolderSummary>("folder_summary", { path });
 }
 
-export function loadMetadata(paths: string[]): Promise<ImageMeta[]> {
-  return invoke<ImageMeta[]>("load_metadata", { paths });
+/** With `quiet`, Rust emits no `metadata-progress` (used for on-screen tiles). */
+export function loadMetadata(paths: string[], quiet?: boolean): Promise<ImageMeta[]> {
+  return invoke<ImageMeta[]>("load_metadata", quiet ? { paths, quiet } : { paths });
+}
+
+export function openTree(
+  path: string,
+  sort: { key: SortKey; direction: SortDirection },
+  groupByFolder: boolean,
+  onMessage: (message: TreeMessage) => void,
+): Promise<OpenTreeResult> {
+  const onEvent = new Channel<TreeMessage>();
+  onEvent.onmessage = onMessage;
+  return invoke<OpenTreeResult>("open_tree", { path, sort, groupByFolder, onEvent });
+}
+
+export function setTreeSort(
+  session: number,
+  sort: { key: SortKey; direction: SortDirection },
+  groupByFolder: boolean,
+): Promise<void> {
+  return invoke("set_tree_sort", { session, sort, groupByFolder });
+}
+
+export function closeTree(session: number): Promise<void> {
+  return invoke("close_tree", { session });
 }
 
 export function imageDetails(path: string): Promise<ExifDetails> {

@@ -142,3 +142,35 @@ export interface LaunchTarget {
   /** The photo to show, when a photo rather than a folder was opened. */
   file: string | null;
 }
+
+/** `[dir id, file name, size in bytes, modified ms, kind]` */
+export type TreeRow = [number, string, number, number, ImageKind];
+
+export type TreeLiveOffReason = "tooManyFolders" | "watchLimit" | "error";
+
+export type TreeMessage =
+  | { type: "progress"; session: number; dirs: number; images: number }
+  // Starts (or restarts) a listing. Clears the dir table and rows.
+  | { type: "begin"; session: number; generation: number; root: string; total: number }
+  // `dirs` are appended to the dir table; rows are appended in display order.
+  | { type: "chunk"; session: number; generation: number; dirs: string[]; rows: TreeRow[] }
+  | { type: "done"; session: number; generation: number; truncated: boolean; skippedDirs: number }
+  // order[i] = current index of the row that moves to position i. Same length as the listing.
+  | { type: "reorder"; session: number; generation: number; order: number[] }
+  // Live update. Apply `removed` (absolute paths) first, then each insert after `after`
+  // (absolute path, or null for the start), in array order.
+  | {
+      type: "changed";
+      session: number;
+      generation: number;
+      dirs: string[];
+      removed: string[];
+      inserted: { after: string | null; rows: TreeRow[] }[];
+    }
+  | { type: "liveOff"; session: number; reason: TreeLiveOffReason }
+  | { type: "error"; session: number; error: ApiError };
+
+export interface OpenTreeResult {
+  root: string;
+  session: number;
+}

@@ -106,6 +106,12 @@ export function GalleryView({
   const virtualRows = rowVirtualizer.getVirtualItems();
   const selected = useMemo(() => new Set(selectedPaths), [selectedPaths]);
   const selectionMode = selectedPaths.length > 0;
+  // One path-to-index map per `items`, shared by click, keyboard and focus handling.
+  const indexByPath = useMemo(() => {
+    const map = new Map<string, number>();
+    items.forEach((item, index) => map.set(itemPath(item), index));
+    return map;
+  }, [items]);
 
   // Restore the previous scroll offset when returning to a folder. The offset is saved
   // against the folder that owned the scroll container, not the folder being opened.
@@ -134,7 +140,7 @@ export function GalleryView({
   // Roving focus follows the store so arrow keys, clicks, and virtual scrolling agree.
   useEffect(() => {
     if (!focusedPath) return;
-    const index = items.findIndex((item) => itemPath(item) === focusedPath);
+    const index = indexByPath.get(focusedPath) ?? -1;
     if (index < 0) return;
 
     if (virtualize) {
@@ -151,7 +157,7 @@ export function GalleryView({
       element?.focus({ preventScroll: true });
     });
     return () => window.cancelAnimationFrame(frame);
-  }, [focusedPath, columns, items, virtualize, rowVirtualizer, viewerOpen]);
+  }, [focusedPath, columns, indexByPath, virtualize, rowVirtualizer, viewerOpen]);
 
   const visiblePaths = useMemo(() => {
     if (!virtualize) {
@@ -179,17 +185,16 @@ export function GalleryView({
     if (event.detail > 1) return;
 
     const store = useUIStore.getState();
-    const paths = items.map(itemPath);
     const path = itemPath(item);
     store.setFocusedPath(path);
 
     if (event.shiftKey && store.anchorPath) {
-      const anchorIndex = paths.indexOf(store.anchorPath);
-      const targetIndex = paths.indexOf(path);
+      const anchorIndex = indexByPath.get(store.anchorPath) ?? -1;
+      const targetIndex = indexByPath.get(path) ?? -1;
       if (anchorIndex >= 0 && targetIndex >= 0) {
         const start = Math.min(anchorIndex, targetIndex);
         const end = Math.max(anchorIndex, targetIndex);
-        store.selectRange(paths.slice(start, end + 1));
+        store.selectRange(items.slice(start, end + 1).map(itemPath));
         return;
       }
     }
@@ -227,20 +232,20 @@ export function GalleryView({
     if (items.length === 0) return;
 
     const store = useUIStore.getState();
-    const paths = items.map(itemPath);
-    const focusedIndex = store.focusedPath ? paths.indexOf(store.focusedPath) : -1;
-    const anchorIndex = store.anchorPath ? paths.indexOf(store.anchorPath) : focusedIndex;
+    const focusedIndex = store.focusedPath ? (indexByPath.get(store.focusedPath) ?? -1) : -1;
+    const anchorIndex = store.anchorPath ? (indexByPath.get(store.anchorPath) ?? -1) : focusedIndex;
     const currentIndex = focusedIndex >= 0 ? focusedIndex : 0;
 
     const moveTo = (index: number, extend: boolean) => {
-      const next = Math.min(paths.length - 1, Math.max(0, index));
-      const path = paths[next];
-      if (!path) return;
+      const next = Math.min(items.length - 1, Math.max(0, index));
+      const target = items[next];
+      if (!target) return;
+      const path = itemPath(target);
       store.setFocusedPath(path);
       if (extend) {
         const start = Math.min(anchorIndex >= 0 ? anchorIndex : currentIndex, next);
         const end = Math.max(anchorIndex >= 0 ? anchorIndex : currentIndex, next);
-        store.selectRange(paths.slice(start, end + 1));
+        store.selectRange(items.slice(start, end + 1).map(itemPath));
       }
     };
 
@@ -267,15 +272,35 @@ export function GalleryView({
         return;
       case "End":
         event.preventDefault();
-        moveTo(paths.length - 1, event.shiftKey);
+        moveTo(items.length - 1, event.shiftKey);
         return;
       case "Delete": {
         // Trash the selection. Only photos can be trashed; folders in the selection are left alone.
         if (store.selectedPaths.length === 0) return;
         event.preventDefault();
-        const photoPaths = items
-          .filter((item) => item.kind === "image" && store.selectedPaths.includes(itemPath(item)))
-          .map(itemPath);
+        const chosenPaths = store.selectedPaths;
+        const photoPaths: string[] = [];
+        // Fast path: a selection made by Ctrl+A or a range is already in grid order, so one
+        // merge pass over both lists finds every photo without any lookups.
+        let matched = 0;
+        for (const item of items) {
+          if (matched < chosenPaths.length && item.entry.path === chosenPaths[matched]) {
+            matched += 1;
+            if (item.kind === "image") photoPaths.push(item.entry.path);
+          }
+        }
+        if (matched < chosenPaths.length) {
+          // Selected in another order (ctrl-clicks): mark positions through the index map.
+          const marked = new Uint8Array(items.length);
+          for (const path of chosenPaths) {
+            const index = indexByPath.get(path);
+            if (index !== undefined) marked[index] = 1;
+          }
+          photoPaths.length = 0;
+          items.forEach((item, index) => {
+            if (marked[index] === 1 && item.kind === "image") photoPaths.push(item.entry.path);
+          });
+        }
         if (photoPaths.length === 0) {
           useToastStore
             .getState()
@@ -296,8 +321,9 @@ export function GalleryView({
             : store.focusedPath
               ? [store.focusedPath]
               : [];
+        const chosenSet = new Set(chosen);
         const photos = items.filter(
-          (item) => item.kind === "image" && chosen.includes(itemPath(item)),
+          (item) => item.kind === "image" && chosenSet.has(itemPath(item)),
         );
         const editable = photos.filter(
           (item) => item.kind === "image" && item.entry.kind !== "gif",

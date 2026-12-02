@@ -260,6 +260,8 @@ explicitly enables a future "show unsupported files" feature.
 -   Copy image to clipboard.
 -   Open with default application.
 -   Single-instance behavior.
+-   All photos view: every supported image under the open folder, at any depth,
+    grouped by folder or continuous (see `docs/proposals/all-photos.md`).
 
 ## 2.5 Explicit non-goals
 
@@ -268,7 +270,8 @@ Do not implement:
 -   Library database or import workflow.
 -   Albums, tags, ratings, or favorites.
 -   Cloud sync or online accounts.
--   Recursive "all photos" timeline.
+-   A library-wide timeline that spans folders the user did not open, or any
+    import/database of photos.
 -   Slideshow.
 -   Side-by-side comparison.
 -   Color/exposure adjustments.
@@ -1159,6 +1162,9 @@ struct FolderListing {
 
 Folders and images are non-recursive direct children.
 
+In All photos view, the listing is recursive. See the `TreeListing` contract in
+the All photos proposal (`docs/proposals/all-photos.md`).
+
 ## 9.5 Image metadata
 
 ``` rust
@@ -1429,6 +1435,8 @@ Supported entry points:
 
 ## 13.3 Listing
 
+Folders view:
+
 -   Non-recursive.
 -   Subfolders first.
 -   Supported images second.
@@ -1437,6 +1445,13 @@ Supported entry points:
 -   Handle symlinks safely; do not follow symlink loops.
 -   Natural filename sort.
 -   Keep selection and scroll position stable on updates when possible.
+
+## 13.3b All photos listing
+
+See `docs/proposals/all-photos.md` and `docs/proposals/all-photos-plan.md`.
+The listing is recursive under the open folder only, skips hidden entries,
+symlinks, `.nomedia` folders, `node_modules` and `__pycache__`, and is bounded
+and cancellable.
 
 ## 13.4 Live updates
 
@@ -1449,6 +1464,8 @@ Watch the active folder.
 -   Preserve selection for files that still exist.
 -   Debounce noisy event bursts.
 -   Do not start a watcher per tile or per image.
+-   In All photos view, watch the tree recursively up to 10,000 folders;
+    beyond that, live updates are off and the UI says so.
 
 ------------------------------------------------------------------------
 
@@ -2097,7 +2114,8 @@ feature.
 -   Backend validates every path.
 -   Paths are canonicalized.
 -   Symlink behavior is explicit.
--   No recursive scan unless explicitly requested in a future feature.
+-   Recursive scans happen only in All photos view, only under the open
+    folder, never follow symlinks, and are bounded and cancellable.
 -   No network calls in core browsing.
 -   No telemetry by default.
 -   No background upload.
@@ -2367,7 +2385,7 @@ Platforms: - macOS. - Windows. - Flathub.
 Formats: - HEIC/HEIF. - AVIF. - RAW previews. - SVG thumbnails. - Video
 thumbnails/playback.
 
-Browsing: - Recursive "All photos" timeline. - Favorites. - GPS map
+Browsing: - Favorites. - GPS map
 view. - Slideshow. - Side-by-side compare.
 
 Smart features: - Offline semantic search using CLIP/ONNX Runtime. -

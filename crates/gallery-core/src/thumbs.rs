@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use std::thread::{self, JoinHandle};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
@@ -24,6 +24,26 @@ pub const THUMB_BUCKETS: [u32; 2] = [256, 512];
 const MEMORY_TARGET_BYTES: usize = 150 * 1024 * 1024;
 /// Version 2: thumbnails keep the aspect ratio (shorter side = bucket) instead of a square crop.
 const CACHE_FORMAT_VERSION: u8 = 2;
+/// `set_visible` only drops stale work when more than this many jobs are queued.
+pub(crate) const STALE_QUEUE_THRESHOLD: usize = 64;
+/// A queued job that is not visible is stale once it has waited longer than this.
+pub(crate) const STALE_JOB_AGE: Duration = Duration::from_secs(1);
+
+/// When `set_visible` cancels queued, off-screen jobs.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct StalePolicy {
+    queue_threshold: usize,
+    max_age: Duration,
+}
+
+impl Default for StalePolicy {
+    fn default() -> Self {
+        Self {
+            queue_threshold: STALE_QUEUE_THRESHOLD,
+            max_age: STALE_JOB_AGE,
+        }
+    }
+}
 
 /// Encoded thumbnail bytes. The bytes never travel through Tauri IPC.
 #[derive(Debug, Clone)]
@@ -98,6 +118,7 @@ struct Job {
     path_key: String,
     bucket: u32,
     cache_stem: PathBuf,
+    queued_at: Instant,
     result: Mutex<Option<Result<Thumbnail, JobError>>>,
     ready: Condvar,
 }
@@ -160,6 +181,7 @@ struct Inner {
     visible: Mutex<HashSet<String>>,
     shutdown: AtomicBool,
     progress: Option<ProgressCallback>,
+    stale: StalePolicy,
 }
 
 /// Bounded worker pool, disk cache, memory LRU, and in-flight deduplication.
@@ -174,6 +196,14 @@ impl ThumbnailService {
     }
 
     pub fn with_progress(config: ThumbnailConfig, progress: Option<ProgressCallback>) -> Self {
+        Self::with_policy(config, progress, StalePolicy::default())
+    }
+
+    pub(crate) fn with_policy(
+        config: ThumbnailConfig,
+        progress: Option<ProgressCallback>,
+        stale: StalePolicy,
+    ) -> Self {
         let worker_count = config.workers.max(1);
         let inner = Arc::new(Inner {
             memory: MemoryCache::new(config.memory_bytes),
@@ -184,6 +214,7 @@ impl ThumbnailService {
             visible: Mutex::new(HashSet::new()),
             shutdown: AtomicBool::new(false),
             progress,
+            stale,
         });
 
         let workers = (0..worker_count)
@@ -200,13 +231,16 @@ impl ThumbnailService {
     }
 
     /// Prioritize mounted/visible paths. The queue is scanned for these first.
+    ///
+    /// When the queue is long, queued jobs that are not visible and have waited too long are
+    /// finished with `Cancelled` and removed. Jobs a worker has started are never touched.
     pub fn set_visible(&self, paths: &[PathBuf]) {
-        let mut visible = match self.inner.visible.lock() {
-            Ok(visible) => visible,
+        let keys: HashSet<String> = paths.iter().map(|path| path_key(path)).collect();
+        match self.inner.visible.lock() {
+            Ok(mut visible) => visible.clone_from(&keys),
             Err(_) => return,
-        };
-        visible.clear();
-        visible.extend(paths.iter().map(|path| path_key(path)));
+        }
+        self.inner.cancel_stale(&keys);
     }
 
     pub fn pending_count(&self) -> usize {
@@ -263,6 +297,7 @@ impl ThumbnailService {
                         path_key: path_key(&canonical),
                         bucket,
                         cache_stem,
+                        queued_at: Instant::now(),
                         result: Mutex::new(None),
                         ready: Condvar::new(),
                     });
@@ -319,6 +354,43 @@ impl Inner {
             return;
         };
         progress(self.pending_count());
+    }
+
+    fn cancel_stale(&self, visible: &HashSet<String>) {
+        let now = Instant::now();
+        let cancelled: Vec<Arc<Job>> = {
+            let Ok(mut queue) = self.queue.lock() else {
+                return;
+            };
+            if queue.len() <= self.stale.queue_threshold {
+                return;
+            }
+            let (stale, keep): (VecDeque<_>, VecDeque<_>) = queue.drain(..).partition(|job| {
+                !visible.contains(&job.path_key)
+                    && now.duration_since(job.queued_at) > self.stale.max_age
+            });
+            *queue = keep;
+            if let Ok(mut pending) = self.pending.lock() {
+                for job in &stale {
+                    pending.remove(&job.key);
+                }
+            }
+            stale.into_iter().collect()
+        };
+
+        if cancelled.is_empty() {
+            return;
+        }
+        for job in &cancelled {
+            if let Ok(mut result) = job.result.lock() {
+                *result = Some(Err(JobError {
+                    code: ErrorCode::Cancelled,
+                    message: CoreError::Cancelled.to_string(),
+                }));
+            }
+            job.ready.notify_all();
+        }
+        self.notify_progress();
     }
 
     fn pending_count(&self) -> usize {
@@ -801,6 +873,125 @@ mod tests {
         let thumbnail = service.get(&path, 256).expect("thumbnail");
         let decoded = image::load_from_memory(&thumbnail.bytes).expect("decode");
         assert_eq!((decoded.width(), decoded.height()), (80, 20));
+    }
+
+    /// Inject a queued job directly, as if `get` had queued it `age` ago.
+    fn queue_job(service: &ThumbnailService, name: &str, age: Duration) -> Arc<Job> {
+        let path = PathBuf::from(format!("/nonexistent/{name}.jpg"));
+        let job = Arc::new(Job {
+            key: name.to_string(),
+            path_key: path_key(&path),
+            path,
+            bucket: 256,
+            cache_stem: PathBuf::from("/nonexistent/stem"),
+            queued_at: Instant::now().checked_sub(age).unwrap_or_else(Instant::now),
+            result: Mutex::new(None),
+            ready: Condvar::new(),
+        });
+        service
+            .inner
+            .pending
+            .lock()
+            .expect("pending")
+            .insert(name.to_string(), Arc::clone(&job));
+        service
+            .inner
+            .queue
+            .lock()
+            .expect("queue")
+            .push_back(Arc::clone(&job));
+        job
+    }
+
+    fn stale_service(temp: &tempfile::TempDir, threshold: usize) -> ThumbnailService {
+        // A worker-less pool, so injected jobs stay queued.
+        let mut service = ThumbnailService::with_policy(
+            ThumbnailConfig {
+                cache_dir: temp.path().join("thumbs"),
+                freedesktop_cache_dir: None,
+                workers: 1,
+                memory_bytes: 1024 * 1024,
+            },
+            None,
+            StalePolicy {
+                queue_threshold: threshold,
+                max_age: Duration::from_millis(500),
+            },
+        );
+        // Stop the worker so injected jobs stay queued.
+        service.inner.shutdown.store(true, Ordering::SeqCst);
+        service.inner.queue_ready.notify_all();
+        for worker in service.workers.drain(..) {
+            let _ = worker.join();
+        }
+        service.inner.shutdown.store(false, Ordering::SeqCst);
+        service
+    }
+
+    #[test]
+    fn set_visible_cancels_old_invisible_jobs_when_the_queue_is_long() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let service = stale_service(&temp, 3);
+        let old = Duration::from_secs(5);
+        let stale = queue_job(&service, "stale", old);
+        let visible = queue_job(&service, "visible", old);
+        let young_a = queue_job(&service, "young-a", Duration::ZERO);
+        let young_b = queue_job(&service, "young-b", Duration::ZERO);
+
+        service.set_visible(&[PathBuf::from("/nonexistent/visible.jpg")]);
+
+        let result = stale.result.lock().expect("lock");
+        assert!(matches!(
+            result.as_ref(),
+            Some(Err(error)) if error.code == ErrorCode::Cancelled
+        ));
+        drop(result);
+        // A waiter on the cancelled job gets `Cancelled`.
+        let error = wait_for_job(&stale).expect_err("cancelled");
+        assert_eq!(error.code(), ErrorCode::Cancelled);
+
+        for job in [&visible, &young_a, &young_b] {
+            assert!(job.result.lock().expect("lock").is_none());
+        }
+        assert_eq!(service.inner.queue.lock().expect("queue").len(), 3);
+        let pending = service.inner.pending.lock().expect("pending");
+        assert!(!pending.contains_key("stale"));
+        assert!(pending.contains_key("visible"));
+    }
+
+    #[test]
+    fn set_visible_keeps_everything_when_the_queue_is_short() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let service = stale_service(&temp, 10);
+        let job = queue_job(&service, "old", Duration::from_secs(5));
+        service.set_visible(&[]);
+        assert!(job.result.lock().expect("lock").is_none());
+        assert_eq!(service.inner.queue.lock().expect("queue").len(), 1);
+    }
+
+    #[test]
+    fn a_cancelled_thumbnail_is_generated_when_requested_again() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let path = temp.path().join("again.jpg");
+        write_photo(&path, 64, 48);
+        let canonical = canonicalize_file(&path).expect("canonical");
+
+        let mut service = stale_service(&temp, 0);
+        let metadata = fs::metadata(&canonical).expect("metadata");
+        let key = cache_key(&canonical, 256, modified_at_ms(&metadata), metadata.len());
+        let job = queue_job(&service, &key, Duration::from_secs(5));
+        service.set_visible(&[]);
+        let error = wait_for_job(&job).expect_err("cancelled");
+        assert_eq!(error.code(), ErrorCode::Cancelled);
+
+        // Start a worker again; the same request now generates normally.
+        let inner = Arc::clone(&service.inner);
+        service
+            .workers
+            .push(thread::spawn(move || worker_loop(inner)));
+        service.inner.shutdown.store(false, Ordering::SeqCst);
+        let thumbnail = service.get(&path, 256).expect("generated normally");
+        assert_eq!(thumbnail.mime, "image/jpeg");
     }
 
     #[test]

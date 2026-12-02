@@ -61,7 +61,6 @@ export function AppShell() {
     [items],
   );
 
-  const signature = useMemo(() => items.map(itemPath).join("\u0000"), [items]);
   const itemsRef = useRef(items);
   itemsRef.current = items;
   const metadataProgress = useMetadataProgress(listing?.path ?? currentFolder);
@@ -93,10 +92,11 @@ export function AppShell() {
     const state = useUIStore.getState();
     const currentItems = itemsRef.current;
     state.pruneSelection(currentItems.map(itemPath));
-    if (state.focusedPath && !currentItems.some((item) => itemPath(item) === state.focusedPath)) {
+    const focused = state.focusedPath;
+    if (focused && !currentItems.some((item) => itemPath(item) === focused)) {
       state.setFocusedPath(null);
     }
-  }, [signature]);
+  }, [items]);
 
   useAppShortcuts({ items, onOpenFolder: openFolderDialog });
   useLaunchTarget();

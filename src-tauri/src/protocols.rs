@@ -41,6 +41,7 @@ pub fn thumb<R: Runtime>(
                 gallery_core::ErrorCode::InvalidPath
                 | gallery_core::ErrorCode::NotFound
                 | gallery_core::ErrorCode::UnsupportedFormat => not_found(),
+                gallery_core::ErrorCode::Cancelled => cancelled(),
                 _ => internal_error(),
             },
             Err(_) => internal_error(),
@@ -63,6 +64,14 @@ fn parse_request_path(path: &str) -> Option<(u32, String)> {
 fn not_found() -> Response<Vec<u8>> {
     Response::builder()
         .status(StatusCode::NOT_FOUND)
+        .header(header::CACHE_CONTROL, "no-store")
+        .body(Vec::new())
+        .expect("static response")
+}
+
+fn cancelled() -> Response<Vec<u8>> {
+    Response::builder()
+        .status(StatusCode::SERVICE_UNAVAILABLE)
         .header(header::CACHE_CONTROL, "no-store")
         .body(Vec::new())
         .expect("static response")

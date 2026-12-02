@@ -9,6 +9,9 @@ making product or architecture changes. The blueprint is the source of truth.
 **M1, M2 and M3 are complete. Do not begin M4 (polish) without explicit human approval.** The
 human is collecting UI/UX issues from a hands-on review and will request a polish pass.
 
+The **All photos** feature (`docs/proposals/all-photos-plan.md`) was approved on 2026-12-02 and is
+being built task by task. M4 polish still needs explicit approval.
+
 M3 delivered: the edit algebra and crop geometry, edit mode (crop, rotate, flip, aspect presets,
 undo/redo), Save and Save as copy, quick rotate, safe replace-saving through the Trash, metadata
 preservation, and Rust-issued undo tokens. See `docs/decisions.md` for the deliberate deviations

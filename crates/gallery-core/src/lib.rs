@@ -15,6 +15,7 @@ pub mod save;
 pub mod scan;
 pub mod thumbs;
 pub mod trash;
+pub mod tree;
 pub mod watcher;
 
 pub use details::{ExifDetails, read_details};
@@ -37,4 +38,8 @@ pub use save::{
 pub use scan::{initial_folder, scan_folder, special_dirs, summarize_folder};
 pub use thumbs::{THUMB_BUCKETS, Thumbnail, ThumbnailConfig, ThumbnailService};
 pub use trash::{TrashReceipt, restore as restore_trashed, trash_image};
+pub use tree::{
+    TreeImage, TreeListing, TreeOptions, TreeProgress, TreeSort, scan_tree, sort_tree,
+    tree_image_path,
+};
 pub use watcher::FolderWatcher;

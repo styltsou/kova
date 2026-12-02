@@ -1,13 +1,17 @@
-import { act, render } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, fireEvent, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GalleryView } from "@/features/grid/GalleryView";
 import { computeGridLayout, GRID_GAP } from "@/features/grid/layout";
 import type { GalleryItem } from "@/features/grid/items";
+import { useAppShortcuts } from "@/hooks/use-app-shortcuts";
+import { trashImages } from "@/lib/bindings";
 import { INITIAL_UI_STATE, useUIStore } from "@/stores/ui-store";
 
 vi.mock("@/lib/bindings", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/bindings")>()),
   setVisible: vi.fn(async () => undefined),
+  trashImages: vi.fn(async () => ({ trashed: [], failed: [] })),
 }));
 
 const FOLDER = "/home/user/Many";
@@ -138,5 +142,72 @@ describe("grid layout across window resizes", () => {
       act(() => useUIStore.getState().setThumbnailSize(size));
       expectContiguous(container, computeGridLayout(1200, size).tileSize);
     }
+  });
+});
+
+function Harness({ list }: { list: GalleryItem[] }) {
+  useAppShortcuts({ items: list, onOpenFolder: () => undefined });
+  return (
+    <GalleryView
+      folderPath={FOLDER}
+      items={list}
+      metadata={undefined}
+      isLoading={false}
+      error={null}
+      onRetry={() => undefined}
+      onOpenFolder={() => undefined}
+      onOpenFolderDialog={() => undefined}
+    />
+  );
+}
+
+describe("select all and delete at scale", () => {
+  beforeEach(() => {
+    useUIStore.setState({ ...INITIAL_UI_STATE });
+    vi.stubGlobal("ResizeObserver", ControllableResizeObserver);
+    stubSize("clientWidth", () => 1200);
+    stubSize("clientHeight", () => 700);
+    stubSize("offsetWidth", () => 1200);
+    stubSize("offsetHeight", () => 700);
+  });
+
+  afterEach(() => {
+    observers.clear();
+    for (const undo of restore.splice(0)) undo();
+    vi.unstubAllGlobals();
+  });
+
+  it("trashes 100,000 selected photos in one call, quickly", () => {
+    const big: GalleryItem[] = Array.from({ length: 100_000 }, (_, index) => ({
+      kind: "image",
+      entry: {
+        path: `${FOLDER}/big-${index}.jpg`,
+        name: `big-${index}.jpg`,
+        size: 1,
+        modifiedAtMs: 1,
+        kind: "jpeg",
+      },
+    }));
+    vi.mocked(trashImages).mockClear();
+
+    const { container } = render(
+      <QueryClientProvider client={new QueryClient()}>
+        <Harness list={big} />
+      </QueryClientProvider>,
+    );
+
+    fireEvent.keyDown(window, { key: "a", ctrlKey: true });
+    expect(useUIStore.getState().selectedPaths).toHaveLength(100_000);
+
+    const grid = container.querySelector<HTMLElement>("[data-gallery-index]")?.closest("[role]");
+    const target = grid ?? container.firstElementChild ?? container;
+    const start = performance.now();
+    target.dispatchEvent(new KeyboardEvent("keydown", { key: "Delete", bubbles: true }));
+    const elapsed = performance.now() - start;
+    console.info(`Delete handler on 100,000 items: ${elapsed.toFixed(1)} ms`);
+
+    expect(trashImages).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(trashImages).mock.calls[0]?.[0]).toHaveLength(100_000);
+    expect(elapsed).toBeLessThan(1_000);
   });
 });
