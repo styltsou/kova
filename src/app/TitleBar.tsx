@@ -183,6 +183,17 @@ export function TitleBar({
             <DropdownMenuShortcut>F5</DropdownMenuShortcut>
           </DropdownMenuItem>
           <DropdownMenuSeparator />
+          <DropdownMenuLabel>Layout</DropdownMenuLabel>
+          <DropdownMenuRadioGroup
+            value={layout}
+            onValueChange={(value) => {
+              if (value === "grid" || value === "masonry") setLayout(value);
+            }}
+          >
+            <DropdownMenuRadioItem value="grid">Grid</DropdownMenuRadioItem>
+            <DropdownMenuRadioItem value="masonry">Masonry</DropdownMenuRadioItem>
+          </DropdownMenuRadioGroup>
+          <DropdownMenuSeparator />
           <DropdownMenuLabel className="flex items-center">
             Grid zoom
             <span className="ml-auto tabular-nums" aria-label="Current grid zoom">
@@ -378,17 +389,6 @@ export function TitleBar({
             <DirectionIcon className="size-3.5 text-muted-foreground" />
             {directionLabel}
           </DropdownMenuItem>
-          <DropdownMenuSeparator />
-          <DropdownMenuLabel>Layout</DropdownMenuLabel>
-          <DropdownMenuRadioGroup
-            value={layout}
-            onValueChange={(value) => {
-              if (value === "grid" || value === "masonry") setLayout(value);
-            }}
-          >
-            <DropdownMenuRadioItem value="grid">Grid</DropdownMenuRadioItem>
-            <DropdownMenuRadioItem value="masonry">Masonry</DropdownMenuRadioItem>
-          </DropdownMenuRadioGroup>
           {allPhotos ? (
             <>
               <DropdownMenuSeparator />

@@ -371,14 +371,14 @@ describe("application shell", () => {
     const user = renderApp();
     await findHeading("Pictures");
 
-    await user.click(screen.getByRole("button", { name: /Sort photos/ }));
+    await user.click(screen.getByRole("button", { name: "Main menu" }));
     expect(await screen.findByRole("menuitemradio", { name: "Grid" })).toBeChecked();
     await user.click(screen.getByRole("menuitemradio", { name: "Masonry" }));
 
     await waitFor(() => expect(useUIStore.getState().layout).toBe("masonry"));
     expect(localStorage.getItem("folio-ui")).toContain('"layout":"masonry"');
 
-    await user.click(screen.getByRole("button", { name: /Sort photos/ }));
+    await user.click(screen.getByRole("button", { name: "Main menu" }));
     expect(await screen.findByRole("menuitemradio", { name: "Masonry" })).toBeChecked();
   });
 

@@ -90,7 +90,7 @@ re-register as the listing changes and their order is not stable.
 
 ## Layout
 
-- The sort menu has a **Layout** radio group, **Grid** (default) or **Masonry**, in both views; the choice is
+- The main menu has a **Layout** radio group, **Grid** (default) or **Masonry**, in both views; the choice is
   persisted. Masonry keeps the column width (and zoom sets the column count) but gives each photo its
   own height from its aspect ratio. Folders stay square, as do photos whose size is not known yet.
 - When shapes arrive or the window resizes, the focused tile (else the first visible one) stays at the
