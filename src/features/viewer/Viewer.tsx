@@ -428,7 +428,7 @@ export function Viewer({ path, images, metadata }: ViewerProps) {
     : undefined;
 
   const ghostChrome = cn(
-    "transition-opacity duration-200 motion-reduce:transition-none",
+    "transition-opacity duration-200 ease-out motion-reduce:transition-none",
     chromeVisible ? "opacity-100" : "pointer-events-none opacity-0",
   );
 
@@ -437,7 +437,7 @@ export function Viewer({ path, images, metadata }: ViewerProps) {
       role="dialog"
       aria-modal="true"
       aria-label={entry ? `${editing ? "Editing" : "Viewing"} ${entry.name}` : "Image viewer"}
-      className="absolute inset-0 z-40 flex flex-col overflow-hidden bg-background text-foreground animate-in fade-in duration-200 motion-reduce:animate-none"
+      className="absolute inset-0 z-40 flex flex-col overflow-hidden bg-background text-foreground animate-in fade-in duration-200 ease-out motion-reduce:animate-none"
     >
       <div
         ref={setStageRef}

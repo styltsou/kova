@@ -53,9 +53,28 @@
   --radius-4xl: calc(var(--radius) * 2.6);
 }
 
+/*
+ * Motion. Curves follow Emil Kowalski's UI motion rules: built-in CSS easings are too weak,
+ * `ease-in` is never used on UI, and every duration stays at or under 200ms except panels.
+ * `ease-out` and `ease-in-out` override Tailwind's own (weak) defaults, so `ease-out` in a
+ * component means the strong curve. JS-driven motion mirrors these in `src/lib/motion.ts`.
+ */
+@theme {
+  /* Entering or exiting: fast start, gentle settle. */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  /* On-screen movement, e.g. the segmented thumb travelling between options. */
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  /* Panels and drawers collapsing, iOS-like. */
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  /* Hover and colour changes: plain `ease`. An enter curve delays the moment being watched. */
+  --default-transition-timing-function: ease;
+}
+
 :root {
   --folio-accent: #0a84ff;
   --folio-tile-radius: 6px;
+  /* Sidebar collapse. Keep in sync with SIDEBAR_DURATION in `src/lib/motion.ts`. */
+  --dur-sidebar: 200ms;
   --background: oklch(1 0 0);
   --foreground: oklch(0.145 0 0);
   --card: oklch(1 0 0);
@@ -191,7 +210,7 @@
   transform-box: fill-box;
   transform-origin: left center;
   transform: scaleX(0.333333);
-  transition: transform var(--dur-sidebar) var(--ease-ui);
+  transition: transform var(--dur-sidebar) var(--ease-drawer);
 }
 
 [data-sidebar-expanded="true"] .sidebar-toggle-fill {

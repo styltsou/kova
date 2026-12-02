@@ -17,7 +17,7 @@ export function Toaster() {
         role={toast.kind === "error" ? "alert" : "status"}
         className={cn(
           GLASS,
-          "pointer-events-auto flex max-w-xl items-center gap-3 rounded-lg py-2 pr-2 pl-3.5 text-[13px] animate-in fade-in-0 slide-in-from-bottom-2 duration-150 motion-reduce:animate-none",
+          "pointer-events-auto flex max-w-xl items-center gap-3 rounded-lg py-2 pr-2 pl-3.5 text-[13px] animate-in fade-in-0 slide-in-from-bottom-2 duration-200 ease-out motion-reduce:animate-none",
         )}
       >
         {toast.kind === "error" ? (

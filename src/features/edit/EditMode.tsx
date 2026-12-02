@@ -266,7 +266,7 @@ export function EditMode({ entry, onExit }: EditModeProps) {
   };
 
   return (
-    <div className="absolute inset-0 z-40 flex flex-col bg-background text-foreground animate-in fade-in duration-150 motion-reduce:animate-none">
+    <div className="absolute inset-0 z-40 flex flex-col bg-background text-foreground animate-in fade-in duration-200 ease-out motion-reduce:animate-none">
       <div className="flex h-12 shrink-0 items-center gap-2 border-b border-border/60 px-3">
         <div className="min-w-0 flex-1">
           <p className="truncate text-[13px] font-medium" title={entry.name}>

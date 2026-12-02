@@ -4,6 +4,7 @@ import { Clock3, Download, FolderOpen, House, Image, Monitor, Pin, X } from "luc
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Tip } from "@/components/ui/tooltip";
 import { basename, displayPath } from "@/lib/format";
+import { EASE_DRAWER, SIDEBAR_DURATION } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { useUIStore } from "@/stores/ui-store";
 import type { SpecialDirs } from "@/types/gallery";
@@ -131,7 +132,7 @@ export function Sidebar({ dirs, currentFolder, onNavigate, onOpenFolder }: Sideb
         width: collapsed ? 0 : SIDEBAR_WIDTH,
         opacity: collapsed ? 0 : 1,
       }}
-      transition={{ duration: 0.15, ease: [0.2, 0, 0, 1] }}
+      transition={{ duration: SIDEBAR_DURATION, ease: EASE_DRAWER }}
       className="shrink-0 overflow-hidden"
     >
       {collapsed ? null : (
