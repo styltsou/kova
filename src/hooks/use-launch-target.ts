@@ -13,16 +13,20 @@ export function useLaunchTarget(): void {
   useEffect(() => {
     let cancelled = false;
     const open = (target: LaunchTarget | null) => {
-      if (!cancelled && target) useUIStore.getState().openTarget(target.folder, target.file);
+      if (target) useUIStore.getState().openTarget(target.folder, target.file);
     };
 
+    // Not guarded by `cancelled`: Rust hands the launch target out once, and the development
+    // build runs this effect twice, so the first run's answer is the only one there is.
     launchTarget()
       .then(open)
       .catch(() => undefined);
 
     let stop: (() => void) | undefined;
     if (isTauri()) {
-      void listen<LaunchTarget>("open-target", (event) => open(event.payload)).then((unlisten) => {
+      void listen<LaunchTarget>("open-target", (event) => {
+        if (!cancelled) open(event.payload);
+      }).then((unlisten) => {
         if (cancelled) unlisten();
         else stop = unlisten;
       });

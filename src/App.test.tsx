@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { StrictMode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import App from "@/App";
 import {
@@ -1392,6 +1393,19 @@ describe("open with", () => {
 
     await findHeading("Screenshots");
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  // The development build mounts effects twice, and Rust hands the target out only once.
+  it("keeps the launch folder when effects run twice", async () => {
+    vi.mocked(launchTarget).mockResolvedValueOnce({ folder: data.screenshots, file: null });
+
+    render(
+      <StrictMode>
+        <App />
+      </StrictMode>,
+    );
+
+    await findHeading("Screenshots");
   });
 
   it("says so when the photo is not in its folder after all", async () => {
