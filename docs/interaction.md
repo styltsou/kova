@@ -31,6 +31,15 @@ the user asks, and once something is checked a click means "select".
 - Implemented once in `src/features/grid/SelectionCheck.tsx`; `data-selection-check` is
   `hidden` | `empty` | `checked`.
 
+### Tile hover
+
+- Hover is a quiet affordance, never a fill: photos and folders share one hairline inset ring
+  that goes from 5% to 20% foreground (white in dark mode), faded in over 150ms. On photo tiles
+  the ring is drawn by `::after` above the image; an inset ring on the button itself paints under
+  the `<img>` and is invisible.
+- Photos also fade in a bottom caption gradient; folders lift their background from `muted/50`
+  to `muted`. Neither reveals the check.
+
 ### Viewing never selects
 
 Opening the viewer, stepping through photos, and closing it **never change the selection**.
@@ -53,6 +62,7 @@ They only move grid *focus* to the photo being shown, so closing returns to that
 | Alt+←/→ | Back / forward through folder history |
 | F5 | Refresh (in All photos: search the tree again) |
 | Ctrl+1 / Ctrl+2 | Folders view / All photos |
+| Ctrl+, | Open Settings (also **Settings…** in the main menu); Escape closes it |
 | Ctrl+O, Ctrl+B | Open folder, toggle sidebar |
 
 The viewer owns the keyboard while open (grid shortcuts are ignored except Ctrl+O). Its key
@@ -113,7 +123,7 @@ to reset, and the main menu. There is no zoom slider.
 
 - The window is frameless; `TitleBar` draws everything. Left to right: main menu, sidebar
   toggle, back/forward, plain breadcrumb (no hover background; the folder name is the page's
-  only `h1`), a separate pin button, activity, view toggle, sort, theme, window controls.
+  only `h1`), a separate pin button, activity, view toggle, sort, window controls.
 - There is **no "up one folder" button** (the breadcrumb covers it), **no Folio logo**, **no
   second title row**, and **no bottom status bar**.
 - Transient state (selection count, background work, live-update failure) appears only in the
@@ -128,12 +138,29 @@ to reset, and the main menu. There is no zoom slider.
 
 ## Sidebar
 
-- A docked panel: inset 8px from the title bar only, flush with the window's left and bottom
-  edges, with only the top-right corner rounded, a hairline top/right border and no footer.
+- A docked panel: inset 10px from the title bar (the same as the grid's outer padding), flush
+  with the window's left and bottom edges, with only the top-right corner rounded, a hairline
+  top/right border and no footer.
 - The sidebar toggle shows its state through its icon, not a background: the inner pane of the
   panel glyph widens from the left when the sidebar is open (`SidebarToggleIcon`).
 - Section headings are sentence case ("Places", "Pinned", "Recent", "Folders"), never
-  all-caps. Rows are 32px tall with a translucent hover and a subtle active tint.
+  all-caps. Rows are 32px tall with a translucent hover and a subtle active tint. **Home** leads
+  the Places list; Pictures, Screenshots, Downloads and Desktop follow in that fixed order, and
+  missing folders are omitted.
+
+## Settings
+
+- A modal opened from **Settings…** in the main menu or **Ctrl+,**. It layers above the grid, the
+  viewer and edit mode; Escape or the close button dismisses it, and the viewer/edit key handlers
+  ignore keys while it is open.
+- **Appearance** (System / Light / Dark) is a full-width segmented control and applies
+  immediately; the choice is persisted. The title bar no longer carries a theme button.
+- The modal sits on a dim scrim (`black` at 20% in light, 50% in dark) with a 12px
+  `backdrop-filter` blur. The dialog is nested *inside* the filtered overlay: WebKitGTK samples
+  later siblings into the backdrop, so a sibling dialog's white surface was blurred outward into
+  a glow. The dialog surface itself is `background` — the app canvas — lifted by the scrim, a
+  hairline ring and a soft shadow, rather than by a lighter `popover` fill.
+- Settings is the home for app-wide options: add them here, not as title-bar controls.
 
 ## Surfaces and cursors
 
@@ -143,15 +170,38 @@ to reset, and the main menu. There is no zoom slider.
 - Keep it minimal: surfaces (menus, tooltips, toasts, sidebar) use `rounded-lg` at most, menu rows
   and tooltips `rounded-sm`/`rounded-md`; panels docked to an edge (sidebar, info panel) carry no
   shadow, only a hairline border.
-- The grid keeps the same space (`GRID_PADDING`, 16px) from the title bar, the sidebar (or the
-  window edge when it is collapsed) and the right edge.
+- The grid keeps the same space (`GRID_PADDING`, 10px, the sidebar's inner gutter) from the title
+  bar, the sidebar (or the window edge when it is collapsed) and the bottom. On the right the
+  same 10px is the scroll container's reserved scrollbar gutter, so all four insets match.
 - Hover and focus colours inside menus are translucent tints of the foreground
   (`bg-foreground/[0.08]`), never solid `bg-accent`, so they blend with the surface.
+- Tab-like switchers (view toggle, aspect presets) share one sliding thumb. The hairline ring is
+  on the control (the track), not the thumb; the thumb is only a surface step plus the foreground
+  text/icon colour. It is a clipped active-coloured copy of the control, so a label's colour flips
+  exactly where the thumb's edge crosses it. Keyboard focus rings stay above the thumb and remain
+  fully visible. Options carry no hover fill; hover only changes the text/icon colour.
 - Every enabled interactive control (buttons, menu items, links, sliders) shows a pointer
   cursor. This is a base rule in `src/styles/theme.css`; disabled controls keep the arrow.
   Do not give menu items `cursor-default`.
 - Breadcrumb separators are nudged 1px down for optical alignment, and every crumb has the same
   horizontal padding so the rhythm is even.
+
+## Motion
+
+- One motion vocabulary, defined as tokens in `src/styles/theme.css` and mirrored for JS motion in
+  `src/lib/motion.ts`. Do not hand-roll curves and never use `ease-in` on UI.
+  - `ease-out` `cubic-bezier(0.23, 1, 0.32, 1)` — entering and exiting (menus, tooltips, toasts,
+    the viewer and edit overlays).
+  - `ease-in-out` `cubic-bezier(0.77, 0, 0.175, 1)` — something moving on screen (the segmented
+    thumb).
+  - `ease-drawer` `cubic-bezier(0.32, 0.72, 0, 1)` — the sidebar collapse and its icon fill.
+  - `ease` (plain) — hover and colour changes only; an enter curve makes a hover feel sluggish.
+  - Tailwind's `ease-out` and `ease-in-out` utilities resolve to these strong curves.
+- Durations: 100ms press feedback; 150ms hover, popovers, tooltips and dropdowns; 160ms the
+  segmented thumb; 200ms panels, sidebar and toast. UI motion stays at or under 200ms.
+- `transition-colors` is the default for hovers; never `transition-all`.
+- `prefers-reduced-motion` collapses durations (base rule in `theme.css`), and Motion runs with
+  `reducedMotion="user"`.
 
 ## Editing
 

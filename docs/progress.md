@@ -12,6 +12,53 @@ M1, M2 and **M3 — Editing are functionally complete** (the human approved M3 o
 **Do not begin M4 (polish) without approval.** The human is about to review the app and will
 supply a list of UI/UX fixes for a final polish pass.
 
+## All photos (2026-12-02, approved by the human)
+
+- [x] Tasks T0–T10 of `docs/proposals/all-photos-plan.md` are built and committed.
+- [x] Full required checks passed once, on the tree that also held the uncommitted UI polish.
+- [x] Logic checked in the real app on a generated tree (views, grouping, sorting, headers, viewer,
+      live updates, trash and undo, skip rules). This found and fixed a bug where switching views
+      cancelled the search, and one where the development build dropped the launch folder.
+- [ ] Look and feel, large trees and speed are not judged. T11 (release-build measurements) was not run.
+- Known gaps: with live updates off, trashed or edited photos stay stale until F5; changes made
+  between the first scan and the watcher starting are missed until reload; the 10,000-folder limit
+  is checked only when watching starts; the unreadable-folder count is not shown.
+
+## UI polish (human review, 2026-12-02)
+
+- [x] Grid outer padding 16px → 10px, equal to the sidebar's inner gutter on all four sides
+      (`GRID_PADDING`); the scroll area's separate 24px bottom padding is now the same 10px.
+      The right 10px is the scrollbar's reserved gutter (`scrollbar-gutter: stable`), so the
+      visual inset matches the left even when no scrollbar is needed; the grid's own right
+      padding is `GRID_RIGHT_PADDING` (0). `docs/interaction.md` updated. Layout tests updated.
+- [x] Sidebar top inset 8px → 10px, dead equal with the grid's top padding.
+- [x] New `SegmentedControl` (`src/components/shared/segmented-control.tsx`): one sliding thumb
+      drawn as a clipped active-coloured copy of the control, so text colour flips at the moving
+      edge. No hover fill on options. Used by the Folders | All photos toggle and the aspect
+      presets. CSS `clip-path` transition (160ms, strong ease-in-out), no animation library. The
+      hairline ring sits on the control, not the thumb.
+- [x] One motion vocabulary across the app: `--ease-out`, `--ease-in-out`, `--ease-drawer` in
+      `src/styles/theme.css` (overriding Tailwind's weak defaults) plus their JS mirrors in
+      `src/lib/motion.ts`. Hovers use plain `ease`; menus, tooltips, toasts, overlays, the
+      segmented thumb and the sidebar were all retuned to those curves and 100/150/200ms.
+      `transition-all` removed from the button primitive.
+- [x] Settings modal (`src/app/SettingsDialog.tsx`) opened from **Settings…** in the main menu
+      or **Ctrl+,**, layered above grid, viewer and edit mode. Home is now the first Place. The
+      title-bar appearance button was removed; appearance (System/Light/Dark) lives in Settings
+      as a full-width segmented control. Viewer and edit-mode key handlers ignore keys while the
+      modal is open, so Escape only closes Settings.
+- [x] Places: Home leads the list; Screenshots uses the capture-frame (corner bracket) glyph
+      instead of a monitor or camera.
+- [x] Modal backdrop reworked: the frosted `background/40` veil was replaced by a dim scrim
+      (`black/20` light, `black/50` dark) plus a 12px blur. The white bloom around the dialog was
+      reproduced in a real WebKitGTK window and traced to `backdrop-filter` sampling the dialog
+      (a later sibling) into the backdrop; nesting the dialog inside the filtered overlay removes
+      it. The dialog surface now uses `background` (the app canvas) instead of `popover`.
+- [x] Grid tiles share one hover ring: photos and folders both go `ring-black/5 → /20` (white in
+      dark mode), faded over 150ms. The photo ring moved to `::after` because an inset ring on the
+      button paints under the `<img>` — the hover and selected rings were both invisible before.
+- Not yet judged in the native window; the human is reviewing spacing, the thumb and the motion.
+
 ## Speed and "Open with" (2026-12-02, requested by the human)
 
 - [x] Scaled JPEG decoding for thumbnails and huge-image renditions (`gallery_core::fastdecode`)
