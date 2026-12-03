@@ -19,17 +19,24 @@ describe("ui store persistence", () => {
       videoVolume: 1,
       videoMuted: false,
     });
-    expect(options.version).toBe(5);
+    expect(options.version).toBe(6);
   });
 
-  it("keeps video settings that were already saved", () => {
+  it("keeps the video settings but resets a volume saved by version 5", () => {
+    // Version 5 could save the volume the sound server restored (0.0013 was seen), not one the
+    // user chose.
     const migrated = useUIStore.persist
       .getOptions()
-      .migrate?.({ showVideos: false, videoVolume: 0.25, videoMuted: true }, 5) as Record<
-      string,
-      unknown
-    >;
-    expect(migrated).toMatchObject({ showVideos: false, videoVolume: 0.25, videoMuted: true });
+      .migrate?.(
+        { showVideos: false, playVideosOnHover: false, videoVolume: 0.0013, videoMuted: true },
+        5,
+      ) as Record<string, unknown>;
+    expect(migrated).toMatchObject({
+      showVideos: false,
+      playVideosOnHover: false,
+      videoVolume: 1,
+      videoMuted: false,
+    });
   });
 
   it("starts with videos shown and no resume position, and never persists the resume", () => {

@@ -19,6 +19,8 @@ import * as m from "motion/react-m";
 import { Tip } from "@/components/ui/tooltip";
 import { EASE_OUT } from "@/lib/motion";
 import { cn } from "@/lib/utils";
+import { isRestartingStall } from "@/lib/video-stall";
+import { useUIStore } from "@/stores/ui-store";
 import { createVideoVisibilityPlayback } from "@/features/viewer/video-visibility";
 
 /** A spinner only shows after this long, so brief stalls never flash it. */
@@ -117,6 +119,8 @@ export function VideoPlayer({ videoRef, controls, keysRef, children }: VideoPlay
       clearWaiting();
     };
     const onPause = () => {
+      // A stuck muted video being restarted is not a pause the user should see.
+      if (isRestartingStall(video)) return;
       setPlaying(false);
       clearWaiting();
     };
@@ -251,6 +255,10 @@ export function VideoPlayer({ videoRef, controls, keysRef, children }: VideoPlay
       const value = clamp(Math.round(next * 100) / 100, 0, 1);
       video.volume = value;
       video.muted = value === 0;
+      // Only Kova's own controls save the volume (see VideoView).
+      const { setVideoVolume, setVideoMuted } = useUIStore.getState();
+      setVideoVolume(value);
+      setVideoMuted(value === 0);
     },
     [videoRef],
   );
@@ -261,6 +269,9 @@ export function VideoPlayer({ videoRef, controls, keysRef, children }: VideoPlay
     const next = !video.muted;
     video.muted = next;
     if (!next && video.volume === 0) video.volume = UNMUTE_VOLUME;
+    const { setVideoVolume, setVideoMuted } = useUIStore.getState();
+    setVideoMuted(next);
+    setVideoVolume(video.volume);
   }, [videoRef]);
 
   const adjustVolume = useCallback(
@@ -361,7 +372,9 @@ export function VideoPlayer({ videoRef, controls, keysRef, children }: VideoPlay
     <div
       ref={playerRef}
       data-testid="video-player"
-      className="absolute inset-0 overflow-hidden fullscreen:bg-black"
+      // `isolate` keeps the player's own layers (click surface z-10 … tooltips z-40) inside it,
+      // so the viewer's toolbar and previous/next buttons, later in the DOM, stay on top.
+      className="isolate absolute inset-0 overflow-hidden fullscreen:bg-black"
     >
       {children}
 

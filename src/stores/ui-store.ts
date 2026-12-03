@@ -325,7 +325,7 @@ export const useUIStore = create<UIState>()(
     {
       // Preserve settings created before the Kova rename.
       name: "folio-ui",
-      version: 5,
+      version: 6,
       storage: createJSONStorage(() => localStorage),
       partialize: (state) => ({
         sidebarCollapsed: state.sidebarCollapsed,
@@ -347,8 +347,9 @@ export const useUIStore = create<UIState>()(
         videoMuted: state.videoMuted,
       }),
       // Version 3 added the All photos settings, 4 the layout and 5 the video settings; everything
-      // saved earlier is kept.
-      migrate: (persisted) => ({
+      // saved earlier is kept. Version 6 resets the video volume: version 5 could save a volume
+      // the sound server restored rather than one the user chose (see VideoView).
+      migrate: (persisted, version) => ({
         viewMode: INITIAL_UI_STATE.viewMode,
         treeSortKey: INITIAL_UI_STATE.treeSortKey,
         treeSortDirection: INITIAL_UI_STATE.treeSortDirection,
@@ -359,6 +360,9 @@ export const useUIStore = create<UIState>()(
         videoVolume: INITIAL_UI_STATE.videoVolume,
         videoMuted: INITIAL_UI_STATE.videoMuted,
         ...(persisted as Partial<UIState>),
+        ...(version < 6
+          ? { videoVolume: INITIAL_UI_STATE.videoVolume, videoMuted: INITIAL_UI_STATE.videoMuted }
+          : {}),
       }),
       merge: (persisted, current) => {
         const saved = persisted as Partial<UIState> | undefined;

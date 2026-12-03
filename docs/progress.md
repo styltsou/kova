@@ -101,6 +101,12 @@ Spec `docs/proposals/video.md`, tasks `docs/proposals/video-plan.md`. Linux, Win
       the gate folder's seven clips got thumbnails at both buckets; the rotated clip is upright.
       Over the 150 ms target: 4K HEVC, because the pipeline decodes the first frame to preroll
       and then the keyframe it seeks to. Avoiding that first decode is the main T11 candidate.
+- [x] Fixes from the human's first look (2026-12-03): hover previews froze on their first frame
+      (a WebKitGTK race with muted video; restart guard), the player layer covered the viewer's
+      toolbar and previous / next buttons (`isolate` on the player), and a volume restored by the
+      sound server was saved as the user's (0.0013 in the human's profile; store v6 resets it).
+      Checked in the native window with logging: the preview's clock advances, the toolbar
+      buttons are the top element while the chrome shows, the viewer starts at full volume.
 - [ ] T9 Windows and T10 macOS frame backends, T11 measurements.
 - Seen while testing: launched from a terminal into the All photos view, the tree listing did
   not reach "ready" in the test window. Not reproduced in Folders view; check in the human's

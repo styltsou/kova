@@ -5,6 +5,7 @@ import { useToastStore } from "@/features/trash/toast-store";
 import { errorMessage, openDefault } from "@/lib/bindings";
 import { videoUrl } from "@/lib/urls";
 import { canPlayVideo } from "@/lib/video";
+import { useMutedStallRecovery } from "@/lib/video-stall";
 import { invalidateVideoBaseUrl, videoBaseUrl } from "@/lib/video-server";
 import { cn } from "@/lib/utils";
 import { VideoPlayer } from "@/features/viewer/VideoPlayer";
@@ -15,6 +16,21 @@ import type { FileEntry } from "@/types/gallery";
 
 /** How long a video may stay silent after it starts loading before it counts as unplayable. */
 export const VIDEO_START_TIMEOUT_MS = 5_000;
+/** How long after the first frame a volume Kova did not set is put back to the stored one. */
+export const VOLUME_PIN_MS = 2_000;
+
+/**
+ * Puts the stored volume and mute on the element when they differ.
+ *
+ * The sound server remembers a volume per stream role and restores it on every new stream; WebKit
+ * then reports that volume as the element's own. Kova's stored volume is the one the user chose
+ * with Kova's controls, so it wins. Only those controls write it (see `VideoPlayer`).
+ */
+function applyStoredVolume(video: HTMLVideoElement) {
+  const { videoVolume, videoMuted } = useUIStore.getState();
+  if (Math.abs(video.volume - videoVolume) > 0.005) video.volume = videoVolume;
+  if (video.muted !== videoMuted) video.muted = videoMuted;
+}
 
 interface VideoViewProps {
   entry: FileEntry;
@@ -56,14 +72,15 @@ export function VideoView({
   const failed = errored || unplayable;
   const shown = playing || loaded;
   const resumed = useRef(false);
+  // Muted playback can freeze on the first frame in WebKitGTK; restart it if its clock is stuck.
+  useMutedStallRecovery(videoRef);
 
-  // Volume and mute come from the store and go back to it.
+  // Volume and mute come from the store. Until shortly after the first frame, a volume change
+  // Kova did not make (the sound server restoring its own) is put back.
+  const pinVolumeUntil = useRef(Number.POSITIVE_INFINITY);
   useEffect(() => {
     const video = videoRef.current;
-    if (!video) return;
-    const { videoVolume, videoMuted } = useUIStore.getState();
-    video.volume = videoVolume;
-    video.muted = videoMuted;
+    if (video) applyStoredVolume(video);
   }, [videoRef]);
 
   useEffect(() => {
@@ -147,12 +164,19 @@ export function VideoView({
               event.currentTarget.currentTime = videoResume.timeMs / 1000;
               setVideoResume(null);
             }}
-            onLoadedData={() => setLoaded(true)}
-            onPlaying={() => setPlaying(true)}
+            onLoadedData={(event) => {
+              applyStoredVolume(event.currentTarget);
+              setLoaded(true);
+            }}
+            onPlaying={(event) => {
+              applyStoredVolume(event.currentTarget);
+              if (pinVolumeUntil.current === Number.POSITIVE_INFINITY) {
+                pinVolumeUntil.current = performance.now() + VOLUME_PIN_MS;
+              }
+              setPlaying(true);
+            }}
             onVolumeChange={(event) => {
-              const { setVideoVolume, setVideoMuted } = useUIStore.getState();
-              setVideoVolume(event.currentTarget.volume);
-              setVideoMuted(event.currentTarget.muted);
+              if (performance.now() < pinVolumeUntil.current) applyStoredVolume(event.currentTarget);
             }}
             onError={handleError}
             onDoubleClick={(event) => event.preventDefault()}

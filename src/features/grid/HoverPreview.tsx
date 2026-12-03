@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { videoUrl } from "@/lib/urls";
 import { invalidateVideoBaseUrl, videoBaseUrl } from "@/lib/video-server";
 import { cn } from "@/lib/utils";
+import { useMutedStallRecovery } from "@/lib/video-stall";
 
 /** How long after mounting the preview may take to start playing before it gives up. */
 export const PREVIEW_START_TIMEOUT_MS = 1500;
@@ -51,6 +52,8 @@ export function HoverPreview({
   const [src, setSrc] = useState<string | null>(null);
   const [playing, setPlaying] = useState(false);
   const playingRef = useRef(false);
+  // A muted video can freeze on its first frame in WebKitGTK; restart it if its clock is stuck.
+  useMutedStallRecovery(videoRef);
 
   const onRemainingRef = useRef(onRemaining);
   onRemainingRef.current = onRemaining;

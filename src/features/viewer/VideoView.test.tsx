@@ -5,7 +5,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vites
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { useToastStore } from "@/features/trash/toast-store";
 import { Viewer } from "@/features/viewer/Viewer";
-import { VIDEO_START_TIMEOUT_MS, VideoView } from "@/features/viewer/VideoView";
+import { VIDEO_START_TIMEOUT_MS, VideoView, VOLUME_PIN_MS } from "@/features/viewer/VideoView";
 import { openDefault, videoBaseUrl as askForVideoBaseUrl } from "@/lib/bindings";
 import { queryClient } from "@/lib/query-client";
 import { videoUrl } from "@/lib/urls";
@@ -94,17 +94,40 @@ describe("video viewer", () => {
     expect(screen.queryByRole("button", { name: "Rotate left" })).not.toBeInTheDocument();
   });
 
-  it("applies the stored volume and mute state, and stores changes", () => {
+  it("applies the stored volume and puts back a volume Kova did not set, without saving it", () => {
     useUIStore.setState({ videoVolume: 0.4, videoMuted: true });
     renderViewer("/clips/b.mp4");
     const element = video();
     expect(element.volume).toBeCloseTo(0.4);
     expect(element.muted).toBe(true);
-    element.volume = 0.7;
+
+    // The sound server restores its own volume for the new stream; WebKit reports it.
+    element.volume = 0.0013;
     element.muted = false;
     fireEvent(element, new Event("volumechange"));
-    expect(useUIStore.getState().videoVolume).toBeCloseTo(0.7);
-    expect(useUIStore.getState().videoMuted).toBe(false);
+    expect(element.volume).toBeCloseTo(0.4);
+    expect(element.muted).toBe(true);
+    expect(useUIStore.getState()).toMatchObject({ videoVolume: 0.4, videoMuted: true });
+
+    // Shortly after the first frame, outside changes (the system mixer) are left alone, and
+    // still not saved.
+    const now = vi.spyOn(performance, "now").mockReturnValue(1_000);
+    fireEvent(element, new Event("playing"));
+    now.mockReturnValue(1_000 + VOLUME_PIN_MS + 1);
+    element.volume = 0.2;
+    fireEvent(element, new Event("volumechange"));
+    expect(element.volume).toBeCloseTo(0.2);
+    expect(useUIStore.getState().videoVolume).toBe(0.4);
+    now.mockRestore();
+  });
+
+  it("saves the volume changed with Kova's own controls", async () => {
+    const user = userEvent.setup();
+    useUIStore.setState({ videoVolume: 0.4, videoMuted: false });
+    renderViewer("/clips/b.mp4");
+    await user.keyboard("{ArrowUp}");
+    expect(video().volume).toBeCloseTo(0.5);
+    expect(useUIStore.getState().videoVolume).toBeCloseTo(0.5);
   });
 
   it("toggles playback with Space and mute with M", async () => {

@@ -442,3 +442,29 @@ than it saves on one frame). Keep converting before scaling (rejected: slower on
 **Consequences:** Playback in the webview still uses hardware decoding when it is installed. The
 4K HEVC thumbnail target in `docs/proposals/video.md` §4.2 is measured with software decoding on
 Linux (T11). Windows and macOS keep their OS thumbnail APIs, which choose the decoder themselves.
+
+## 2026-12-03 — WebKitGTK workarounds for muted video and restored volume
+
+**Decision:** A muted video whose clock has not moved 300 ms after `playing` is paused and played
+again, up to three times (`src/lib/video-stall.ts`), in the hover preview and the viewer. The
+stored video volume is written only by Kova's controls; the viewer puts it back on the element
+at `loadeddata` and `playing`, and undoes outside volume changes until 2 s after the first frame.
+The UI store moves to version 6, which resets the saved volume once.
+
+**Context:** The human saw hover previews freeze on their first frame. Logged in the native
+window: WebKitGTK reported `playing` but `currentTime` stayed 0. Its GStreamer log showed the
+muted player marked "no longer visible in viewport" and visible again within 2 ms of `play()`,
+during the re-render that reveals the preview; for muted players WebKit then pauses the pipeline
+and restores the state it read, which was still PAUSED. Unmuted players are exempt, and a plain
+WebKitGTK page without the re-render played normally. The same investigation found
+`videoVolume` saved as 0.0013 in the human's profile: WirePlumber restores a volume per stream
+role (`media.role:Movie`, shared by every WebKit app), WebKit reports it as the element's own, and
+`volumechange` saved it.
+
+**Alternatives considered:** Previews unmuted at volume 0 (rejected: WirePlumber would save 0 for
+the Movie role and new streams in Kova and other WebKit apps would start silent). Avoiding the
+re-render at `playing` (rejected: revealing the preview is that re-render, and the race depends on
+timing). Persisting every `volumechange` (the old behaviour; rejected for the reason above).
+
+**Consequences:** A restart may show the first frame for about 300 ms longer. During the first
+2 s of a video, a change made in the system mixer is undone; after that it is shown but not saved.

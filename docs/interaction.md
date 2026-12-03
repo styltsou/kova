@@ -164,8 +164,10 @@ is not verified to cover native pinch on those platforms.
 
 - Opening a video shows its thumbnail at full size, then the video fades in, **playing, with
   sound**, at the volume and mute state used last time (stored as `videoVolume` / `videoMuted`).
-  The webview's built-in controls are off; Kova's own **player bar** (ported from mnemee) shows
-  and hides with the toolbar: a centre play button while paused, a scrubber with the buffered
+  Only Kova's own controls change the stored volume; a volume the sound server restores for a
+  new stream is put back to the stored one. The webview's built-in controls are off; Kova's own
+  **player bar** (ported from mnemee) shows and hides with the toolbar and spans the full width,
+  under the toolbar and the previous / next buttons, which stay clickable: a centre play button while paused, a scrubber with the buffered
   range and the time under the pointer, elapsed / total time (click to flip to time remaining),
   back 10 s / play / forward 10 s, mute with a volume slider, and fullscreen of the player
   itself. Clicking the picture plays or pauses. A buffering spinner appears only after 180 ms of
