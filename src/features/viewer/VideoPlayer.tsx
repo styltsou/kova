@@ -1,0 +1,619 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { ChangeEvent, ReactNode, RefObject } from "react";
+import {
+  ChevronsLeft,
+  ChevronsRight,
+  LoaderCircle,
+  Maximize,
+  Minimize,
+  Pause,
+  Play,
+  RotateCcw,
+  SkipBack,
+  SkipForward,
+  Volume2,
+  VolumeX,
+} from "lucide-react";
+import { AnimatePresence, useReducedMotion } from "motion/react";
+import * as m from "motion/react-m";
+import { Tip } from "@/components/ui/tooltip";
+import { EASE_OUT } from "@/lib/motion";
+import { cn } from "@/lib/utils";
+import { createVideoVisibilityPlayback } from "@/features/viewer/video-visibility";
+
+/** A spinner only shows after this long, so brief stalls never flash it. */
+export const BUFFERING_SPINNER_DELAY_MS = 180;
+export const SEEK_FEEDBACK_MS = 420;
+export const VOLUME_FEEDBACK_MS = 1_400;
+const SMALL_SEEK_SECONDS = 5;
+const SEEK_SECONDS = 10;
+const VOLUME_STEP = 0.1;
+/** Volume restored when unmuting a video whose stored volume is 0. */
+const UNMUTE_VOLUME = 0.75;
+
+const ENTER = { duration: 0.18, ease: EASE_OUT };
+const EXIT = { duration: 0.12, ease: EASE_OUT };
+
+/** Handles a viewer key for the player. Returns true when the key was used. */
+export type VideoKeyHandler = (event: KeyboardEvent) => boolean;
+
+interface VideoPlayerProps {
+  videoRef: RefObject<HTMLVideoElement | null>;
+  /** The viewer's chrome state: the bar shows and hides with the toolbar. */
+  controls: boolean;
+  /** The viewer fills this with the player's key handler. */
+  keysRef?: RefObject<VideoKeyHandler | null>;
+  /** The `<video>` element, rendered inside the element that goes fullscreen. */
+  children: ReactNode;
+}
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, value));
+}
+
+export function formatTime(seconds: number): string {
+  if (!Number.isFinite(seconds) || seconds < 0) return "0:00";
+  const whole = Math.floor(seconds);
+  const hours = Math.floor(whole / 3_600);
+  const minutes = Math.floor((whole % 3_600) / 60);
+  const rest = String(whole % 60).padStart(2, "0");
+  return hours > 0 ? `${hours}:${String(minutes).padStart(2, "0")}:${rest}` : `${minutes}:${rest}`;
+}
+
+const BUTTON =
+  "inline-flex size-8 shrink-0 items-center justify-center rounded-md text-foreground/85 outline-none transition-colors duration-150 ease-out hover:bg-foreground/10 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring active:bg-foreground/15 motion-reduce:transition-none";
+
+/**
+ * Kova's own player controls over a `<video>` (ported from mnemee's native player): centre play
+ * button, scrubber with buffered range and hover time, times, volume, fullscreen, a delayed
+ * buffering spinner and brief seek and volume feedback. Playback state lives in the element;
+ * volume and mute reach the UI store through the element's `volumechange` (see `VideoView`).
+ */
+export function VideoPlayer({ videoRef, controls, keysRef, children }: VideoPlayerProps) {
+  const reduceMotion = useReducedMotion();
+  const playerRef = useRef<HTMLDivElement>(null);
+  const waitingTimer = useRef<number | undefined>(undefined);
+  const seekTimer = useRef<number | undefined>(undefined);
+  const volumeTimer = useRef<number | undefined>(undefined);
+  const visibility = useRef<ReturnType<typeof createVideoVisibilityPlayback> | null>(null);
+
+  const [playing, setPlaying] = useState(false);
+  const [ended, setEnded] = useState(false);
+  const [waiting, setWaiting] = useState(false);
+  const [duration, setDuration] = useState(0);
+  const [currentTime, setCurrentTime] = useState(0);
+  const [buffered, setBuffered] = useState(0);
+  const [volume, setVolume] = useState(1);
+  const [muted, setMuted] = useState(false);
+  const [fullscreen, setFullscreen] = useState(false);
+  const [volumeOpen, setVolumeOpen] = useState(false);
+  const [showRemaining, setShowRemaining] = useState(false);
+  const [hover, setHover] = useState<{ seconds: number; percent: number } | null>(null);
+  const [seekFeedback, setSeekFeedback] = useState<{
+    direction: "back" | "forward";
+    seconds: number;
+  } | null>(null);
+
+  const clearWaiting = useCallback(() => {
+    window.clearTimeout(waitingTimer.current);
+    waitingTimer.current = undefined;
+    setWaiting(false);
+  }, []);
+
+  // Mirror the element's state.
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+    const readDuration = () => setDuration(Number.isFinite(video.duration) ? video.duration : 0);
+    const readBuffered = () =>
+      setBuffered(video.buffered.length > 0 ? video.buffered.end(video.buffered.length - 1) : 0);
+    const readVolume = () => {
+      setVolume(video.volume);
+      setMuted(video.muted);
+    };
+    const onPlay = () => {
+      setPlaying(true);
+      setEnded(false);
+      clearWaiting();
+    };
+    const onPause = () => {
+      setPlaying(false);
+      clearWaiting();
+    };
+    const onEnded = () => {
+      setPlaying(false);
+      setEnded(true);
+      setCurrentTime(Number.isFinite(video.duration) ? video.duration : video.currentTime);
+    };
+    const onTime = () => setCurrentTime(video.currentTime);
+    const onWaiting = () => {
+      window.clearTimeout(waitingTimer.current);
+      waitingTimer.current = window.setTimeout(() => {
+        waitingTimer.current = undefined;
+        setWaiting(true);
+      }, BUFFERING_SPINNER_DELAY_MS);
+    };
+    const events: [string, () => void][] = [
+      ["loadedmetadata", readDuration],
+      ["durationchange", readDuration],
+      ["timeupdate", onTime],
+      ["seeked", onTime],
+      ["progress", readBuffered],
+      ["loadeddata", readBuffered],
+      ["volumechange", readVolume],
+      ["play", onPlay],
+      ["playing", clearWaiting],
+      ["canplay", clearWaiting],
+      ["pause", onPause],
+      ["ended", onEnded],
+      ["waiting", onWaiting],
+      ["error", clearWaiting],
+    ];
+    for (const [name, handler] of events) video.addEventListener(name, handler);
+    readDuration();
+    readVolume();
+    setPlaying(!video.paused && !video.ended);
+    return () => {
+      for (const [name, handler] of events) video.removeEventListener(name, handler);
+      window.clearTimeout(waitingTimer.current);
+    };
+  }, [videoRef, clearWaiting]);
+
+  // Pause when the window is hidden, carry on when it returns.
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+    const playback = createVideoVisibilityPlayback({
+      isPlaying: () => !video.paused && !video.ended,
+      pause: () => video.pause(),
+      play: () => {
+        void video.play().catch(() => undefined);
+      },
+    });
+    visibility.current = playback;
+    video.addEventListener("play", playback.pauseWhenHidden);
+    video.addEventListener("ended", playback.cancelResume);
+    video.addEventListener("error", playback.cancelResume);
+    video.addEventListener("emptied", playback.cancelResume);
+    return () => {
+      playback.dispose();
+      visibility.current = null;
+      video.removeEventListener("play", playback.pauseWhenHidden);
+      video.removeEventListener("ended", playback.cancelResume);
+      video.removeEventListener("error", playback.cancelResume);
+      video.removeEventListener("emptied", playback.cancelResume);
+    };
+  }, [videoRef]);
+
+  useEffect(() => {
+    const update = () => setFullscreen(document.fullscreenElement === playerRef.current);
+    document.addEventListener("fullscreenchange", update);
+    return () => document.removeEventListener("fullscreenchange", update);
+  }, []);
+
+  useEffect(
+    () => () => {
+      window.clearTimeout(seekTimer.current);
+      window.clearTimeout(volumeTimer.current);
+    },
+    [],
+  );
+
+  const togglePlayback = useCallback(() => {
+    const video = videoRef.current;
+    if (!video) return;
+    visibility.current?.cancelResume();
+    if (video.paused || video.ended) {
+      if (video.ended) video.currentTime = 0;
+      void video.play().catch(() => undefined);
+    } else {
+      video.pause();
+    }
+  }, [videoRef]);
+
+  const seekTo = useCallback(
+    (seconds: number) => {
+      const video = videoRef.current;
+      if (!video) return;
+      const end = Number.isFinite(video.duration) ? video.duration : Infinity;
+      const next = clamp(seconds, 0, end);
+      video.currentTime = next;
+      setCurrentTime(next);
+    },
+    [videoRef],
+  );
+
+  const seekBy = useCallback(
+    (seconds: number) => {
+      const video = videoRef.current;
+      if (!video) return;
+      seekTo(video.currentTime + seconds);
+      setSeekFeedback({ direction: seconds < 0 ? "back" : "forward", seconds: Math.abs(seconds) });
+      window.clearTimeout(seekTimer.current);
+      seekTimer.current = window.setTimeout(() => setSeekFeedback(null), SEEK_FEEDBACK_MS);
+    },
+    [videoRef, seekTo],
+  );
+
+  const flashVolume = useCallback(() => {
+    setVolumeOpen(true);
+    window.clearTimeout(volumeTimer.current);
+    volumeTimer.current = window.setTimeout(() => {
+      volumeTimer.current = undefined;
+      setVolumeOpen(false);
+    }, VOLUME_FEEDBACK_MS);
+  }, []);
+
+  const setVolumeTo = useCallback(
+    (next: number) => {
+      const video = videoRef.current;
+      if (!video) return;
+      const value = clamp(Math.round(next * 100) / 100, 0, 1);
+      video.volume = value;
+      video.muted = value === 0;
+    },
+    [videoRef],
+  );
+
+  const toggleMuted = useCallback(() => {
+    const video = videoRef.current;
+    if (!video) return;
+    const next = !video.muted;
+    video.muted = next;
+    if (!next && video.volume === 0) video.volume = UNMUTE_VOLUME;
+  }, [videoRef]);
+
+  const adjustVolume = useCallback(
+    (delta: number) => {
+      const video = videoRef.current;
+      if (!video) return;
+      const current = video.muted ? 0 : video.volume;
+      setVolumeTo(Math.round((current + delta) * 10) / 10);
+    },
+    [videoRef, setVolumeTo],
+  );
+
+  const toggleFullscreen = useCallback(() => {
+    const player = playerRef.current;
+    if (!player) return;
+    if (document.fullscreenElement === player)
+      void document.exitFullscreen().catch(() => undefined);
+    else void player.requestFullscreen().catch(() => undefined);
+  }, []);
+
+  // Viewer keys. Plain arrows, Page keys, Delete, I, Esc and Backspace are not handled here.
+  useEffect(() => {
+    if (!keysRef) return;
+    const handle: VideoKeyHandler = (event) => {
+      const key = event.key.toLowerCase();
+      const once = (action: () => void) => {
+        if (!event.repeat) action();
+        return true;
+      };
+      if (event.shiftKey && (key === "arrowleft" || key === "arrowright")) {
+        seekBy(key === "arrowleft" ? -SMALL_SEEK_SECONDS : SMALL_SEEK_SECONDS);
+        return true;
+      }
+      switch (key) {
+        case " ":
+        case "k":
+          return once(togglePlayback);
+        case "j":
+          seekBy(-SEEK_SECONDS);
+          return true;
+        case "l":
+          seekBy(SEEK_SECONDS);
+          return true;
+        case "arrowup":
+          adjustVolume(VOLUME_STEP);
+          flashVolume();
+          return true;
+        case "arrowdown":
+          adjustVolume(-VOLUME_STEP);
+          flashVolume();
+          return true;
+        case "m":
+          return once(() => {
+            toggleMuted();
+            flashVolume();
+          });
+        case "f":
+          return once(toggleFullscreen);
+        case "home":
+          seekTo(0);
+          return true;
+        default:
+          return false;
+      }
+    };
+    keysRef.current = handle;
+    return () => {
+      if (keysRef.current === handle) keysRef.current = null;
+    };
+  }, [
+    keysRef,
+    seekBy,
+    seekTo,
+    togglePlayback,
+    adjustVolume,
+    toggleMuted,
+    toggleFullscreen,
+    flashVolume,
+  ]);
+
+  const handleScrub = (event: ChangeEvent<HTMLInputElement>) => {
+    seekTo(Number(event.currentTarget.value));
+  };
+
+  const handleVolumeInput = (event: ChangeEvent<HTMLInputElement>) => {
+    setVolumeTo(Number(event.currentTarget.value));
+  };
+
+  const progress = duration > 0 ? (currentTime / duration) * 100 : 0;
+  const bufferedPercent = duration > 0 ? (buffered / duration) * 100 : 0;
+  const silent = muted || volume === 0;
+  const volumePercent = silent ? 0 : volume * 100;
+  const playLabel = ended ? "Replay" : playing ? "Pause" : "Play";
+  const PlayIcon = ended ? RotateCcw : playing ? Pause : Play;
+  const stop = (event: { stopPropagation: () => void }) => event.stopPropagation();
+
+  return (
+    <div
+      ref={playerRef}
+      data-testid="video-player"
+      className="absolute inset-0 overflow-hidden fullscreen:bg-black"
+    >
+      {children}
+
+      {/* Click anywhere on the picture to play or pause. */}
+      <button
+        type="button"
+        aria-label={`${playLabel} video`}
+        onClick={togglePlayback}
+        onPointerDown={stop}
+        onDoubleClick={stop}
+        className="absolute inset-0 z-10 cursor-pointer outline-none"
+      >
+        <span className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2">
+          <AnimatePresence initial={false}>
+            {!playing && controls ? (
+              <m.span
+                key="idle"
+                data-testid="video-center-play"
+                initial={reduceMotion ? false : { opacity: 0, scale: 0.92 }}
+                animate={{
+                  opacity: 1,
+                  scale: 1,
+                  transition: reduceMotion ? { duration: 0 } : ENTER,
+                }}
+                exit={reduceMotion ? undefined : { opacity: 0, scale: 0.94, transition: EXIT }}
+                className="flex size-16 items-center justify-center rounded-full bg-background/60 text-foreground shadow-lg ring-1 ring-foreground/10 backdrop-blur-md"
+              >
+                <PlayIcon
+                  aria-hidden="true"
+                  className={cn("size-7", !ended && "fill-current", !ended && "ml-1")}
+                />
+              </m.span>
+            ) : null}
+          </AnimatePresence>
+        </span>
+      </button>
+
+      {waiting && playing ? (
+        <div
+          data-testid="video-spinner"
+          className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center"
+        >
+          <LoaderCircle aria-hidden="true" className="size-10 animate-spin stroke-[1.5]" />
+        </div>
+      ) : null}
+
+      <AnimatePresence initial={false}>
+        {seekFeedback ? (
+          <m.div
+            key={seekFeedback.direction}
+            data-testid="video-seek-feedback"
+            aria-hidden="true"
+            initial={{ opacity: 0, scale: 0.93 }}
+            animate={{ opacity: 1, scale: 1, transition: reduceMotion ? { duration: 0.1 } : ENTER }}
+            exit={{ opacity: 0, transition: EXIT }}
+            className={cn(
+              "pointer-events-none absolute top-1/2 z-20 flex -translate-y-1/2 flex-col items-center gap-1 rounded-full bg-background/60 px-5 py-4 text-foreground shadow-lg ring-1 ring-foreground/10 backdrop-blur-sm",
+              seekFeedback.direction === "back" ? "left-[12%]" : "right-[12%]",
+            )}
+          >
+            {seekFeedback.direction === "back" ? (
+              <ChevronsLeft className="size-7" />
+            ) : (
+              <ChevronsRight className="size-7" />
+            )}
+            <span className="text-xs font-medium tabular-nums">{seekFeedback.seconds}s</span>
+          </m.div>
+        ) : null}
+      </AnimatePresence>
+
+      <div
+        data-testid="video-controls"
+        data-visible={controls}
+        inert={!controls}
+        onPointerDown={stop}
+        onDoubleClick={stop}
+        className={cn(
+          "absolute inset-x-0 bottom-0 z-30 flex flex-col gap-1 bg-gradient-to-t from-background/90 via-background/50 to-transparent px-3 pt-10 pb-3 text-foreground",
+          "transition-opacity duration-200 ease-out motion-reduce:transition-none",
+          controls ? "opacity-100" : "pointer-events-none opacity-0",
+        )}
+      >
+        <div className="group/progress relative flex h-4 min-w-0 items-center">
+          {hover ? (
+            <div
+              aria-hidden="true"
+              data-testid="video-hover-time"
+              className="pointer-events-none absolute bottom-full z-40 mb-2 -translate-x-1/2 rounded-md bg-popover/90 px-2 py-1 text-xs font-medium text-popover-foreground tabular-nums shadow-lg ring-1 ring-foreground/10 backdrop-blur-md"
+              style={{ left: `${clamp(hover.percent, 0, 100)}%` }}
+            >
+              {formatTime(hover.seconds)}
+            </div>
+          ) : null}
+          <div className="pointer-events-none absolute inset-x-0 h-1.5 overflow-hidden rounded-full bg-foreground/20 transition-[height] duration-150 ease-out group-focus-within/progress:h-2.5 group-hover/progress:h-2.5 motion-reduce:transition-none">
+            <span
+              data-testid="video-buffered"
+              className="absolute inset-y-0 left-0 bg-foreground/35"
+              style={{ width: `${clamp(bufferedPercent, 0, 100)}%` }}
+            />
+            <span
+              className="absolute inset-y-0 left-0 bg-foreground"
+              style={{ width: `${clamp(progress, 0, 100)}%` }}
+            />
+          </div>
+          <span
+            className="pointer-events-none absolute size-3 -translate-x-1/2 rounded-full bg-foreground opacity-0 shadow transition-opacity duration-150 ease-out group-focus-within/progress:opacity-100 group-hover/progress:opacity-100"
+            style={{ left: `${clamp(progress, 0, 100)}%` }}
+          />
+          <input
+            type="range"
+            min={0}
+            max={Math.max(duration, 0.01)}
+            step="any"
+            value={Math.min(currentTime, duration || 0.01)}
+            disabled={duration <= 0}
+            onChange={handleScrub}
+            onPointerMove={(event) => {
+              if (duration <= 0) return;
+              const bounds = event.currentTarget.getBoundingClientRect();
+              const percent = clamp(((event.clientX - bounds.left) / bounds.width) * 100, 0, 100);
+              setHover({ seconds: (percent / 100) * duration, percent });
+            }}
+            onPointerLeave={() => setHover(null)}
+            onPointerUp={(event) => event.currentTarget.blur()}
+            onKeyDown={(event) => event.currentTarget.blur()}
+            className="absolute inset-0 m-0 size-full cursor-pointer opacity-0"
+            aria-label="Video progress"
+            aria-valuetext={`${formatTime(currentTime)} of ${formatTime(duration)}`}
+          />
+        </div>
+
+        <div className="flex min-w-0 items-center justify-between gap-2">
+          <div className="flex min-w-0 items-center gap-0.5">
+            <Tip label="Back 10 seconds" shortcut="J" side="top">
+              <button
+                type="button"
+                aria-label="Back 10 seconds"
+                className={BUTTON}
+                onClick={() => seekBy(-SEEK_SECONDS)}
+              >
+                <SkipBack className="size-4 fill-current" aria-hidden="true" />
+              </button>
+            </Tip>
+            <Tip label={playLabel} shortcut="K" side="top">
+              <button
+                type="button"
+                aria-label={`${playLabel} video`}
+                data-testid="video-toggle"
+                className={BUTTON}
+                onClick={togglePlayback}
+              >
+                <PlayIcon className={cn("size-4", !ended && "fill-current")} aria-hidden="true" />
+              </button>
+            </Tip>
+            <Tip label="Forward 10 seconds" shortcut="L" side="top">
+              <button
+                type="button"
+                aria-label="Forward 10 seconds"
+                className={BUTTON}
+                onClick={() => seekBy(SEEK_SECONDS)}
+              >
+                <SkipForward className="size-4 fill-current" aria-hidden="true" />
+              </button>
+            </Tip>
+
+            <div
+              className="group/volume flex items-center rounded-md transition-colors duration-150 ease-out focus-within:bg-foreground/10 hover:bg-foreground/10"
+              onPointerEnter={() => setVolumeOpen(true)}
+              onPointerLeave={() => {
+                if (volumeTimer.current === undefined) setVolumeOpen(false);
+              }}
+            >
+              <Tip label={silent ? "Unmute" : "Mute"} shortcut="M" side="top">
+                <button
+                  type="button"
+                  aria-label={silent ? "Unmute video" : "Mute video"}
+                  className={cn(BUTTON, "hover:bg-transparent")}
+                  onClick={(event) => {
+                    toggleMuted();
+                    event.currentTarget.blur();
+                  }}
+                >
+                  {silent ? (
+                    <VolumeX className="size-4" aria-hidden="true" />
+                  ) : (
+                    <Volume2 className="size-4" aria-hidden="true" />
+                  )}
+                </button>
+              </Tip>
+              <div
+                data-testid="video-volume-slider"
+                data-open={volumeOpen}
+                className={cn(
+                  "relative h-8 overflow-hidden transition-[width,opacity] duration-150 ease-out group-focus-within/volume:w-20 group-focus-within/volume:opacity-100 motion-reduce:transition-none",
+                  volumeOpen ? "w-20 opacity-100" : "w-0 opacity-0",
+                )}
+              >
+                <div className="pointer-events-none absolute top-1/2 right-2 left-1 h-1.5 -translate-y-1/2 overflow-hidden rounded-full bg-foreground/20">
+                  <span
+                    className="absolute inset-y-0 left-0 rounded-full bg-foreground"
+                    style={{ width: `${volumePercent}%` }}
+                  />
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={1}
+                  step={0.05}
+                  value={silent ? 0 : volume}
+                  onChange={handleVolumeInput}
+                  onPointerUp={(event) => event.currentTarget.blur()}
+                  onKeyDown={(event) => event.currentTarget.blur()}
+                  className="absolute top-0 left-1 m-0 h-full w-[calc(100%_-_0.75rem)] cursor-pointer opacity-0"
+                  aria-label="Video volume"
+                  aria-valuetext={`${Math.round(volumePercent)}%`}
+                />
+              </div>
+            </div>
+
+            <Tip label={showRemaining ? "Show elapsed" : "Show remaining"} side="top">
+              <button
+                type="button"
+                data-testid="video-time"
+                disabled={duration <= 0}
+                aria-label={showRemaining ? "Show elapsed time" : "Show remaining time"}
+                onClick={() => setShowRemaining((value) => !value)}
+                className="inline-flex h-8 shrink-0 cursor-pointer items-center rounded-md px-2 text-xs font-medium text-foreground/80 tabular-nums outline-none transition-colors duration-150 ease-out hover:bg-foreground/10 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default disabled:hover:bg-transparent motion-reduce:transition-none"
+              >
+                {showRemaining
+                  ? `-${formatTime(Math.max(0, duration - currentTime))}`
+                  : formatTime(currentTime)}
+                {` / ${formatTime(duration)}`}
+              </button>
+            </Tip>
+          </div>
+
+          <Tip label={fullscreen ? "Exit full screen" : "Full screen"} shortcut="F" side="top">
+            <button
+              type="button"
+              aria-label={fullscreen ? "Exit full screen" : "Full screen"}
+              className={BUTTON}
+              onClick={toggleFullscreen}
+            >
+              {fullscreen ? (
+                <Minimize className="size-4" aria-hidden="true" />
+              ) : (
+                <Maximize className="size-4" aria-hidden="true" />
+              )}
+            </button>
+          </Tip>
+        </div>
+      </div>
+    </div>
+  );
+}

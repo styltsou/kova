@@ -25,6 +25,7 @@ import { useEditStore } from "@/features/edit/edit-store";
 import { rotatePhotos, trashPhotos } from "@/features/trash/actions";
 import { useToastStore } from "@/features/trash/toast-store";
 import { InfoPanel } from "@/features/viewer/InfoPanel";
+import type { VideoKeyHandler } from "@/features/viewer/VideoPlayer";
 import { VideoView } from "@/features/viewer/VideoView";
 import { ZOOM_STEP, clampOffset, fitScale, formatZoom, zoomAt } from "@/features/viewer/transform";
 import type { Point, Size, ViewTransform } from "@/features/viewer/transform";
@@ -40,7 +41,6 @@ import type { FileEntry } from "@/types/gallery";
 
 const CHROME_HIDE_MS = 2_000;
 const PRELOAD_DISTANCE = 2;
-const VIDEO_SEEK_SECONDS = 5;
 const VIDEOS_LOCKED_MESSAGE = "Videos can't be rotated or edited";
 
 interface ViewerProps {
@@ -59,6 +59,7 @@ export function Viewer({ path, images, metadata }: ViewerProps) {
 
   const isVideo = entry !== undefined && isVideoKind(entry.kind);
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const videoKeys = useRef<VideoKeyHandler | null>(null);
 
   const editing = useEditStore((state) => state.session?.path === path);
   const [infoOpen, setInfoOpen] = useState(false);
@@ -216,36 +217,12 @@ export function Viewer({ path, images, metadata }: ViewerProps) {
       if (event.ctrlKey || event.metaKey || event.altKey) return;
       showChrome();
 
-      // Video keys. Everything else (stepping, Delete, I, Esc) keeps its meaning.
-      const video = videoRef.current;
-      if (video) {
-        const handled = (action: () => void) => {
-          event.preventDefault();
-          event.stopPropagation();
-          if (!event.repeat || event.key !== " ") action();
-        };
-        if (event.key === " ") {
-          handled(() => {
-            if (video.paused) void video.play().catch(() => undefined);
-            else video.pause();
-          });
-          return;
-        }
-        if (event.shiftKey && (event.key === "ArrowLeft" || event.key === "ArrowRight")) {
-          handled(() => {
-            const delta = event.key === "ArrowLeft" ? -VIDEO_SEEK_SECONDS : VIDEO_SEEK_SECONDS;
-            const end = Number.isFinite(video.duration) ? video.duration : Infinity;
-            video.currentTime = Math.min(end, Math.max(0, video.currentTime + delta));
-          });
-          return;
-        }
-        if (event.key === "m" || event.key === "M") {
-          handled(() => {
-            video.muted = !video.muted;
-            useUIStore.getState().setVideoMuted(video.muted);
-          });
-          return;
-        }
+      // Video keys (Space/K, Shift+arrows, J/L, up/down, M, F, Home) belong to the player.
+      // Everything else (stepping, Delete, I, Esc) keeps its meaning.
+      if (videoRef.current && videoKeys.current?.(event)) {
+        event.preventDefault();
+        event.stopPropagation();
+        return;
       }
 
       switch (event.key) {
@@ -499,6 +476,7 @@ export function Viewer({ path, images, metadata }: ViewerProps) {
             placeholderSrc={placeholderSrc ?? ""}
             controls={chromeVisible}
             videoRef={videoRef}
+            keysRef={videoKeys}
           />
         ) : failed ? (
           <ViewerMessage

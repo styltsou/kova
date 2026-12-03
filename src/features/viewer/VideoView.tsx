@@ -7,6 +7,8 @@ import { videoUrl } from "@/lib/urls";
 import { canPlayVideo } from "@/lib/video";
 import { invalidateVideoBaseUrl, videoBaseUrl } from "@/lib/video-server";
 import { cn } from "@/lib/utils";
+import { VideoPlayer } from "@/features/viewer/VideoPlayer";
+import type { VideoKeyHandler } from "@/features/viewer/VideoPlayer";
 import { useUIStore } from "@/stores/ui-store";
 import { isVideoKind } from "@/types/gallery";
 import type { FileEntry } from "@/types/gallery";
@@ -20,17 +22,25 @@ interface VideoViewProps {
   codec?: string;
   /** The grid's cached thumbnail, shown until the first frame plays. */
   placeholderSrc: string;
-  /** Whether the webview's built-in controls show (they follow the viewer toolbar). */
+  /** Whether the viewer chrome is visible: the player bar shows and hides with the toolbar. */
   controls: boolean;
-  /** The viewer reads this for Space, Shift+arrows and M. */
   videoRef: RefObject<HTMLVideoElement | null>;
+  /** The player puts its key handler here for the viewer's keyboard handling. */
+  keysRef?: RefObject<VideoKeyHandler | null>;
 }
 
 /**
  * Plays one video from the private local video server. The thumbnail shows first, the video fades in on its first
  * `playing` event. Mount one per path (key it): unmounting frees the decoder at once.
  */
-export function VideoView({ entry, codec, placeholderSrc, controls, videoRef }: VideoViewProps) {
+export function VideoView({
+  entry,
+  codec,
+  placeholderSrc,
+  controls,
+  videoRef,
+  keysRef,
+}: VideoViewProps) {
   const [thumbnailShown, setThumbnailShown] = useState(false);
   const [playing, setPlaying] = useState(false);
   // A decodable first frame. Autoplay with sound may be blocked by the webview; a video that
@@ -121,37 +131,38 @@ export function VideoView({ entry, codec, placeholderSrc, controls, videoRef }: 
         )}
       />
       {!failed ? (
-        <video
-          ref={videoRef}
-          src={src ?? undefined}
-          aria-label={entry.name}
-          controls={controls}
-          autoPlay
-          preload="metadata"
-          playsInline
-          disablePictureInPicture
-          onLoadedMetadata={(event) => {
-            const { videoResume, setVideoResume } = useUIStore.getState();
-            if (resumed.current || videoResume?.path !== entry.path) return;
-            resumed.current = true;
-            event.currentTarget.currentTime = videoResume.timeMs / 1000;
-            setVideoResume(null);
-          }}
-          onLoadedData={() => setLoaded(true)}
-          onPlaying={() => setPlaying(true)}
-          onVolumeChange={(event) => {
-            const { setVideoVolume, setVideoMuted } = useUIStore.getState();
-            setVideoVolume(event.currentTarget.volume);
-            setVideoMuted(event.currentTarget.muted);
-          }}
-          onError={handleError}
-          onDoubleClick={(event) => event.preventDefault()}
-          className={cn(
-            "absolute inset-0 size-full bg-transparent object-contain",
-            "transition-opacity duration-200 ease-out motion-reduce:transition-none",
-            shown ? "opacity-100" : "opacity-0",
-          )}
-        />
+        <VideoPlayer videoRef={videoRef} controls={controls} keysRef={keysRef}>
+          <video
+            ref={videoRef}
+            src={src ?? undefined}
+            aria-label={entry.name}
+            autoPlay
+            preload="metadata"
+            playsInline
+            disablePictureInPicture
+            onLoadedMetadata={(event) => {
+              const { videoResume, setVideoResume } = useUIStore.getState();
+              if (resumed.current || videoResume?.path !== entry.path) return;
+              resumed.current = true;
+              event.currentTarget.currentTime = videoResume.timeMs / 1000;
+              setVideoResume(null);
+            }}
+            onLoadedData={() => setLoaded(true)}
+            onPlaying={() => setPlaying(true)}
+            onVolumeChange={(event) => {
+              const { setVideoVolume, setVideoMuted } = useUIStore.getState();
+              setVideoVolume(event.currentTarget.volume);
+              setVideoMuted(event.currentTarget.muted);
+            }}
+            onError={handleError}
+            onDoubleClick={(event) => event.preventDefault()}
+            className={cn(
+              "absolute inset-0 size-full bg-transparent object-contain",
+              "transition-opacity duration-200 ease-out motion-reduce:transition-none",
+              shown ? "opacity-100" : "opacity-0",
+            )}
+          />
+        </VideoPlayer>
       ) : null}
       {failed ? (
         <div

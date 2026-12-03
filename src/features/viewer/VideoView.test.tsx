@@ -88,7 +88,7 @@ describe("video viewer", () => {
       ),
     );
     expect(element.autoplay).toBe(true);
-    expect(element.controls).toBe(true);
+    expect(element.controls).toBe(false);
     expect(screen.getByTestId("viewer-placeholder")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Edit" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Rotate left" })).not.toBeInTheDocument();
