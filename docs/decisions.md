@@ -474,3 +474,22 @@ exist only under the pointer and the viewer pauses itself when the window is hid
 plays unseen. The variable is WebKitGTK's and could be renamed in a later version; the frozen
 preview would then come back and is worth checking after WebKitGTK upgrades. During the first 2 s
 of a video, a change made in the system mixer is undone; after that it is shown but not saved.
+
+## 2026-12-04 — Linux packages recommend the video codec plugins
+
+**Decision:** The `.deb` and `.rpm` packages depend on the GStreamer base and good plugin sets and
+recommend the codec packages: libav and the bad set on Debian and Ubuntu; libav, OpenH264 and
+`bad-free` on Fedora. The AppImage is unchanged.
+
+**Context:** WebKitGTK only *suggests* `gstreamer1.0-libav` on Ubuntu, so a fresh install could
+lack an H.264 or HEVC decoder: no thumbnail, and "can't be played here". The human approved adding
+the packages.
+
+**Alternatives considered:** Hard dependencies (rejected: the packages are in `universe` on
+Ubuntu, and Kova works without them). Bundling GStreamer in the AppImage with
+`bundleMediaFramework` (not done: it grows the file and means shipping codecs ourselves).
+
+**Consequences:** `apt` and `dnf` install recommended packages by default; a user who turns that
+off still gets a working app with placeholders for the affected videos. On Fedora, which codecs
+libav decodes depends on the installed FFmpeg build. `bun run install:local` installs no system
+packages.

@@ -762,6 +762,8 @@ play and get thumbnails depends on the installed plugins:
 H.264 and HEVC. Hardware playback decoding needs the VA plugin from
 `gstreamer1.0-plugins-bad`; thumbnails always decode in software. Kova works without any of them; affected
 videos show a placeholder and offer to open in the default app.
+The `.deb` and `.rpm` packages require the base and good plugin sets and
+recommend the codec packages (`bundle.linux` in `tauri.conf.json`).
 
 If the application builds but fails at runtime because a shared library
 is missing, inspect the actual missing library and install its Ubuntu

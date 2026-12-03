@@ -119,6 +119,9 @@ Spec `docs/proposals/video.md`, tasks `docs/proposals/video-plan.md`. Linux, Win
       of 300 ms; the timings above have not been measured again, so check the first hover on heavy
       clips (4K HEVC).
 - [ ] Windows and macOS: check whether WebView2 / WKWebView pause muted previews the same way.
+- [x] `.deb` and `.rpm` require the GStreamer base and good plugins and recommend the codec
+      packages (2026-12-04). Not yet tried on a fresh Ubuntu or Fedora system.
+- [ ] AppImage: no GStreamer plugins are bundled; decide before a release.
 - [ ] T9 Windows and T10 macOS frame backends, T11 measurements.
 - Seen while testing: launched from a terminal into the All photos view, the tree listing did
   not reach "ready" in the test window. Not reproduced in Folders view; check in the human's
