@@ -1,0 +1,12 @@
+[package]
+name = "video-frames"
+description = "Decode one thumbnail frame from a video file with the OS's own video framework"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+gstreamer = "0.25"
+gstreamer-app = "0.25"
+gstreamer-video = "0.25"
