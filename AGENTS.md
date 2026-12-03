@@ -8,7 +8,8 @@ making product or architecture changes. The blueprint is the source of truth.
 
 Linux is the first development and release target; the human uses Ubuntu and can test there.
 Windows and macOS releases are planned. Record platform-specific implementations and porting gaps
-explicitly so Linux-first work can be carried forward. The native GTK pinch handler is Linux-only;
+explicitly so Linux-first work can be carried forward. The native GTK pinch handler is Linux-only, and so is `src-tauri/src/webkit_env.rs` (WebKitGTK
+environment settings, set before Tauri starts);
 Windows and macOS need equivalent webview zoom prevention and gesture routing before release.
 See `docs/progress.md` for the platform follow-up checklist.
 

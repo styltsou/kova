@@ -19,7 +19,6 @@ import * as m from "motion/react-m";
 import { Tip } from "@/components/ui/tooltip";
 import { EASE_OUT } from "@/lib/motion";
 import { cn } from "@/lib/utils";
-import { isRestartingStall } from "@/lib/video-stall";
 import { useUIStore } from "@/stores/ui-store";
 import { createVideoVisibilityPlayback } from "@/features/viewer/video-visibility";
 
@@ -119,8 +118,6 @@ export function VideoPlayer({ videoRef, controls, keysRef, children }: VideoPlay
       clearWaiting();
     };
     const onPause = () => {
-      // A stuck muted video being restarted is not a pause the user should see.
-      if (isRestartingStall(video)) return;
       setPlaying(false);
       clearWaiting();
     };

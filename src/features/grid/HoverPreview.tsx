@@ -2,9 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { videoUrl } from "@/lib/urls";
 import { invalidateVideoBaseUrl, videoBaseUrl } from "@/lib/video-server";
 import { cn } from "@/lib/utils";
-import { useMutedStallRecovery } from "@/lib/video-stall";
 
-/** How long after mounting the preview may take to start playing before it gives up. */
+/** How long after mounting the preview may take to start moving before it gives up. */
 export const PREVIEW_START_TIMEOUT_MS = 1500;
 
 /** Videos that failed to preview, for this session. The tile keeps its thumbnail. */
@@ -35,8 +34,8 @@ interface HoverPreviewProps {
 }
 
 /**
- * The muted loop that plays over a video tile's thumbnail. Invisible until the first frame is
- * actually playing, so there is no black flash. It fills the tile the way the thumbnail does.
+ * The muted loop that plays over a video tile's thumbnail. Invisible until its frames are
+ * actually moving, so there is no black flash and no frozen first frame. It fills the tile the way the thumbnail does.
  * Unmounting pauses it and drops its source so the decoder is freed at once.
  */
 export function HoverPreview({
@@ -52,8 +51,6 @@ export function HoverPreview({
   const [src, setSrc] = useState<string | null>(null);
   const [playing, setPlaying] = useState(false);
   const playingRef = useRef(false);
-  // A muted video can freeze on its first frame in WebKitGTK; restart it if its clock is stuck.
-  useMutedStallRecovery(videoRef);
 
   const onRemainingRef = useRef(onRemaining);
   onRemainingRef.current = onRemaining;
@@ -101,6 +98,42 @@ export function HoverPreview({
     if (!video || src === null) return;
     video.muted = true;
     void Promise.resolve(video.play()).catch(() => undefined);
+  }, [src]);
+
+  // Reveal the preview only once its frames are moving, not at `playing`: WebKit reports
+  // `playing` as soon as `play()` is called with data buffered, before the first frame advances.
+  // Until then the tile shows its thumbnail, so a slow start never shows a frozen frame.
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video || src === null) return;
+    let frameHandle: number | undefined;
+    const reveal = () => {
+      if (playingRef.current) return;
+      playingRef.current = true;
+      setPlaying(true);
+    };
+    const onTimeUpdate = () => {
+      if (video.currentTime > 0) reveal();
+    };
+    video.addEventListener("timeupdate", onTimeUpdate);
+    // The second presented frame is the earliest sign of motion (timeupdate comes every ~250 ms).
+    if (typeof video.requestVideoFrameCallback === "function") {
+      let firstMediaTime: number | null = null;
+      const onFrame: VideoFrameRequestCallback = (_now, frame) => {
+        frameHandle = undefined;
+        if (firstMediaTime === null) firstMediaTime = frame.mediaTime;
+        else if (frame.mediaTime !== firstMediaTime) {
+          reveal();
+          return;
+        }
+        frameHandle = video.requestVideoFrameCallback(onFrame);
+      };
+      frameHandle = video.requestVideoFrameCallback(onFrame);
+    }
+    return () => {
+      video.removeEventListener("timeupdate", onTimeUpdate);
+      if (frameHandle !== undefined) video.cancelVideoFrameCallback(frameHandle);
+    };
   }, [src]);
 
   useEffect(() => {
@@ -156,10 +189,6 @@ export function HoverPreview({
         disableRemotePlayback
         aria-hidden="true"
         data-testid="hover-preview"
-        onPlaying={() => {
-          playingRef.current = true;
-          setPlaying(true);
-        }}
         onError={() => {
           // The server may have stopped while idle; the next ask starts it with a new address.
           invalidateVideoBaseUrl();

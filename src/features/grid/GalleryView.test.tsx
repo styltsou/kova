@@ -562,7 +562,8 @@ describe("hover to play", () => {
     const element = previews(container)[0] as HTMLVideoElement;
     Object.defineProperty(element, "currentTime", { configurable: true, value: seconds });
     Object.defineProperty(element, "paused", { configurable: true, value: false });
-    fireEvent.playing(element);
+    // The preview shows once its clock moves.
+    fireEvent.timeUpdate(element);
   }
 
   it("starts after 400 ms of the pointer resting on a video tile, and not before", async () => {

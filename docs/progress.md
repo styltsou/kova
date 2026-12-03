@@ -102,11 +102,17 @@ Spec `docs/proposals/video.md`, tasks `docs/proposals/video-plan.md`. Linux, Win
       Over the 150 ms target: 4K HEVC, because the pipeline decodes the first frame to preroll
       and then the keyframe it seeks to. Avoiding that first decode is the main T11 candidate.
 - [x] Fixes from the human's first look (2026-12-03): hover previews froze on their first frame
-      (a WebKitGTK race with muted video; restart guard), the player layer covered the viewer's
+      (a WebKitGTK race with muted video; see the next entry), the player layer covered the viewer's
       toolbar and previous / next buttons (`isolate` on the player), and a volume restored by the
       sound server was saved as the user's (0.0013 in the human's profile; store v6 resets it).
       Checked in the native window with logging: the preview's clock advances, the toolbar
       buttons are the top element while the chrome shows, the viewer starts at full volume.
+- [x] Second look (2026-12-03): previews still hitched or froze. Cause found in WebKitGTK's
+      suspension of invisible muted video; Kova now sets
+      `WEBKIT_GST_ALLOW_PLAYBACK_OF_INVISIBLE_VIDEOS=1` on Linux and reveals a preview once its
+      frames move (the 300 ms restart workaround is removed). Checked natively: sixteen previews
+      in a row, every format, all in real time, no main-thread stalls.
+- [ ] Windows and macOS: check whether WebView2 / WKWebView pause muted previews the same way.
 - [ ] T9 Windows and T10 macOS frame backends, T11 measurements.
 - Seen while testing: launched from a terminal into the All photos view, the tree listing did
   not reach "ready" in the test window. Not reproduced in Folders view; check in the human's

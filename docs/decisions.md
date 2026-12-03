@@ -443,28 +443,34 @@ than it saves on one frame). Keep converting before scaling (rejected: slower on
 4K HEVC thumbnail target in `docs/proposals/video.md` §4.2 is measured with software decoding on
 Linux (T11). Windows and macOS keep their OS thumbnail APIs, which choose the decoder themselves.
 
-## 2026-12-03 — WebKitGTK workarounds for muted video and restored volume
+## 2026-12-03 — WebKitGTK: allow invisible muted video, and Kova owns the volume
 
-**Decision:** A muted video whose clock has not moved 300 ms after `playing` is paused and played
-again, up to three times (`src/lib/video-stall.ts`), in the hover preview and the viewer. The
-stored video volume is written only by Kova's controls; the viewer puts it back on the element
-at `loadeddata` and `playing`, and undoes outside volume changes until 2 s after the first frame.
-The UI store moves to version 6, which resets the saved volume once.
+**Decision:** On Linux, `run()` sets `WEBKIT_GST_ALLOW_PLAYBACK_OF_INVISIBLE_VIDEOS=1` before Tauri
+starts (unless already set; `src-tauri/src/webkit_env.rs`). The hover preview is revealed once its
+frames move, not at `playing`. The stored video volume is written only by Kova's controls; the
+viewer puts it back on the element at `loadeddata` and `playing`, and undoes outside volume
+changes until 2 s after the first frame. The UI store moves to version 6, which resets the saved
+volume once.
 
 **Context:** The human saw hover previews freeze on their first frame. Logged in the native
-window: WebKitGTK reported `playing` but `currentTime` stayed 0. Its GStreamer log showed the
-muted player marked "no longer visible in viewport" and visible again within 2 ms of `play()`,
-during the re-render that reveals the preview; for muted players WebKit then pauses the pipeline
-and restores the state it read, which was still PAUSED. Unmuted players are exempt, and a plain
-WebKitGTK page without the re-render played normally. The same investigation found
-`videoVolume` saved as 0.0013 in the human's profile: WirePlumber restores a volume per stream
-role (`media.role:Movie`, shared by every WebKit app), WebKit reports it as the element's own, and
-`volumechange` saved it.
+window: WebKitGTK reported `playing` but `currentTime` stayed put. Its GStreamer log showed the
+muted player marked "no longer visible in viewport" and visible again within 2 ms of the
+re-render that reveals the preview. WebKitGTK suspends the pipeline of a muted video it thinks is
+invisible and loses the pending PLAYING state on resume. Unmuted players are exempt. A first
+workaround (restart a muted video whose clock had not moved after 300 ms) left a visible hitch and
+missed videos that had moved one frame; with the variable set, sixteen previews in a row over
+H.264, HEVC 4K, VP9, MKV and the human's 442 MB recording all played in real time. The same
+investigation found `videoVolume` saved as 0.0013 in the human's profile: WirePlumber restores a
+volume per stream role (`media.role:Movie`, shared by every WebKit app), WebKit reports it as the
+element's own, and `volumechange` saved it.
 
-**Alternatives considered:** Previews unmuted at volume 0 (rejected: WirePlumber would save 0 for
-the Movie role and new streams in Kova and other WebKit apps would start silent). Avoiding the
-re-render at `playing` (rejected: revealing the preview is that re-render, and the race depends on
-timing). Persisting every `volumechange` (the old behaviour; rejected for the reason above).
+**Alternatives considered:** The restart workaround (replaced, above). Previews unmuted at
+volume 0 (rejected: WirePlumber would save 0 for the Movie role, and new streams in Kova and other
+WebKit apps would start silent). Persisting every `volumechange` (the old behaviour; rejected for
+the reason above).
 
-**Consequences:** A restart may show the first frame for about 300 ms longer. During the first
-2 s of a video, a change made in the system mixer is undone; after that it is shown but not saved.
+**Consequences:** WebKit no longer pauses a muted video scrolled out of view; Kova's previews
+exist only under the pointer and the viewer pauses itself when the window is hidden, so nothing
+plays unseen. The variable is WebKitGTK's and could be renamed in a later version; the frozen
+preview would then come back and is worth checking after WebKitGTK upgrades. During the first 2 s
+of a video, a change made in the system mixer is undone; after that it is shown but not saved.

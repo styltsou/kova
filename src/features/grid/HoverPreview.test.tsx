@@ -82,7 +82,12 @@ describe("HoverPreview", () => {
     expect(element).toHaveClass("opacity-0");
     expect(screen.queryByTestId("hover-progress")).toBeNull();
 
+    // `playing` alone is not enough: WebKitGTK can report it for a video that never moves.
     fireEvent.playing(element);
+    expect(element).toHaveClass("opacity-0");
+
+    setCurrentTime(element, 0.1);
+    fireEvent.timeUpdate(element);
     expect(element).toHaveClass("opacity-100");
     expect(screen.getByTestId("hover-progress")).toBeInTheDocument();
   });
@@ -106,7 +111,8 @@ describe("HoverPreview", () => {
   it("does not give up once it is playing", async () => {
     const { onGiveUp } = setup();
     await settle();
-    fireEvent.playing(video());
+    setCurrentTime(video(), 0.1);
+    fireEvent.timeUpdate(video());
 
     act(() => {
       vi.advanceTimersByTime(PREVIEW_START_TIMEOUT_MS * 2);
@@ -130,8 +136,8 @@ describe("HoverPreview", () => {
     await settle();
 
     const element = video();
-    setCurrentTime(element, 0);
-    fireEvent.playing(element);
+    setCurrentTime(element, 0.1);
+    fireEvent.timeUpdate(element);
     expect(onRemaining).toHaveBeenLastCalledWith(10_000);
 
     setCurrentTime(element, 2.5);
@@ -158,7 +164,7 @@ describe("HoverPreview", () => {
     setCurrentTime(element, 3.2);
     expect(reader()).toBeNull();
 
-    fireEvent.playing(element);
+    fireEvent.timeUpdate(element);
     Object.defineProperty(element, "paused", { configurable: true, value: false });
     expect(reader()).toBe(3200);
   });

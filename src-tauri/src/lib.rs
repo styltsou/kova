@@ -7,6 +7,8 @@ mod protocols;
 mod state;
 mod tree_session;
 mod video_server;
+#[cfg(target_os = "linux")]
+mod webkit_env;
 
 use std::path::Path;
 use std::sync::Arc;
@@ -17,6 +19,10 @@ use crate::state::AppState;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // Before Tauri starts any thread: WebKit's processes inherit the environment.
+    #[cfg(target_os = "linux")]
+    webkit_env::configure();
+
     tauri::Builder::default()
         // Must be the first plugin: a second launch ("Open with" while running) hands its
         // arguments to this instance and exits, instead of opening another window.

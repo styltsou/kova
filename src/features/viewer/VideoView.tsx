@@ -5,7 +5,6 @@ import { useToastStore } from "@/features/trash/toast-store";
 import { errorMessage, openDefault } from "@/lib/bindings";
 import { videoUrl } from "@/lib/urls";
 import { canPlayVideo } from "@/lib/video";
-import { useMutedStallRecovery } from "@/lib/video-stall";
 import { invalidateVideoBaseUrl, videoBaseUrl } from "@/lib/video-server";
 import { cn } from "@/lib/utils";
 import { VideoPlayer } from "@/features/viewer/VideoPlayer";
@@ -72,8 +71,6 @@ export function VideoView({
   const failed = errored || unplayable;
   const shown = playing || loaded;
   const resumed = useRef(false);
-  // Muted playback can freeze on the first frame in WebKitGTK; restart it if its clock is stuck.
-  useMutedStallRecovery(videoRef);
 
   // Volume and mute come from the store. Until shortly after the first frame, a volume change
   // Kova did not make (the sound server restoring its own) is put back.
