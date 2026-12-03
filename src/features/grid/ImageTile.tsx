@@ -3,6 +3,8 @@ import type { MouseEvent } from "react";
 import { Film, ImageOff, Play } from "lucide-react";
 import { formatDuration } from "@/lib/format";
 import { thumbnailUrl, thumbnailBucket } from "@/lib/urls";
+import { HoverPreview } from "@/features/grid/HoverPreview";
+import type { PreviewPositionReader } from "@/features/grid/HoverPreview";
 import { SelectionCheck } from "@/features/grid/SelectionCheck";
 import { cn } from "@/lib/utils";
 import { isVideoKind, type FileEntry, type ImageMeta } from "@/types/gallery";
@@ -28,6 +30,12 @@ interface ImageTileProps {
   /** Relative folder to name in the hover caption (ungrouped All photos). */
   captionFolder?: string;
   onClick: (event: MouseEvent<HTMLButtonElement>) => void;
+  /** A video tile the grid has chosen to play. Only one tile is previewing at a time. */
+  previewing?: boolean;
+  /** Hands the grid a way to read the preview's position (null when it goes away). */
+  onPreviewReader?: (reader: PreviewPositionReader | null) => void;
+  /** The preview gave up; the grid stops previewing this tile. */
+  onPreviewEnd?: () => void;
 }
 
 export function ImageTile({
@@ -41,6 +49,9 @@ export function ImageTile({
   focused,
   captionFolder,
   onClick,
+  previewing = false,
+  onPreviewReader,
+  onPreviewEnd,
 }: ImageTileProps) {
   const video = isVideoKind(entry.kind);
   const src = thumbnailUrl(entry.path, entry.modifiedAtMs, thumbnailBucket(bucketSize ?? tileSize));
@@ -56,6 +67,10 @@ export function ImageTile({
   const imgSrc = retries > 0 ? `${src}&retry=${retries}` : src;
   const retryTimer = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(retryTimer.current), []);
+
+  // Time left while the preview plays; the duration pill counts down to it.
+  const [remainingMs, setRemainingMs] = useState<number | null>(null);
+  const previewOn = video && previewing && !failed;
 
   const imgRef = useCallback(
     (img: HTMLImageElement | null) => {
@@ -123,6 +138,17 @@ export function ImageTile({
         />
       )}
 
+      {previewOn ? (
+        <HoverPreview
+          path={entry.path}
+          modifiedAtMs={entry.modifiedAtMs}
+          durationMs={meta?.durationMs}
+          onRemaining={setRemainingMs}
+          onReader={(reader) => onPreviewReader?.(reader)}
+          onGiveUp={() => onPreviewEnd?.()}
+        />
+      ) : null}
+
       <span
         aria-hidden="true"
         className={cn(
@@ -152,7 +178,11 @@ export function ImageTile({
           className="pointer-events-none absolute right-1.5 bottom-1.5 flex items-center gap-1 rounded-full bg-black/60 px-1.5 py-0.5 text-[10px] leading-4 font-medium tabular-nums text-white"
         >
           <Play className="size-2.5 fill-current" aria-hidden="true" />
-          {meta?.durationMs != null ? formatDuration(meta.durationMs) : null}
+          {previewOn && remainingMs !== null
+            ? formatDuration(remainingMs)
+            : meta?.durationMs != null
+              ? formatDuration(meta.durationMs)
+              : null}
         </span>
       ) : null}
 

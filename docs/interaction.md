@@ -50,6 +50,31 @@ the user asks, and once something is checked a click means "select".
 - Photos also fade in a bottom caption gradient; folders lift their background from `muted/50`
   to `muted`. Neither reveals the check.
 
+### Hover to play (video tiles)
+
+Owned by `GalleryView` (one preview app-wide); drawn by `HoverPreview.tsx`. Works in Grid,
+Masonry and All photos.
+
+- **Start:** 400ms after the pointer last *moved* over a video tile (`pointermove`, never
+  `pointerenter`, never keyboard focus). Further movement restarts the wait; a move to the same
+  spot (the browser reporting a scroll) does not count. Only one tile plays at a time.
+- **Cancelled by:** the pointer leaving the tile or the grid, any scroll (and no start within
+  200ms of the last scroll), any key press (a modifier alone does not), a drag, a held or
+  non-primary button, the viewer or Settings opening, or **Settings → Play videos on hover** being
+  turned off. It does not resume by itself.
+- **Looks:** a muted looping `<video>` over the thumbnail with the same `object-cover` crop. It
+  stays invisible until the first frame is playing, then fades in over 120ms (`ease-out`). No
+  spinner, no black flash. The duration pill counts down the time left (whole seconds, rounded
+  up) and a 2px white line grows along the tile's bottom edge (driven by `requestAnimationFrame`
+  only while mounted).
+- **Gives up quietly** if nothing plays within 1.5s of mounting, or on a load error: the tile keeps
+  its thumbnail and the path is not tried again this session. Videos whose codec `canPlayVideo`
+  rejects never start.
+- **Click:** a plain click on a *playing* tile stores `videoResume { path, timeMs }` and opens the
+  viewer as usual (it carries on from there, with sound). Ctrl/Shift clicks select as before and
+  leave the preview playing.
+- Unmounting pauses, removes the `src` and calls `load()` so the decoder is freed at once.
+
 ### Viewing never selects
 
 Opening the viewer, stepping through photos, and closing it **never change the selection**.
@@ -139,9 +164,18 @@ is not verified to cover native pinch on those platforms.
 
 - Opening a video shows its thumbnail at full size, then the video fades in, **playing, with
   sound**, at the volume and mute state used last time (stored as `videoVolume` / `videoMuted`).
-  The webview's built-in controls show and hide with the toolbar.
-- **Space** plays or pauses, **Shift+←/→** jumps 5 s, **M** mutes. ←/→, Page Up/Down, Delete, `I`,
-  Esc and Backspace keep their meaning.
+  The webview's built-in controls are off; Kova's own **player bar** (ported from mnemee) shows
+  and hides with the toolbar: a centre play button while paused, a scrubber with the buffered
+  range and the time under the pointer, elapsed / total time (click to flip to time remaining),
+  back 10 s / play / forward 10 s, mute with a volume slider, and fullscreen of the player
+  itself. Clicking the picture plays or pauses. A buffering spinner appears only after 180 ms of
+  waiting; seeking and volume changes by key show brief feedback.
+- Keys: **Space** or **K** plays or pauses, **Shift+←/→** jumps 5 s, **J / L** jump 10 s,
+  **↑/↓** change the volume by 10 %, **M** mutes, **F** toggles fullscreen, **Home** goes to the
+  start. ←/→, Page Up/Down, Delete, `I`, Esc and Backspace keep their meaning. None of these
+  keys act while Settings is open.
+- Playback pauses when the window is hidden and carries on when it comes back (only if it was
+  playing).
 - Zoom and pan do not apply: wheel, pinch, `+`/`-`, `0` and double-click do nothing, and the zoom
   buttons are hidden. Edit and Rotate are hidden; **E** and **R** show the toast "Videos can't be
   rotated or edited".

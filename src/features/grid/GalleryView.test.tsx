@@ -7,12 +7,19 @@ import type { GalleryItem } from "@/features/grid/items";
 import { SECTION_HEADER_HEIGHT } from "@/features/grid/SectionHeader";
 import { useAppShortcuts } from "@/hooks/use-app-shortcuts";
 import { trashImages } from "@/lib/bindings";
+import { resetUnplayablePreviews } from "@/features/grid/HoverPreview";
 import { INITIAL_UI_STATE, useUIStore } from "@/stores/ui-store";
+import type { ImageMeta } from "@/types/gallery";
 
 vi.mock("@/lib/bindings", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/bindings")>()),
   setVisible: vi.fn(async () => undefined),
   trashImages: vi.fn(async () => ({ trashed: [], failed: [] })),
+}));
+
+vi.mock("@/lib/video-server", () => ({
+  videoBaseUrl: vi.fn(async () => "http://127.0.0.1:4000/tok"),
+  invalidateVideoBaseUrl: vi.fn(),
 }));
 
 const FOLDER = "/home/user/Many";
@@ -456,5 +463,318 @@ describe("masonry layout", () => {
 
     fireEvent.keyDown(region, { key: "ArrowRight" });
     expect(useUIStore.getState().focusedPath).toBe(items[1]?.entry.path);
+  });
+});
+
+describe("hover to play", () => {
+  const clips: GalleryItem[] = ["a", "b"].map((name) => ({
+    kind: "image",
+    entry: {
+      path: `${FOLDER}/${name}.mp4`,
+      name: `${name}.mp4`,
+      size: 1,
+      modifiedAtMs: 1,
+      kind: "mp4",
+    },
+  }));
+  const photo: GalleryItem = {
+    kind: "image",
+    entry: { path: `${FOLDER}/p.jpg`, name: "p.jpg", size: 1, modifiedAtMs: 1, kind: "jpeg" },
+  };
+  const tiles: GalleryItem[] = [clips[0]!, photo, clips[1]!];
+
+  function metaOf(codec?: string): Map<string, ImageMeta> {
+    return new Map(
+      tiles.map((item) => [
+        item.entry.path,
+        {
+          path: item.entry.path,
+          width: 1600,
+          height: 900,
+          orientation: 1,
+          dateTakenMs: null,
+          durationMs: 10_000,
+          ...(codec ? { codec } : {}),
+        },
+      ]),
+    );
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    resetUnplayablePreviews();
+    useUIStore.setState({ ...INITIAL_UI_STATE });
+    vi.stubGlobal("ResizeObserver", ControllableResizeObserver);
+    stubSize("clientWidth", () => 1200);
+    stubSize("clientHeight", () => 700);
+    stubSize("offsetWidth", () => 1200);
+    stubSize("offsetHeight", () => 700);
+    vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
+    vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => undefined);
+    vi.spyOn(HTMLMediaElement.prototype, "load").mockImplementation(() => undefined);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    observers.clear();
+    for (const undo of restore.splice(0)) undo();
+    vi.unstubAllGlobals();
+  });
+
+  function renderGrid(codec?: string) {
+    return render(
+      <GalleryView
+        folderPath={FOLDER}
+        items={tiles}
+        metadata={metaOf(codec)}
+        isLoading={false}
+        error={null}
+        onRetry={() => undefined}
+        onOpenFolder={() => undefined}
+        onOpenFolderDialog={() => undefined}
+      />,
+    );
+  }
+
+  const tile = (container: HTMLElement, index: number) =>
+    container.querySelector<HTMLElement>(`[data-gallery-index="${index}"]`) as HTMLElement;
+  const previews = (container: HTMLElement) => container.querySelectorAll("video");
+  const region = (container: HTMLElement) =>
+    container.querySelector<HTMLElement>("[role='region']") as HTMLElement;
+
+  function move(target: HTMLElement, x = 10, y = 10, buttons = 0) {
+    fireEvent.pointerMove(target, { clientX: x, clientY: y, buttons, pointerType: "mouse" });
+  }
+
+  async function wait(ms: number) {
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(ms);
+    });
+  }
+
+  /** Rests on tile `index` long enough to start, and lets the video element mount. */
+  async function startOn(container: HTMLElement, index: number, x = 10) {
+    move(tile(container, index), x);
+    await wait(400);
+  }
+
+  function makePlaying(container: HTMLElement, seconds: number) {
+    const element = previews(container)[0] as HTMLVideoElement;
+    Object.defineProperty(element, "currentTime", { configurable: true, value: seconds });
+    Object.defineProperty(element, "paused", { configurable: true, value: false });
+    fireEvent.playing(element);
+  }
+
+  it("starts after 400 ms of the pointer resting on a video tile, and not before", async () => {
+    const { container } = renderGrid();
+    move(tile(container, 0));
+    await wait(399);
+    expect(previews(container)).toHaveLength(0);
+    await wait(1);
+    expect(previews(container)).toHaveLength(1);
+    expect(tile(container, 0).querySelector("video")).not.toBeNull();
+  });
+
+  it("restarts the wait while the pointer keeps moving, and ignores pointerenter alone", async () => {
+    const { container } = renderGrid();
+    fireEvent.pointerEnter(tile(container, 0));
+    await wait(1000);
+    expect(previews(container)).toHaveLength(0);
+
+    move(tile(container, 0), 10);
+    await wait(300);
+    move(tile(container, 0), 14);
+    await wait(300);
+    expect(previews(container)).toHaveLength(0);
+    await wait(100);
+    expect(previews(container)).toHaveLength(1);
+  });
+
+  it("never plays a photo, and plays one tile at a time", async () => {
+    const { container } = renderGrid();
+    await startOn(container, 1);
+    expect(previews(container)).toHaveLength(0);
+
+    await startOn(container, 0, 20);
+    expect(tile(container, 0).querySelector("video")).not.toBeNull();
+
+    move(tile(container, 2), 400);
+    expect(previews(container)).toHaveLength(0);
+    await wait(400);
+    expect(previews(container)).toHaveLength(1);
+    expect(tile(container, 2).querySelector("video")).not.toBeNull();
+  });
+
+  it("stops when the pointer leaves, and cancels a start that was pending", async () => {
+    const { container } = renderGrid();
+    await startOn(container, 0);
+    fireEvent.pointerLeave(region(container));
+    expect(previews(container)).toHaveLength(0);
+
+    move(tile(container, 0), 30);
+    fireEvent.pointerLeave(region(container));
+    await wait(1000);
+    expect(previews(container)).toHaveLength(0);
+  });
+
+  it("stops on scroll and does not start within 200 ms after it", async () => {
+    const { container } = renderGrid();
+    await startOn(container, 0);
+    expect(previews(container)).toHaveLength(1);
+
+    fireEvent.scroll(region(container));
+    expect(previews(container)).toHaveLength(0);
+
+    await wait(150);
+    move(tile(container, 0), 50);
+    await wait(1000);
+    expect(previews(container)).toHaveLength(0);
+
+    await startOn(container, 0, 60);
+    expect(previews(container)).toHaveLength(1);
+  });
+
+  it("does not start when the pointer has not really moved (content scrolled under it)", async () => {
+    const { container } = renderGrid();
+    move(tile(container, 0), 10, 10);
+    fireEvent.scroll(region(container));
+    await wait(300);
+    move(tile(container, 0), 10, 10);
+    await wait(1000);
+    expect(previews(container)).toHaveLength(0);
+  });
+
+  it("stops on a key press, but not on a modifier alone", async () => {
+    const { container } = renderGrid();
+    await startOn(container, 0);
+
+    fireEvent.keyDown(region(container), { key: "Control" });
+    fireEvent.keyDown(region(container), { key: "Shift" });
+    expect(previews(container)).toHaveLength(1);
+
+    fireEvent.keyDown(region(container), { key: "ArrowRight" });
+    expect(previews(container)).toHaveLength(0);
+  });
+
+  it("does not start from keyboard focus", async () => {
+    const { container } = renderGrid();
+    act(() => tile(container, 0).focus());
+    await wait(2000);
+    expect(previews(container)).toHaveLength(0);
+  });
+
+  it("is cancelled by a drag, a held button or a non-primary press", async () => {
+    const { container } = renderGrid();
+    await startOn(container, 0);
+    fireEvent.dragStart(tile(container, 0));
+    expect(previews(container)).toHaveLength(0);
+
+    move(tile(container, 0), 30);
+    move(tile(container, 0), 31, 10, 1);
+    await wait(1000);
+    expect(previews(container)).toHaveLength(0);
+
+    await startOn(container, 0, 40);
+    expect(previews(container)).toHaveLength(1);
+    fireEvent.pointerDown(tile(container, 0), { button: 2 });
+    expect(previews(container)).toHaveLength(0);
+  });
+
+  it("is off with the setting, and while the viewer or Settings is open", async () => {
+    const { container } = renderGrid();
+    await startOn(container, 0);
+    expect(previews(container)).toHaveLength(1);
+
+    act(() => useUIStore.getState().setPlayVideosOnHover(false));
+    expect(previews(container)).toHaveLength(0);
+    move(tile(container, 0), 70);
+    await wait(1000);
+    expect(previews(container)).toHaveLength(0);
+    act(() => useUIStore.getState().setPlayVideosOnHover(true));
+
+    await startOn(container, 0, 80);
+    expect(previews(container)).toHaveLength(1);
+    act(() => useUIStore.getState().setSettingsOpen(true));
+    expect(previews(container)).toHaveLength(0);
+    act(() => useUIStore.getState().setSettingsOpen(false));
+    // It does not come back by itself.
+    await wait(1000);
+    expect(previews(container)).toHaveLength(0);
+
+    await startOn(container, 0, 90);
+    expect(previews(container)).toHaveLength(1);
+    act(() => useUIStore.getState().openViewer(tiles[0]?.entry.path ?? ""));
+    expect(previews(container)).toHaveLength(0);
+  });
+
+  it("skips a video this webview cannot decode", async () => {
+    // jsdom answers "" to canPlayType, so a known codec reads as unplayable.
+    const { container } = renderGrid("h264");
+    await startOn(container, 0);
+    expect(previews(container)).toHaveLength(0);
+  });
+
+  it("gives up quietly and does not try the same video again", async () => {
+    const { container } = renderGrid();
+    await startOn(container, 0);
+    expect(previews(container)).toHaveLength(1);
+
+    await wait(1500);
+    expect(previews(container)).toHaveLength(0);
+
+    move(tile(container, 0), 120);
+    await wait(1000);
+    expect(previews(container)).toHaveLength(0);
+  });
+
+  it("counts the duration down while playing", async () => {
+    const { container } = renderGrid();
+    expect(tile(container, 0)).toHaveTextContent("0:10");
+    await startOn(container, 0);
+    makePlaying(container, 3.5);
+    expect(tile(container, 0)).toHaveTextContent("0:07");
+    expect(container.querySelector("[data-testid='hover-progress']")).not.toBeNull();
+  });
+
+  it("carries a playing preview into the viewer at the same moment", async () => {
+    const { container } = renderGrid();
+    await startOn(container, 0);
+    makePlaying(container, 4.5);
+
+    fireEvent.click(tile(container, 0), { detail: 1 });
+    expect(useUIStore.getState().videoResume).toEqual({
+      path: tiles[0]?.entry.path,
+      timeMs: 4500,
+    });
+    expect(useUIStore.getState().viewerPath).toBe(tiles[0]?.entry.path);
+    expect(previews(container)).toHaveLength(0);
+  });
+
+  it("opens without a resume point when the preview has not started playing", async () => {
+    const { container } = renderGrid();
+    await startOn(container, 0);
+    fireEvent.click(tile(container, 0), { detail: 1 });
+    expect(useUIStore.getState().videoResume).toBeNull();
+    expect(useUIStore.getState().viewerPath).toBe(tiles[0]?.entry.path);
+  });
+
+  it("keeps playing through a Ctrl click, which only selects", async () => {
+    const { container } = renderGrid();
+    await startOn(container, 0);
+    makePlaying(container, 2);
+
+    fireEvent.keyDown(region(container), { key: "Control" });
+    fireEvent.click(tile(container, 0), { detail: 1, ctrlKey: true });
+    expect(useUIStore.getState().selectedPaths).toEqual([tiles[0]?.entry.path]);
+    expect(useUIStore.getState().viewerPath).toBeNull();
+    expect(useUIStore.getState().videoResume).toBeNull();
+    expect(previews(container)).toHaveLength(1);
+  });
+
+  it("works in the masonry layout too", async () => {
+    useUIStore.setState({ layout: "masonry" });
+    const { container } = renderGrid();
+    await startOn(container, 2);
+    expect(tile(container, 2).querySelector("video")).not.toBeNull();
   });
 });

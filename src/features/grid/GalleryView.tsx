@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { KeyboardEvent, MouseEvent } from "react";
+import type { KeyboardEvent, MouseEvent, PointerEvent } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { FolderOpen, ImageOff, Images, Loader2, RotateCw } from "lucide-react";
 import { useEditStore } from "@/features/edit/edit-store";
 import { rotatePhotos, trashPhotos, VIDEOS_LOCKED_MESSAGE } from "@/features/trash/actions";
 import { useToastStore } from "@/features/trash/toast-store";
 import { FolderTile } from "@/features/grid/FolderTile";
+import { isPreviewUnplayable } from "@/features/grid/HoverPreview";
+import type { PreviewPositionReader } from "@/features/grid/HoverPreview";
 import { ImageTile } from "@/features/grid/ImageTile";
 import type { GalleryItem } from "@/features/grid/items";
 import { itemPath } from "@/features/grid/items";
@@ -29,6 +31,7 @@ import { isVideoKind } from "@/types/gallery";
 import { useElementSize } from "@/hooks/use-element-size";
 import { useVisibleThumbnails } from "@/hooks/use-visible-thumbnails";
 import type { MetadataMap } from "@/hooks/use-metadata";
+import { canPlayVideo } from "@/lib/video";
 import { useUIStore } from "@/stores/ui-store";
 import type { ApiError } from "@/types/gallery";
 
@@ -41,6 +44,13 @@ const SKELETON_TILES = 18;
 const MAX_PLACEHOLDER_TILES = 80;
 
 const scrollPositions = new Map<string, number>();
+
+/** How long the pointer must rest on a video tile before it plays. */
+export const HOVER_PLAY_DELAY_MS = 400;
+/** Hover never starts this soon after the grid last scrolled. */
+export const HOVER_SCROLL_QUIET_MS = 200;
+
+const MODIFIER_KEYS = new Set(["Control", "Shift", "Alt", "Meta"]);
 
 interface GalleryViewProps {
   folderPath: string;
@@ -141,6 +151,41 @@ export function GalleryView({
   const virtualRows = rowVirtualizer.getVirtualItems();
   const selected = useMemo(() => new Set(selectedPaths), [selectedPaths]);
   const selectionMode = selectedPaths.length > 0;
+
+  // Hover to play. The grid owns the single preview: one tile at a time, app-wide.
+  const playVideosOnHover = useUIStore((state) => state.playVideosOnHover);
+  const settingsOpen = useUIStore((state) => state.settingsOpen);
+  const hoverEnabled = playVideosOnHover && !viewerOpen && !settingsOpen;
+  const [previewPath, setPreviewPath] = useState<string | null>(null);
+  const previewReader = useRef<PreviewPositionReader | null>(null);
+  const hover = useRef<{
+    timer: number;
+    lastScrollAt: number;
+    pointer: { x: number; y: number } | null;
+  }>({ timer: 0, lastScrollAt: Number.NEGATIVE_INFINITY, pointer: null });
+
+  /** Cancels a pending start and stops the preview. */
+  const stopHover = useCallback(() => {
+    window.clearTimeout(hover.current.timer);
+    setPreviewPath(null);
+  }, []);
+  const setPreviewReader = useCallback((reader: PreviewPositionReader | null) => {
+    previewReader.current = reader;
+  }, []);
+
+  // The setting, the viewer and Settings switch hover off; so does leaving the view.
+  useEffect(() => {
+    if (!hoverEnabled) stopHover();
+  }, [hoverEnabled, stopHover]);
+  useEffect(() => stopHover, [scrollKey, stopHover]);
+  // Any key press stops it (a modifier alone does not: Ctrl or Shift is held for a click).
+  useEffect(() => {
+    const handleKey = (event: globalThis.KeyboardEvent) => {
+      if (!MODIFIER_KEYS.has(event.key)) stopHover();
+    };
+    window.addEventListener("keydown", handleKey);
+    return () => window.removeEventListener("keydown", handleKey);
+  }, [stopHover]);
   // One path-to-index map per `items`, shared by click, keyboard and focus handling.
   const indexByPath = useMemo(() => {
     const map = new Map<string, number>();
@@ -272,6 +317,8 @@ export function GalleryView({
   const handleScroll = () => {
     const element = scrollRef.current;
     if (!element) return;
+    stopHover();
+    hover.current.lastScrollAt = Date.now();
     if (previousScroll.current?.path === scrollKey) {
       previousScroll.current.offset = element.scrollTop;
     }
@@ -364,6 +411,53 @@ export function GalleryView({
     onVisiblePathsChange?.(visibleRef.current);
   }, [visibleKey, onVisiblePathsChange]);
 
+  const previewing =
+    hoverEnabled && previewPath !== null && indexByPath.has(previewPath) ? previewPath : null;
+
+  const handlePointerMove = (event: PointerEvent<HTMLDivElement>) => {
+    const state = hover.current;
+    const last = state.pointer;
+    state.pointer = { x: event.clientX, y: event.clientY };
+
+    // A held button is a drag or a non-primary click, and touch has no hover.
+    if (!hoverEnabled || event.buttons !== 0 || event.pointerType === "touch") {
+      stopHover();
+      return;
+    }
+    const tile =
+      event.target instanceof Element
+        ? event.target.closest<HTMLElement>("[data-gallery-index]")
+        : null;
+    const item = tile ? items[Number(tile.dataset.galleryIndex)] : undefined;
+    if (!item || item.kind !== "image" || !isVideoKind(item.entry.kind)) {
+      stopHover();
+      return;
+    }
+
+    const path = item.entry.path;
+    if (previewPath !== null && previewPath !== path) setPreviewPath(null);
+    if (previewPath === path) return;
+
+    // Content scrolling under a still pointer can make the browser report a move at the same
+    // spot; only real movement counts.
+    if (last && last.x === event.clientX && last.y === event.clientY) return;
+
+    window.clearTimeout(state.timer);
+    if (Date.now() - state.lastScrollAt < HOVER_SCROLL_QUIET_MS) return;
+    if (isPreviewUnplayable(path)) return;
+    if (!canPlayVideo(item.entry.kind, metadata?.get(path)?.codec)) return;
+    state.timer = window.setTimeout(() => setPreviewPath(path), HOVER_PLAY_DELAY_MS);
+  };
+
+  const handlePointerLeave = () => {
+    hover.current.pointer = null;
+    stopHover();
+  };
+
+  const handlePointerDown = (event: PointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0) stopHover();
+  };
+
   const selectItem = (event: MouseEvent<HTMLButtonElement>, item: GalleryItem) => {
     // Only the first click of a double-click counts. Opening a folder swaps the grid under the
     // pointer, so the second click would otherwise act on whatever tile lands there.
@@ -404,6 +498,11 @@ export function GalleryView({
       return;
     }
 
+    // A click on a playing preview opens the viewer at the same moment.
+    if (previewing === path) {
+      const timeMs = previewReader.current?.();
+      if (timeMs !== null && timeMs !== undefined) store.setVideoResume({ path, timeMs });
+    }
     store.openViewer(path);
   };
 
@@ -618,6 +717,9 @@ export function GalleryView({
             selectionMode={selectionMode}
             focused={focusedPath === itemPath(item)}
             folderCaption={folderCaptions}
+            previewing={previewing === itemPath(item)}
+            onPreviewReader={setPreviewReader}
+            onPreviewEnd={stopHover}
             onSelect={selectItem}
           />
         ))}
@@ -680,6 +782,9 @@ export function GalleryView({
                 selectionMode={selectionMode}
                 focused={focusedPath === itemPath(item)}
                 folderCaption={folderCaptions}
+                previewing={previewing === itemPath(item)}
+                onPreviewReader={setPreviewReader}
+                onPreviewEnd={stopHover}
                 onSelect={selectItem}
               />
             </div>
@@ -787,6 +892,11 @@ export function GalleryView({
         onScroll={handleScroll}
         onKeyDown={handleKeyDown}
         onKeyUp={handleKeyUp}
+        onPointerMove={handlePointerMove}
+        onPointerLeave={handlePointerLeave}
+        onPointerDown={handlePointerDown}
+        onDragStart={stopHover}
+        onContextMenu={stopHover}
         tabIndex={0}
         role="region"
         aria-labelledby="gallery-heading"
@@ -925,6 +1035,9 @@ interface TileProps {
   focused: boolean;
   /** Name each photo's folder in its hover caption. */
   folderCaption: boolean;
+  previewing: boolean;
+  onPreviewReader: (reader: PreviewPositionReader | null) => void;
+  onPreviewEnd: () => void;
   onSelect: (event: MouseEvent<HTMLButtonElement>, item: GalleryItem) => void;
 }
 
@@ -938,6 +1051,9 @@ function Tile({
   selectionMode,
   focused,
   folderCaption,
+  previewing,
+  onPreviewReader,
+  onPreviewEnd,
   onSelect,
 }: TileProps) {
   const handleClick = (event: MouseEvent<HTMLButtonElement>) => onSelect(event, item);
@@ -967,6 +1083,9 @@ function Tile({
       focused={focused}
       captionFolder={folderCaption ? item.folder : undefined}
       onClick={handleClick}
+      previewing={previewing}
+      onPreviewReader={onPreviewReader}
+      onPreviewEnd={onPreviewEnd}
     />
   );
 }

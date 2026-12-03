@@ -1,0 +1,182 @@
+import { useEffect, useRef, useState } from "react";
+import { videoUrl } from "@/lib/urls";
+import { invalidateVideoBaseUrl, videoBaseUrl } from "@/lib/video-server";
+import { cn } from "@/lib/utils";
+
+/** How long after mounting the preview may take to start playing before it gives up. */
+export const PREVIEW_START_TIMEOUT_MS = 1500;
+
+/** Videos that failed to preview, for this session. The tile keeps its thumbnail. */
+const unplayable = new Set<string>();
+
+export function isPreviewUnplayable(path: string): boolean {
+  return unplayable.has(path);
+}
+
+export function resetUnplayablePreviews(): void {
+  unplayable.clear();
+}
+
+/** Reads the preview's position in milliseconds, or null while it is not playing yet. */
+export type PreviewPositionReader = () => number | null;
+
+interface HoverPreviewProps {
+  path: string;
+  modifiedAtMs: number;
+  /** From the tile's metadata; it keeps the countdown consistent with the resting duration. */
+  durationMs?: number;
+  /** Told how long is left, in whole seconds (as ms), when that changes; null when it stops. */
+  onRemaining: (remainingMs: number | null) => void;
+  /** Gives the grid a way to ask where the preview is, for a click that opens the viewer. */
+  onReader: (reader: PreviewPositionReader | null) => void;
+  /** Nothing played in time, or the video failed. The path is remembered as unplayable. */
+  onGiveUp: () => void;
+}
+
+/**
+ * The muted loop that plays over a video tile's thumbnail. Invisible until the first frame is
+ * actually playing, so there is no black flash. It fills the tile the way the thumbnail does.
+ * Unmounting pauses it and drops its source so the decoder is freed at once.
+ */
+export function HoverPreview({
+  path,
+  modifiedAtMs,
+  durationMs,
+  onRemaining,
+  onReader,
+  onGiveUp,
+}: HoverPreviewProps) {
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const lineRef = useRef<HTMLSpanElement | null>(null);
+  const [src, setSrc] = useState<string | null>(null);
+  const [playing, setPlaying] = useState(false);
+  const playingRef = useRef(false);
+
+  const onRemainingRef = useRef(onRemaining);
+  onRemainingRef.current = onRemaining;
+  const onGiveUpRef = useRef(onGiveUp);
+  onGiveUpRef.current = onGiveUp;
+  const onReaderRef = useRef(onReader);
+  onReaderRef.current = onReader;
+
+  // Frees the decoder on unmount: pause, drop the source, reload the empty element.
+  useEffect(() => {
+    const video = videoRef.current;
+    onReaderRef.current(() => {
+      const element = videoRef.current;
+      if (!element || !playingRef.current || element.paused) return null;
+      return Math.round(element.currentTime * 1000);
+    });
+    return () => {
+      onReaderRef.current(null);
+      onRemainingRef.current(null);
+      if (video) {
+        video.pause();
+        video.removeAttribute("src");
+        video.load();
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    videoBaseUrl().then(
+      (base) => {
+        if (!cancelled) setSrc(videoUrl(base, path, modifiedAtMs));
+      },
+      () => {
+        if (!cancelled) onGiveUpRef.current();
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [path, modifiedAtMs]);
+
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video || src === null) return;
+    video.muted = true;
+    void Promise.resolve(video.play()).catch(() => undefined);
+  }, [src]);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      if (playingRef.current) return;
+      unplayable.add(path);
+      onGiveUpRef.current();
+    }, PREVIEW_START_TIMEOUT_MS);
+    return () => window.clearTimeout(timer);
+  }, [path]);
+
+  // The progress line and the countdown follow the video frame by frame, without rendering.
+  useEffect(() => {
+    if (!playing) return;
+    const video = videoRef.current;
+    const line = lineRef.current;
+    if (!video || !line) return;
+
+    let frame = 0;
+    let lastSecond = -1;
+    const tick = () => {
+      const totalMs =
+        durationMs !== undefined && durationMs > 0
+          ? durationMs
+          : Number.isFinite(video.duration)
+            ? video.duration * 1000
+            : 0;
+      if (totalMs > 0) {
+        const elapsedMs = video.currentTime * 1000;
+        line.style.transform = `scaleX(${Math.min(1, Math.max(0, elapsedMs / totalMs))})`;
+        const seconds = Math.max(0, Math.ceil((totalMs - elapsedMs) / 1000));
+        if (seconds !== lastSecond) {
+          lastSecond = seconds;
+          onRemainingRef.current(seconds * 1000);
+        }
+      }
+      frame = window.requestAnimationFrame(tick);
+    };
+    tick();
+    return () => window.cancelAnimationFrame(frame);
+  }, [playing, durationMs]);
+
+  return (
+    <>
+      <video
+        ref={videoRef}
+        src={src ?? undefined}
+        muted
+        loop
+        playsInline
+        preload="auto"
+        disablePictureInPicture
+        disableRemotePlayback
+        aria-hidden="true"
+        data-testid="hover-preview"
+        onPlaying={() => {
+          playingRef.current = true;
+          setPlaying(true);
+        }}
+        onError={() => {
+          // The server may have stopped while idle; the next ask starts it with a new address.
+          invalidateVideoBaseUrl();
+          unplayable.add(path);
+          onGiveUpRef.current();
+        }}
+        className={cn(
+          "pointer-events-none absolute inset-0 size-full object-cover transition-opacity duration-[120ms] ease-out",
+          playing ? "opacity-100" : "opacity-0",
+        )}
+      />
+      {playing ? (
+        <span
+          ref={lineRef}
+          aria-hidden="true"
+          data-testid="hover-progress"
+          className="pointer-events-none absolute inset-x-0 bottom-0 z-10 h-0.5 origin-left bg-white/70"
+          style={{ transform: "scaleX(0)" }}
+        />
+      ) : null}
+    </>
+  );
+}

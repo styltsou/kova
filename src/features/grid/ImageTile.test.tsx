@@ -22,15 +22,24 @@ function tile(modifiedAtMs = 1) {
   );
 }
 
+vi.mock("@/lib/video-server", () => ({
+  videoBaseUrl: vi.fn(async () => "http://127.0.0.1:4000/tok"),
+  invalidateVideoBaseUrl: vi.fn(),
+}));
+
 function image(): HTMLImageElement {
   const img = screen.getByRole("button", { name: "a.jpg" }).querySelector("img");
   if (!img) throw new Error("no img");
   return img;
 }
 
-function videoTile(durationMs: number | undefined) {
+function videoTile(
+  durationMs: number | undefined,
+  previewing = false,
+  kind: FileEntry["kind"] = "mp4",
+) {
   const video: FileEntry = {
-    kind: "mp4",
+    kind,
     path: "/v/clip.mp4",
     name: "clip.mp4",
     modifiedAtMs: 1,
@@ -54,6 +63,7 @@ function videoTile(durationMs: number | undefined) {
       selectionMode={false}
       focused={false}
       onClick={() => undefined}
+      previewing={previewing}
     />
   );
 }
@@ -149,5 +159,40 @@ describe("ImageTile", () => {
     }
     expect(screen.getByTestId("video-placeholder")).toBeInTheDocument();
     expect(screen.getByTestId("video-badge")).toBeInTheDocument();
+  });
+
+  it("lays the preview over the thumbnail only while previewing a video", async () => {
+    vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
+    vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => undefined);
+    vi.spyOn(HTMLMediaElement.prototype, "load").mockImplementation(() => undefined);
+
+    const { rerender } = render(videoTile(10_000));
+    expect(screen.queryByTestId("hover-preview")).toBeNull();
+
+    rerender(videoTile(10_000, true));
+    const preview = screen.getByTestId("hover-preview");
+    expect(preview).toHaveClass("object-cover", "opacity-0");
+    // The thumbnail stays underneath.
+    expect(screen.getByRole("button", { name: /clip\.mp4/ }).querySelector("img")).not.toBeNull();
+
+    rerender(videoTile(10_000, false));
+    expect(screen.queryByTestId("hover-preview")).toBeNull();
+
+    // Photos never preview.
+    render(
+      <ImageTile
+        entry={entry()}
+        meta={undefined}
+        tileSize={160}
+        index={1}
+        selected={false}
+        selectionMode={false}
+        focused={false}
+        onClick={() => undefined}
+        previewing
+      />,
+    );
+    expect(screen.queryAllByTestId("hover-preview")).toHaveLength(0);
+    await act(async () => undefined);
   });
 });
