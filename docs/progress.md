@@ -74,6 +74,13 @@ Spec `docs/proposals/video.md`, tasks `docs/proposals/video-plan.md`. Linux, Win
 - [ ] T4 frame crate + Linux backend: waiting for `libgstreamer1.0-dev` and
       `libgstreamer-plugins-base1.0-dev` to be installed.
 - [ ] Gate: the human plays and seeks H.264 MP4, HEVC MOV and VP9 WebM on Linux.
+      **Failed on 2026-12-03, by design of WebKitGTK, not a codec problem.** Logged with
+      `GST_DEBUG`: WebKit's media player refuses custom schemes (`isProtocolAllowed: media
+      (allowed: no)`). `WEBKIT_GST_ALLOWED_URI_PROTOCOLS=media` passes that check, but then
+      `uridecodebin` reports `No URI handler implemented for "media"`: WebKit's media source
+      element only loads http(s)/blob. Tauri's asset protocol is also a custom scheme on Linux,
+      so the proposal's fallback fails the same way. Also fixed: the CSP had no `media-src`.
+      Video playback needs a different transport; decision pending with the human.
 - [ ] Wave 3: T6 video thumbnails, T7 grid tiles + settings, T9 Windows backend, T10 macOS backend.
 - [ ] Wave 4: T8 hover to play.
 - [ ] Wave 5: T11 measurements and the per-OS checks (Platform follow-ups above).
