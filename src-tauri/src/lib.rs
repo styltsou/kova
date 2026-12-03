@@ -6,6 +6,7 @@ mod pinch;
 mod protocols;
 mod state;
 mod tree_session;
+mod video_server;
 
 use std::path::Path;
 use std::sync::Arc;
@@ -68,6 +69,7 @@ pub fn run() {
             commands::set_visible,
             commands::reveal,
             commands::open_default,
+            commands::video_base_url,
         ])
         .register_asynchronous_uri_scheme_protocol("thumb", protocols::thumb)
         .register_asynchronous_uri_scheme_protocol("media", protocols::media)

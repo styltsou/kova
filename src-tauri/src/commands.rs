@@ -388,3 +388,11 @@ pub async fn open_default(path: String) -> ApiResult<()> {
 pub fn launch_target(state: State<'_, AppState>) -> Option<LaunchTargetDto> {
     state.take_launch_target()
 }
+
+/// The base URL of the private video server, `http://127.0.0.1:{port}/{token}`, starting it if
+/// it is stopped. The port and token change on every start, so the page asks again when a video
+/// request fails. Video bytes flow over that loopback connection, never through IPC.
+#[tauri::command]
+pub async fn video_base_url(state: State<'_, AppState>) -> ApiResult<String> {
+    state.video.base_url().await
+}

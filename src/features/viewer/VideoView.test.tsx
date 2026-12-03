@@ -1,20 +1,22 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { useToastStore } from "@/features/trash/toast-store";
 import { Viewer } from "@/features/viewer/Viewer";
-import { VIDEO_START_TIMEOUT_MS } from "@/features/viewer/VideoView";
-import { openDefault } from "@/lib/bindings";
+import { VIDEO_START_TIMEOUT_MS, VideoView } from "@/features/viewer/VideoView";
+import { openDefault, videoBaseUrl as askForVideoBaseUrl } from "@/lib/bindings";
 import { queryClient } from "@/lib/query-client";
-import { mediaUrl } from "@/lib/urls";
+import { videoUrl } from "@/lib/urls";
+import { invalidateVideoBaseUrl } from "@/lib/video-server";
 import { useUIStore } from "@/stores/ui-store";
 import type { FileEntry } from "@/types/gallery";
 
 vi.mock("@/lib/bindings", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/bindings")>()),
   openDefault: vi.fn(async () => undefined),
+  videoBaseUrl: vi.fn(async () => "http://127.0.0.1:4000/token-a"),
   imageDetails: vi.fn(async () => ({})),
 }));
 
@@ -60,6 +62,9 @@ beforeEach(() => {
   pause.mockClear();
   load.mockClear();
   vi.mocked(openDefault).mockClear();
+  vi.mocked(askForVideoBaseUrl).mockReset();
+  vi.mocked(askForVideoBaseUrl).mockResolvedValue("http://127.0.0.1:4000/token-a");
+  invalidateVideoBaseUrl();
   vi.spyOn(HTMLMediaElement.prototype, "play").mockImplementation(play);
   vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(pause);
   vi.spyOn(HTMLMediaElement.prototype, "load").mockImplementation(load);
@@ -74,10 +79,14 @@ afterAll(() => {
 });
 
 describe("video viewer", () => {
-  it("renders a video from the media URL with the thumbnail underneath", () => {
+  it("renders a video from the local video server with the thumbnail underneath", async () => {
     renderViewer("/clips/b.mp4");
     const element = video();
-    expect(element.getAttribute("src")).toBe(mediaUrl("/clips/b.mp4", 2));
+    await waitFor(() =>
+      expect(element.getAttribute("src")).toBe(
+        videoUrl("http://127.0.0.1:4000/token-a", "/clips/b.mp4", 2),
+      ),
+    );
     expect(element.autoplay).toBe(true);
     expect(element.controls).toBe(true);
     expect(screen.getByTestId("viewer-placeholder")).toBeInTheDocument();
@@ -184,11 +193,55 @@ describe("video viewer", () => {
   it("shows the fallback with Open in default app after an error", async () => {
     const user = userEvent.setup();
     renderViewer("/clips/b.mp4");
+    await waitFor(() => expect(video().getAttribute("src")).not.toBeNull());
+    fireEvent.error(video());
+    await waitFor(() => expect(video().getAttribute("src")).not.toBeNull());
     fireEvent.error(video());
     expect(screen.getByText("This video can't be played here")).toBeInTheDocument();
     expect(screen.getByTestId("viewer-placeholder")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Open in default app" }));
     expect(openDefault).toHaveBeenCalledWith("/clips/b.mp4");
+  });
+
+  it("retries once with a fresh base URL after a media error before the fallback", async () => {
+    vi.mocked(askForVideoBaseUrl)
+      .mockResolvedValueOnce("http://127.0.0.1:4000/token-a")
+      .mockResolvedValueOnce("http://127.0.0.1:5000/token-b");
+    renderViewer("/clips/b.mp4");
+    await waitFor(() =>
+      expect(video().getAttribute("src")).toBe(
+        videoUrl("http://127.0.0.1:4000/token-a", "/clips/b.mp4", 2),
+      ),
+    );
+
+    fireEvent.error(video());
+
+    await waitFor(() =>
+      expect(video().getAttribute("src")).toBe(
+        videoUrl("http://127.0.0.1:5000/token-b", "/clips/b.mp4", 2),
+      ),
+    );
+    expect(screen.queryByText("This video can't be played here")).not.toBeInTheDocument();
+    expect(askForVideoBaseUrl).toHaveBeenCalledTimes(2);
+
+    fireEvent.error(video());
+    expect(screen.getByText("This video can't be played here")).toBeInTheDocument();
+    expect(askForVideoBaseUrl).toHaveBeenCalledTimes(2);
+  });
+
+  it("shows the fallback at once, without loading, when the webview cannot play the codec", () => {
+    vi.spyOn(HTMLMediaElement.prototype, "canPlayType").mockReturnValue("");
+    const ref = { current: null };
+    render(<VideoView entry={entries[1]} codec="hevc" placeholderSrc="" controls videoRef={ref} />);
+    expect(screen.getByText("This video can't be played here")).toBeInTheDocument();
+    expect(document.querySelector("video")).toBeNull();
+    expect(askForVideoBaseUrl).not.toHaveBeenCalled();
+  });
+
+  it("shows the fallback when the server cannot be reached", async () => {
+    vi.mocked(askForVideoBaseUrl).mockRejectedValue(new Error("no server"));
+    renderViewer("/clips/b.mp4");
+    expect(await screen.findByText("This video can't be played here")).toBeInTheDocument();
   });
 
   it("falls back when nothing plays within the timeout, but not once playing", () => {

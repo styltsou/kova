@@ -33,6 +33,15 @@ export function openDefault(path: string): Promise<void> {
   return invoke("open_default", { path });
 }
 
+/**
+ * The private video server's base URL, `http://127.0.0.1:{port}/{token}`. The server starts on
+ * first use and stops when idle, so use `videoBaseUrl()` from `@/lib/video-server`, which caches
+ * this and re-asks after a failure.
+ */
+export function videoBaseUrl(): Promise<string> {
+  return invoke<string>("video_base_url");
+}
+
 export function launchTarget(): Promise<LaunchTarget | null> {
   return invoke<LaunchTarget | null>("launch_target");
 }

@@ -6,6 +6,9 @@
 //! webview can stall the UI). A rendition is decoded here, rotated upright, downscaled to fit,
 //! and re-encoded. Everything is validated at this boundary: the key must decode to an absolute
 //! path that canonicalizes to a regular file with a supported image extension.
+//!
+//! Videos never come through here as bytes. [`open_video`] validates one and returns a
+//! [`VideoReader`] for positioned reads; the local video server in `src-tauri` streams them.
 
 use std::fs::{self, File};
 use std::io::Cursor;
@@ -32,12 +35,6 @@ pub const MAX_MEDIA_BYTES: u64 = 512 * 1024 * 1024;
 /// exceeds 100%.
 pub const MAX_NATIVE_EDGE: u32 = 8_000;
 
-/// Largest body one video response carries. The protocol cannot stream a body, so a video is
-/// served as a series of ranged responses of at most this size; the webview asks for the next
-/// chunk as it plays. Fixed at 4 MiB until the WebKitGTK measurement in task T2 step 4 says
-/// otherwise.
-pub const VIDEO_CHUNK_BYTES: u64 = 4 * 1024 * 1024;
-
 /// Renditions are JPEG at this quality (or PNG when the image has transparency).
 const RENDITION_JPEG_QUALITY: u8 = 90;
 
@@ -50,26 +47,7 @@ pub struct MediaFile {
     pub mime: &'static str,
 }
 
-/// One slice of a video file, ready to become a `206` (or, for a whole small file, `200`) body.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct MediaSlice {
-    pub bytes: Vec<u8>,
-    pub start: u64,
-    /// Offset of the last byte in `bytes`. Meaningless when `total` is 0 (and `bytes` is empty).
-    pub end_inclusive: u64,
-    pub total: u64,
-    pub mime: &'static str,
-}
-
-impl MediaSlice {
-    /// Whether this slice is the entire file.
-    pub fn is_whole_file(&self) -> bool {
-        self.start == 0 && self.bytes.len() as u64 == self.total
-    }
-}
-
 /// A satisfiable byte range, resolved against a file size: both ends are offsets inside the file.
-/// It is not yet limited to [`VIDEO_CHUNK_BYTES`]; [`MediaService::read_range`] does that.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ByteRange {
     pub start: u64,
@@ -79,13 +57,6 @@ pub struct ByteRange {
 /// A `Range` header that names no byte of the file (answer `416`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Unsatisfiable;
-
-/// What a video request resolves to.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum VideoReply {
-    Slice(MediaSlice),
-    Unsatisfiable { total: u64 },
-}
 
 /// Parse an HTTP `Range` header value against a file of `total` bytes.
 ///
@@ -229,13 +200,68 @@ fn validate(path: &Path) -> CoreResult<Validated> {
     })
 }
 
-/// Validate a path that must be a video (as opposed to the image paths above).
-fn validate_video(path: &Path) -> CoreResult<Validated> {
+/// A validated video: a canonical regular file with a video extension.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct VideoFile {
+    pub path: PathBuf,
+    /// Size at validation time. [`VideoReader::total`] is the size of the opened file.
+    pub size: u64,
+    pub mime: &'static str,
+}
+
+/// Validate a path that must be a video (as opposed to the image paths above): it must
+/// canonicalize to a regular file with a video extension. The image size cap does not apply.
+pub fn validate_video(path: &Path) -> CoreResult<VideoFile> {
     let file = validate(path)?;
     if !file.kind.is_video() {
         return Err(CoreError::UnsupportedFormat("not a video".into()));
     }
-    Ok(file)
+    Ok(VideoFile {
+        path: file.path,
+        size: file.size,
+        mime: file.kind.mime_type(),
+    })
+}
+
+/// An open video for positioned reads. It holds one file handle and no cursor, so many
+/// requests may read through one `Arc<VideoReader>` at once. A video is never read whole.
+#[derive(Debug)]
+pub struct VideoReader {
+    file: File,
+    total: u64,
+    mime: &'static str,
+}
+
+impl VideoReader {
+    /// Size of the opened file, in bytes.
+    pub fn total(&self) -> u64 {
+        self.total
+    }
+
+    pub fn mime(&self) -> &'static str {
+        self.mime
+    }
+
+    /// Read exactly `len` bytes at `offset`. A read that reaches past the end of the file is an
+    /// `UnexpectedEof` error, so a file that shrank while streaming surfaces as an error instead
+    /// of a short body.
+    pub fn read_at(&self, offset: u64, len: usize) -> std::io::Result<Vec<u8>> {
+        let mut bytes = vec![0u8; len];
+        read_exact_at(&self.file, &mut bytes, offset)?;
+        Ok(bytes)
+    }
+}
+
+/// Validate `path` as a video and open it for positioned reads.
+pub fn open_video(path: &Path) -> CoreResult<VideoReader> {
+    let video = validate_video(path)?;
+    let file = File::open(&video.path)?;
+    let total = file.metadata()?.len();
+    Ok(VideoReader {
+        file,
+        total,
+        mime: video.mime,
+    })
 }
 
 fn refuse_whole_video(file: &Validated) -> CoreResult<()> {
@@ -321,45 +347,6 @@ pub fn read_media(path: &Path) -> CoreResult<MediaFile> {
     })
 }
 
-fn read_slice(
-    handle: &File,
-    total: u64,
-    kind: MediaKind,
-    range: Option<ByteRange>,
-) -> CoreResult<MediaSlice> {
-    if total == 0 {
-        return Ok(MediaSlice {
-            bytes: Vec::new(),
-            start: 0,
-            end_inclusive: 0,
-            total,
-            mime: kind.mime_type(),
-        });
-    }
-    let range = range.unwrap_or(ByteRange {
-        start: 0,
-        end_inclusive: total - 1,
-    });
-    if range.start > range.end_inclusive || range.start >= total {
-        return Err(CoreError::InvalidPath("range is outside the file".into()));
-    }
-    let end_inclusive = range
-        .end_inclusive
-        .min(total - 1)
-        .min(range.start.saturating_add(VIDEO_CHUNK_BYTES - 1));
-    let length = usize::try_from(end_inclusive - range.start + 1)
-        .map_err(|_| CoreError::Internal("slice too large".into()))?;
-    let mut bytes = vec![0u8; length];
-    read_exact_at(handle, &mut bytes, range.start)?;
-    Ok(MediaSlice {
-        bytes,
-        start: range.start,
-        end_inclusive,
-        total,
-        mime: kind.mime_type(),
-    })
-}
-
 type RenditionKey = (PathBuf, u64, u64);
 
 /// Serves viewer media with a small cache of renditions and at most one decode in flight, so
@@ -422,44 +409,6 @@ impl MediaService {
             cache.put(key, Arc::clone(&rendition));
         }
         Ok(rendition)
-    }
-
-    /// Whether `path` names a video, judged by extension alone (no file access). The protocol
-    /// uses it to choose between [`MediaService::get`] and [`MediaService::serve_range`].
-    pub fn is_video_path(path: &Path) -> bool {
-        path.extension()
-            .and_then(|extension| extension.to_str())
-            .and_then(MediaKind::from_extension)
-            .is_some_and(MediaKind::is_video)
-    }
-
-    /// Read one slice of a video with a positioned read. `None` means `bytes=0-`. The slice is
-    /// at most [`VIDEO_CHUNK_BYTES`] long, so it may end before `range` does. The file is opened
-    /// for this call and closed before it returns.
-    pub fn read_range(&self, path: &Path, range: Option<ByteRange>) -> CoreResult<MediaSlice> {
-        let file = validate_video(path)?;
-        let handle = File::open(&file.path)?;
-        let total = handle.metadata()?.len();
-        read_slice(&handle, total, file.kind, range)
-    }
-
-    /// Resolve a video request: parse the `Range` header (if any) against the file's size and
-    /// read the slice. Without a header the answer is the first chunk.
-    pub fn serve_range(&self, path: &Path, header: Option<&str>) -> CoreResult<VideoReply> {
-        let file = validate_video(path)?;
-        let handle = File::open(&file.path)?;
-        let total = handle.metadata()?.len();
-        if total == 0 {
-            return read_slice(&handle, 0, file.kind, None).map(VideoReply::Slice);
-        }
-        let range = match header {
-            None => None,
-            Some(header) => match parse_range(header, total) {
-                Ok(range) => Some(range),
-                Err(Unsatisfiable) => return Ok(VideoReply::Unsatisfiable { total }),
-            },
-        };
-        read_slice(&handle, total, file.kind, range).map(VideoReply::Slice)
     }
 
     fn cached(&self, key: &RenditionKey) -> Option<Arc<MediaFile>> {
@@ -850,152 +799,92 @@ mod tests {
         }
     }
 
-    /// A three-chunk file where every byte encodes its chunk, so slices are easy to check.
-    fn three_chunk_video(dir: &Path) -> (PathBuf, u64) {
-        let chunk = VIDEO_CHUNK_BYTES as usize;
-        let total = chunk * 2 + 1000;
-        let mut data = vec![0u8; total];
-        for (index, byte) in data.iter_mut().enumerate() {
-            *byte = (index / chunk) as u8 + 1;
-        }
-        let path = dir.join("clip.MP4");
+    /// A file where every byte is its offset modulo 251, so any slice is easy to check.
+    fn patterned_video(dir: &Path, name: &str, total: usize) -> PathBuf {
+        let data: Vec<u8> = (0..total).map(|index| (index % 251) as u8).collect();
+        let path = dir.join(name);
         fs::write(&path, data).expect("video fixture");
-        (path, total as u64)
-    }
-
-    fn slice(reply: CoreResult<VideoReply>) -> MediaSlice {
-        match reply.expect("reply") {
-            VideoReply::Slice(slice) => slice,
-            other => panic!("expected a slice, got {other:?}"),
-        }
+        path
     }
 
     #[test]
-    fn serves_slices_from_the_start_middle_and_end() {
+    fn a_video_reader_reads_positioned_slices_and_reports_the_size() {
         let temp = tempfile::tempdir().expect("tempdir");
-        let (path, total) = three_chunk_video(temp.path());
-        let service = MediaService::new();
-        let chunk = VIDEO_CHUNK_BYTES;
+        let path = patterned_video(temp.path(), "clip.MP4", 1000);
 
-        let first = slice(service.serve_range(&path, Some("bytes=0-")));
-        assert_eq!((first.start, first.end_inclusive), (0, chunk - 1));
-        assert_eq!(first.total, total);
-        assert_eq!(first.mime, "video/mp4");
-        assert_eq!(first.bytes.len() as u64, chunk);
-        assert!(first.bytes.iter().all(|byte| *byte == 1));
+        let reader = open_video(&path).expect("reader");
 
-        let middle = slice(service.serve_range(&path, Some(&format!("bytes={}-", chunk + 10))));
-        assert_eq!(middle.start, chunk + 10);
-        assert_eq!(middle.end_inclusive, 2 * chunk + 9, "capped at one chunk");
-        assert_eq!(middle.bytes.len() as u64, chunk);
-        let (second_part, third_part) = middle.bytes.split_at((chunk - 10) as usize);
-        assert!(second_part.iter().all(|byte| *byte == 2));
-        assert!(third_part.iter().all(|byte| *byte == 3));
-
-        let tail = slice(service.serve_range(&path, Some("bytes=-1000")));
-        assert_eq!((tail.start, tail.end_inclusive), (total - 1000, total - 1));
-        assert_eq!(tail.bytes.len(), 1000);
-        assert!(tail.bytes.iter().all(|byte| *byte == 3));
-
-        let small = slice(service.serve_range(&path, Some("bytes=5-9")));
-        assert_eq!(small.bytes, vec![1; 5]);
-        assert!(!small.is_whole_file());
-    }
-
-    #[test]
-    fn a_request_without_a_range_gets_the_first_chunk() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let (path, total) = three_chunk_video(temp.path());
-
-        let first = slice(MediaService::new().serve_range(&path, None));
-
+        assert_eq!(reader.total(), 1000);
+        assert_eq!(reader.mime(), "video/mp4");
+        assert_eq!(reader.read_at(0, 3).expect("start"), vec![0, 1, 2]);
         assert_eq!(
-            (first.start, first.end_inclusive),
-            (0, VIDEO_CHUNK_BYTES - 1)
+            reader.read_at(248, 5).expect("middle"),
+            vec![248, 249, 250, 0, 1]
         );
-        assert_eq!(first.total, total);
-        assert!(!first.is_whole_file());
+        assert_eq!(reader.read_at(995, 5).expect("tail").len(), 5);
+        // Reads do not share a cursor, so the order of calls does not matter.
+        assert_eq!(reader.read_at(1, 1).expect("again"), vec![1]);
     }
 
     #[test]
-    fn a_small_video_without_a_range_is_one_whole_slice() {
+    fn a_read_past_the_end_is_an_error() {
         let temp = tempfile::tempdir().expect("tempdir");
-        let path = temp.path().join("tiny.webm");
-        fs::write(&path, b"webm-bytes").expect("fixture");
+        let path = patterned_video(temp.path(), "clip.webm", 100);
+        let reader = open_video(&path).expect("reader");
 
-        let whole = slice(MediaService::new().serve_range(&path, None));
+        let error = reader.read_at(90, 20).expect_err("past the end");
 
-        assert!(whole.is_whole_file());
-        assert_eq!(whole.bytes, b"webm-bytes");
-        assert_eq!(whole.mime, "video/webm");
+        assert_eq!(error.kind(), std::io::ErrorKind::UnexpectedEof);
     }
 
     #[test]
-    fn an_unsatisfiable_range_is_reported_with_the_total() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let (path, total) = three_chunk_video(temp.path());
-
-        let reply = MediaService::new()
-            .serve_range(&path, Some(&format!("bytes={total}-")))
-            .expect("reply");
-
-        assert_eq!(reply, VideoReply::Unsatisfiable { total });
-    }
-
-    #[test]
-    fn read_range_clamps_to_the_chunk_and_rejects_ranges_outside_the_file() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let (path, total) = three_chunk_video(temp.path());
-        let service = MediaService::new();
-
-        let slice = service
-            .read_range(
-                &path,
-                Some(ByteRange {
-                    start: 0,
-                    end_inclusive: total - 1,
-                }),
-            )
-            .expect("slice");
-        assert_eq!(slice.bytes.len() as u64, VIDEO_CHUNK_BYTES);
-
-        let error = service
-            .read_range(
-                &path,
-                Some(ByteRange {
-                    start: total,
-                    end_inclusive: total,
-                }),
-            )
-            .expect_err("past the end");
-        assert_eq!(error.code(), ErrorCode::InvalidPath);
-    }
-
-    #[test]
-    fn an_empty_video_is_an_empty_slice() {
+    fn an_empty_video_opens_with_a_total_of_zero() {
         let temp = tempfile::tempdir().expect("tempdir");
         let path = temp.path().join("empty.mkv");
         fs::write(&path, b"").expect("fixture");
 
-        let empty = slice(MediaService::new().serve_range(&path, Some("bytes=0-")));
+        let reader = open_video(&path).expect("reader");
 
-        assert!(empty.bytes.is_empty());
-        assert_eq!(empty.total, 0);
+        assert_eq!(reader.total(), 0);
+        assert_eq!(reader.mime(), "video/x-matroska");
     }
 
     #[test]
-    fn range_reads_refuse_images_and_whole_reads_refuse_videos() {
+    fn validate_video_canonicalizes_and_refuses_images_and_missing_files() {
         let temp = tempfile::tempdir().expect("tempdir");
+        let video = temp.path().join("clip.mov");
+        fs::write(&video, b"mov").expect("fixture");
         let image = temp.path().join("photo.png");
         fs::write(&image, b"png").expect("fixture");
+
+        let valid = validate_video(&video).expect("video");
+        assert_eq!(valid.path, video.canonicalize().expect("canonical"));
+        assert_eq!(valid.size, 3);
+        assert_eq!(
+            validate_video(&image).expect_err("image").code(),
+            ErrorCode::UnsupportedFormat
+        );
+        assert_eq!(
+            open_video(&temp.path().join("missing.mp4"))
+                .expect_err("missing")
+                .code(),
+            ErrorCode::NotFound
+        );
+        assert_eq!(
+            open_video(Path::new("relative.mp4"))
+                .expect_err("relative")
+                .code(),
+            ErrorCode::NotFound
+        );
+    }
+
+    #[test]
+    fn whole_reads_refuse_videos() {
+        let temp = tempfile::tempdir().expect("tempdir");
         let video = temp.path().join("clip.mov");
         fs::write(&video, b"mov").expect("fixture");
         let service = MediaService::new();
 
-        assert_eq!(
-            service.serve_range(&image, None).expect_err("image").code(),
-            ErrorCode::UnsupportedFormat
-        );
         assert_eq!(
             service.get(&video).expect_err("whole video").code(),
             ErrorCode::UnsupportedFormat
@@ -1004,20 +893,20 @@ mod tests {
             read_media(&video).expect_err("whole video").code(),
             ErrorCode::UnsupportedFormat
         );
-        assert!(MediaService::is_video_path(&video));
-        assert!(!MediaService::is_video_path(&image));
     }
 
     #[test]
-    fn video_requests_do_not_apply_the_image_size_cap_and_images_are_unchanged() {
+    fn videos_do_not_apply_the_image_size_cap_and_images_are_unchanged() {
         let temp = tempfile::tempdir().expect("tempdir");
         let path = temp.path().join("big.mp4");
         let file = File::create(&path).expect("create");
         file.set_len(MAX_MEDIA_BYTES + 1).expect("sparse");
         let service = MediaService::new();
 
-        let first = slice(service.serve_range(&path, None));
-        assert_eq!(first.total, MAX_MEDIA_BYTES + 1);
+        assert_eq!(
+            open_video(&path).expect("reader").total(),
+            MAX_MEDIA_BYTES + 1
+        );
 
         let image = temp.path().join("plain.png");
         RgbImage::from_pixel(8, 8, Rgb([5, 5, 5]))
@@ -1027,31 +916,5 @@ mod tests {
             service.get(&image).expect("image").bytes,
             fs::read(&image).expect("original")
         );
-    }
-
-    #[test]
-    fn a_one_gib_file_is_read_in_bounded_slices() {
-        let temp = tempfile::tempdir().expect("tempdir");
-        let path = temp.path().join("huge.mkv");
-        let total = 1024u64 * 1024 * 1024;
-        let file = File::create(&path).expect("create");
-        file.set_len(total).expect("sparse file");
-        drop(file);
-        let service = MediaService::new();
-
-        let mut offset = 0u64;
-        let mut slices = 0u64;
-        let mut largest = 0usize;
-        while offset < total {
-            let slice = slice(service.serve_range(&path, Some(&format!("bytes={offset}-"))));
-            assert_eq!(slice.start, offset);
-            assert!(slice.bytes.len() as u64 <= VIDEO_CHUNK_BYTES);
-            largest = largest.max(slice.bytes.len());
-            offset = slice.end_inclusive + 1;
-            slices += 1;
-        }
-
-        assert_eq!(slices, total / VIDEO_CHUNK_BYTES);
-        assert_eq!(largest as u64, VIDEO_CHUNK_BYTES);
     }
 }

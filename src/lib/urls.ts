@@ -36,3 +36,11 @@ export function thumbnailUrl(path: string, modifiedAtMs: number, bucket: Thumbna
 export function mediaUrl(path: string, modifiedAtMs: number): string {
   return `media://localhost/${encodePathBase64Url(path)}?v=${modifiedAtMs}`;
 }
+
+/**
+ * `{base}/{key}?v={mtime}` on the private video server (`base` is `videoBaseUrl()`). Video is
+ * not served from `media://`: WebKitGTK cannot play video from a custom scheme.
+ */
+export function videoUrl(base: string, path: string, modifiedAtMs: number): string {
+  return `${base}/${encodePathBase64Url(path)}?v=${modifiedAtMs}`;
+}

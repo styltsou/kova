@@ -10,6 +10,7 @@ use tauri::AppHandle;
 use crate::dto::{ApiError, FolderListingDto, LaunchTargetDto};
 use crate::events;
 use crate::tree_session::TreeSessions;
+use crate::video_server::VideoServer;
 
 /// Shared application state. All filesystem and image work lives in `gallery-core`.
 pub struct AppState {
@@ -20,6 +21,8 @@ pub struct AppState {
     pub metadata: Option<Arc<MetadataCache>>,
     /// The "All photos" session, if one is open.
     pub tree: TreeSessions,
+    /// The private loopback server that streams video; started on first use.
+    pub video: VideoServer,
     active_sort: Arc<Mutex<SortOptions>>,
     active_path: Arc<Mutex<Option<PathBuf>>>,
     watcher: Mutex<Option<FolderWatcher>>,
@@ -41,6 +44,7 @@ impl AppState {
             ledger: Arc::new(RecoveryLedger::new()),
             metadata,
             tree: TreeSessions::default(),
+            video: VideoServer::new(),
             active_sort: Arc::new(Mutex::new(SortOptions::default())),
             active_path: Arc::new(Mutex::new(None)),
             watcher: Mutex::new(None),

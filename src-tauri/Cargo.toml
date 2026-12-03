@@ -25,7 +25,19 @@ gallery-core = { path = "../crates/gallery-core" }
 tauri-plugin-dialog = "2.9.0"
 tauri-plugin-single-instance = "2"
 tauri-plugin-opener = "2"
+# The private loopback server that streams video to the webview (video_server.rs). All of these
+# crates are already in Cargo.lock at these versions through Tauri; none is new to the build.
+hyper = { version = "1.13", default-features = false, features = ["http1", "server"] }
+hyper-util = { version = "0.1.21", default-features = false, features = ["tokio"] }
+http-body = "1.1"
+bytes = "1.12"
+getrandom = "0.3.4"
+tokio = { version = "1.54", features = ["net", "rt", "sync", "time"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 # Tauri already uses GTK 3; access its native touchpad events before WebKit handles them.
 gtk = "0.19"
+
+[dev-dependencies]
+tempfile = "3"
+tokio = { version = "1.54", features = ["rt-multi-thread"] }

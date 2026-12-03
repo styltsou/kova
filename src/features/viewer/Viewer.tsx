@@ -495,7 +495,7 @@ export function Viewer({ path, images, metadata }: ViewerProps) {
           <VideoView
             key={entry.path}
             entry={entry}
-            src={src ?? ""}
+            codec={meta?.codec}
             placeholderSrc={placeholderSrc ?? ""}
             controls={chromeVisible}
             videoRef={videoRef}

@@ -82,6 +82,16 @@ Spec `docs/proposals/video.md`, tasks `docs/proposals/video-plan.md`. Linux, Win
       so the proposal's fallback fails the same way. Also fixed: the CSP had no `media-src`.
       Decided with the human the same day: a private local HTTP server for video (proposal
       §4.3), and Kova's own player controls ported from mnemee. Plan revised (T12, T13).
+- [x] T12 local video server and T7 grid tiles + settings (2026-12-03). **Playback verified in the
+      native window on Linux** with the human's 442 MB, 40-minute OBS recording (H.264 + AAC,
+      `moov` at the end): WebKit fetched the index at the end over Range, logged `PAUSED to
+      PLAYING` with sound. Known limitation: WebKitGTK copies a playing video into an unlinked
+      `/var/tmp/WebKit-Media-*` file (on disk, deleted afterwards), so opening a large video
+      writes that much to disk; not avoidable from the page (`preload="metadata"` is upgraded by
+      `play()`).
+- Seen while testing: launched from a terminal into the All photos view, the tree listing did
+  not reach "ready" in the test window. Not reproduced in Folders view; check in the human's
+  normal session.
 - [ ] Wave 3: T6 video thumbnails, T7 grid tiles + settings, T9 Windows backend, T10 macOS backend.
 - [ ] Wave 4: T8 hover to play.
 - [ ] Wave 5: T11 measurements and the per-OS checks (Platform follow-ups above).
