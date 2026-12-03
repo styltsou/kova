@@ -372,7 +372,7 @@ Needs everything. Owns: `scripts/make-stress-folder.ts`, `docs/perf.md`, `docs/p
 ## Brief template
 
 ```text
-You are implementing task <Tn> of Folio's All photos feature.
+You are implementing task <Tn> of Kova's All photos feature.
 
 Read first: AGENTS.md, docs/proposals/all-photos.md, docs/proposals/all-photos-plan.md
 (the "Shared contract" section and task <Tn>), and the files your task owns.

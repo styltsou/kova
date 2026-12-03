@@ -296,7 +296,7 @@ function Welcome({ onOpenFolder }: { onOpenFolder: () => void }) {
       </span>
       <h1 className="text-sm font-medium">Open a folder to start browsing</h1>
       <p className="mt-1 max-w-xs text-xs leading-5 text-muted-foreground">
-        Folio reads images straight from disk. Nothing is imported or uploaded.
+        Kova reads images straight from disk. Nothing is imported or uploaded.
       </p>
       <button
         type="button"

@@ -1,7 +1,7 @@
 /**
  * Generate a throwaway folder of PNGs for scanning and thumbnail performance work.
  *
- *   bun scripts/make-stress-folder.ts /tmp/opencode/folio-stress 5000
+ *   bun scripts/make-stress-folder.ts /tmp/opencode/kova-stress 5000
  *
  * The folder must be new or empty: this script never overwrites user data.
  */

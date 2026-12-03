@@ -1,6 +1,6 @@
 //! Move images to the freedesktop Trash and put them back.
 //!
-//! Folio never deletes user files permanently. Trashing and restoring go through the
+//! Kova never deletes user files permanently. Trashing and restoring go through the
 //! `trash` crate, which implements the freedesktop.org Trash specification (home and per-mount
 //! trash directories, `.trashinfo` files). A [`TrashReceipt`] is what undo needs to find the
 //! item again.

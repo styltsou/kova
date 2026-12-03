@@ -51,7 +51,7 @@ impl Fixture {
     pub fn temp_files(&self) -> Vec<String> {
         self.names()
             .into_iter()
-            .filter(|name| name.contains(".folio-tmp"))
+            .filter(|name| name.contains(".kova-tmp"))
             .collect()
     }
 }

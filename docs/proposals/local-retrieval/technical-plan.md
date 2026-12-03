@@ -111,7 +111,7 @@ checks while running cover degraded watchers; choose/check the interval in the s
 5. Commit vector/catalog readiness together. Failed or cancelled jobs never publish a ready location.
    A completed content vector may be retained for later reuse even if its location became obsolete.
 
-After Folio save/rotate/Trash/undo succeeds, send explicit invalidation hints to retrieval; do not wait
+After Kova save/rotate/Trash/undo succeeds, send explicit invalidation hints to retrieval; do not wait
 only for watchers. Replacing a file at the same path must not retain its previous embedding. Undo
 rechecks the restored content and can reuse its compatible vector. Failed actions do not falsely
 publish a replacement. Preserve all existing Rust-issued recovery-token rules.
@@ -166,7 +166,7 @@ as applicable to the pinned export. Do not add a second pooling/projection stage
 [Google model guide](https://developers.googleblog.com/embeddinggemma-2-the-developer-guide/)
 
 For shorter embeddings, test truncation and normalization consistently on images and queries. Evaluate
-quality on Folio-relevant photos/screenshots; benchmark tables and cosine closeness to full precision
+quality on Kova-relevant photos/screenshots; benchmark tables and cosine closeness to full precision
 do not establish retrieval quality for this collection.
 [ONNX integration reference](https://huggingface.co/onnx-community/embeddinggemma-2-ONNX)
 

@@ -221,7 +221,7 @@ impl ThumbnailService {
             .map(|_| {
                 let inner = Arc::clone(&inner);
                 thread::Builder::new()
-                    .name("folio-thumb".into())
+                    .name("kova-thumb".into())
                     .spawn(move || worker_loop(inner))
                     .expect("thumbnail worker")
             })

@@ -71,5 +71,5 @@ pub fn run() {
         .register_asynchronous_uri_scheme_protocol("thumb", protocols::thumb)
         .register_asynchronous_uri_scheme_protocol("media", protocols::media)
         .run(tauri::generate_context!())
-        .expect("error while running the Folio application");
+        .expect("error while running the Kova application");
 }

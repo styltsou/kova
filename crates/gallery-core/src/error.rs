@@ -125,7 +125,7 @@ impl CoreError {
             Self::InvalidPath(_) => "The selected location cannot be opened.".into(),
             Self::NotFound(_) => "This location no longer exists.".into(),
             Self::PermissionDenied(_) => {
-                "Folio does not have permission to open this location.".into()
+                "Kova does not have permission to open this location.".into()
             }
             Self::UnsupportedFormat(_) => "This image format is not supported.".into(),
             Self::CorruptImage(_) => "This image appears to be damaged.".into(),
@@ -144,7 +144,7 @@ impl CoreError {
             Self::Io(error) => match error.kind() {
                 io::ErrorKind::NotFound => "This location no longer exists.".into(),
                 io::ErrorKind::PermissionDenied => {
-                    "Folio does not have permission to open this location.".into()
+                    "Kova does not have permission to open this location.".into()
                 }
                 _ => "The filesystem operation failed.".into(),
             },

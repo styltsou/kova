@@ -698,7 +698,7 @@ mod tests {
     impl TempTree {
         fn new(label: &str) -> Self {
             let path =
-                std::env::temp_dir().join(format!("folio-tree-{label}-{}", std::process::id()));
+                std::env::temp_dir().join(format!("kova-tree-{label}-{}", std::process::id()));
             fs::create_dir_all(path.join("sub")).expect("dirs");
             Self(path.canonicalize().expect("canonical"))
         }

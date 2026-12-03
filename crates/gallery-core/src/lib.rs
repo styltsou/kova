@@ -1,5 +1,5 @@
 //! `gallery-core` owns all filesystem, metadata, thumbnail, cache, watcher, and safe-save
-//! behavior for Folio. It must never depend on Tauri.
+//! behavior for Kova. It must never depend on Tauri.
 
 pub mod details;
 pub mod edit;

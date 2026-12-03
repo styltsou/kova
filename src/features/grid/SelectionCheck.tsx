@@ -20,7 +20,7 @@ export function SelectionCheck({
       className={cn(
         "pointer-events-none absolute left-1.5 top-1.5 flex size-5 items-center justify-center rounded-full border shadow-sm transition-opacity duration-100",
         selected
-          ? "border-folio-accent bg-folio-accent text-white opacity-100"
+          ? "border-kova-accent bg-kova-accent text-white opacity-100"
           : selectionMode
             ? "border-white/80 bg-black/25 text-transparent opacity-100"
             : "border-transparent opacity-0",

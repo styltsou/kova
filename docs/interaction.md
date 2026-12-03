@@ -1,4 +1,4 @@
-# Folio — Interaction Contract
+# Kova — Interaction Contract
 
 These behaviours were **decided by the human** while using the app. They are product
 decisions, not implementation details. Do not change them without explicit approval, and when
@@ -136,9 +136,9 @@ is not verified to cover native pinch on those platforms.
 - Opening a photo from outside temporarily shows its folder without changing the folder restored
   on the next launch. Explicitly navigating to another folder updates the restored folder normally.
 
-- `folio photo.jpg` (or "Open with Folio" in the file manager) opens the photo's folder and shows
-  the photo; `folio some/folder` opens the folder. A second launch goes to the running window.
-- Folio is listed for JPEG, PNG, WebP, GIF, BMP and TIFF, never set as the default, and does not
+- `kova photo.jpg` (or "Open with Kova" in the file manager) opens the photo's folder and shows
+  the photo; `kova some/folder` opens the folder. A second launch goes to the running window.
+- Kova is listed for JPEG, PNG, WebP, GIF, BMP and TIFF, never set as the default, and does not
   claim folders.
 
 ## Opening from outside
@@ -154,7 +154,7 @@ is not verified to cover native pinch on those platforms.
 - The window is frameless; `TitleBar` draws everything. Left to right: main menu, sidebar
   toggle, back/forward, plain breadcrumb (no hover background; the folder name is the page's
   only `h1`), a separate pin button, activity, view toggle, sort, window controls.
-- There is **no "up one folder" button** (the breadcrumb covers it), **no Folio logo**, **no
+- There is **no "up one folder" button** (the breadcrumb covers it), **no Kova logo**, **no
   second title row**, and **no bottom status bar**.
 - Transient state (selection count, background work, live-update failure) appears only in the
   title bar and only while relevant. Photo counts are not shown in the folder view.

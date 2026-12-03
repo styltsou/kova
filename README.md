@@ -1,6 +1,6 @@
-# Folio
+# Kova
 
-A fast, folder-first image gallery for Linux. Folio opens ordinary image folders directly; the
+A fast, folder-first image gallery for Linux. Kova opens ordinary image folders directly; the
 filesystem remains the library. No import workflow or photo-library database is required.
 
 Linux is the first development and release target, with hands-on testing on Ubuntu. Windows and
@@ -64,9 +64,11 @@ bun run install:local -- --skip-build  # reinstall the last build
 bun run uninstall:local                # remove it again
 ```
 
-Installs `~/.local/bin/folio`, a `folio.desktop` launcher, and the icon set (source of truth:
-`assets/icon/folio.svg`) under `~/.local/share`. No sudo. Set `PREFIX` to change the location.
-Folio's caches in `~/.cache/folio` are left alone on uninstall.
+Installs `~/.local/bin/kova`, a `kova.desktop` launcher, and the icon set (source of truth:
+`assets/icon/kova.svg`) under `~/.local/share`. No sudo. Set `PREFIX` to change the location.
+Kova's caches in `~/.cache/folio` are left alone on uninstall.
+The legacy application identifier and settings key are retained so existing preferences remain
+available. Installing Kova does not remove an existing Folio launcher or executable.
 
 ## Structure
 

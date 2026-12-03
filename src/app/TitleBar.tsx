@@ -334,7 +334,7 @@ export function TitleBar({
             className={cn(
               iconButton,
               "size-7 [&_svg]:size-3.5",
-              pinned && "text-folio-accent hover:text-folio-accent",
+              pinned && "text-kova-accent hover:text-kova-accent",
             )}
           >
             <Pin className={cn(pinned && "fill-current")} />

@@ -23,7 +23,7 @@ pub struct AppState {
     active_sort: Arc<Mutex<SortOptions>>,
     active_path: Arc<Mutex<Option<PathBuf>>>,
     watcher: Mutex<Option<FolderWatcher>>,
-    /// The file or folder Folio was started with, handed to the frontend once.
+    /// The file or folder Kova was started with, handed to the frontend once.
     launch: Mutex<Option<LaunchTargetDto>>,
 }
 

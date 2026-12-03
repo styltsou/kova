@@ -31,8 +31,8 @@ fn scaled_decode(path: &Path, target: u16) -> DynamicImage {
 }
 
 fn main() {
-    if std::env::var("FOLIO_TIME_COLD_META").is_ok() {
-        let dir = std::env::temp_dir().join(format!("folio-cold-meta-{}", std::process::id()));
+    if std::env::var("KOVA_TIME_COLD_META").is_ok() {
+        let dir = std::env::temp_dir().join(format!("kova-cold-meta-{}", std::process::id()));
         std::fs::create_dir_all(&dir).expect("dir");
         let paths: Vec<_> = std::env::args()
             .skip(1)
@@ -48,8 +48,8 @@ fn main() {
         let _ = std::fs::remove_dir_all(&dir);
         return;
     }
-    if std::env::var("FOLIO_TIME_CACHE").is_ok() {
-        let dir = std::env::temp_dir().join(format!("folio-cache-timing-{}", std::process::id()));
+    if std::env::var("KOVA_TIME_CACHE").is_ok() {
+        let dir = std::env::temp_dir().join(format!("kova-cache-timing-{}", std::process::id()));
         std::fs::create_dir_all(&dir).expect("dir");
         let cache = time("open metadata cache", || {
             gallery_core::MetadataCache::open(&dir.join("m.sqlite3")).expect("open")

@@ -17,7 +17,7 @@ decoration decision remains open for a later milestone.
 
 **Decision:** Use the shadcn `radix-nova` preset with CSS variables. The generated stylesheet was
 moved to `src/styles/theme.css` without rewriting its tokens. One application accent token
-(`--folio-accent`, `#0A84FF`) and one 6px tile radius token were added alongside the generated
+(`--kova-accent`, `#0A84FF`) and one 6px tile radius token were added alongside the generated
 semantic tokens.
 
 **Context:** The blueprint requires one theme source of truth while the M0 instructions require
@@ -25,7 +25,7 @@ preserving shadcn's generated theming foundation.
 
 **Alternatives considered:** Keeping `src/index.css` and maintaining a second theme file.
 
-**Consequences:** One imported theme file with generated shadcn tokens plus two Folio-specific
+**Consequences:** One imported theme file with generated shadcn tokens plus two Kova-specific
 application tokens. Future shadcn components should be added with `components.json` pointing at
 this file.
 
@@ -78,6 +78,13 @@ window size to 1280 × 820 with a 900 × 600 minimum. The scaffold used
 
 **Consequences:** The app is treated as a new application identity for Tauri data paths. No
 released data exists yet, so no migration is needed.
+
+## 2026-12-03 — Rename the app to Kova
+
+**Decision:** Rename the product, executable, package, launcher and interface to Kova. Keep the
+existing `com.folio.gallery` application identifier, `folio-ui` settings key and `folio` cache
+directory for compatibility with existing installs. The blueprint retains its original filename.
+Installing Kova does not remove a previously installed Folio launcher or executable.
 
 ## 2026-11-30 — Production CSP is strict; development CSP is disabled
 
@@ -202,7 +209,7 @@ grid's window shortcuts re-register as the listing changes and their order is no
 ## 2026-12-02 — M2 completed: Trash via the `trash` crate, renditions for TIFF and huge images
 
 **Decision:** Trash and restore use the `trash` crate (freedesktop.org Trash spec, per-mount
-trash directories). This is a new dependency, accepted as part of finishing M2. Folio still never
+trash directories). This is a new dependency, accepted as part of finishing M2. Kova still never
 deletes permanently. `gallery_core::trash` only accepts an absolute path to a regular,
 non-symlink file with a supported image extension; folders are never trashed. A receipt carries
 the original path and the item's `.trashinfo` id, found by diffing trash ids before and after
@@ -241,7 +248,7 @@ path, restoring the original if that fails. Permissions are carried over. A save
 file changed since editing began. Every stage has a fault-injection point; tests inject a failure at
 each and assert the original is intact and no temp file remains. A test also kills the process
 (`abort`) between "original trashed" and "edit in place": the original is then in the Trash and
-restorable, and the finished edit is in a hidden `.folio-tmp` file. **The Trash move and the
+restorable, and the finished edit is in a hidden `.kova-tmp` file. **The Trash move and the
 rename are two operations, so replace is not atomic**; that window is documented and tested, not
 claimed away. Stale temp files from a crash are left in place, not auto-deleted.
 
@@ -284,10 +291,10 @@ instant placeholder, then swaps in the decoded full image.
 **Renditions** are decoded to at least 4,096 px on the long edge (enough for 4K/5K screens) and
 capped at 8,000. Zooming past 100% on a huge photo is therefore not pixel-exact (unchanged policy).
 
-**"Open with".** `folio <file-or-folder>` and `file://` URIs (as `%U`) are resolved and validated
+**"Open with".** `kova <file-or-folder>` and `file://` URIs (as `%U`) are resolved and validated
 in Rust (`gallery_core::launch`); a photo opens its folder and shows the photo once the listing has
 loaded. `tauri-plugin-single-instance` (new dependency, as in Glade) forwards a second launch to
-the running window instead of opening another. The launcher passes `%F` and lists Folio for
+the running window instead of opening another. The launcher passes `%F` and lists Kova for
 JPEG/PNG/WebP/GIF/BMP/TIFF; it does not set defaults and does not claim folders.
 
 ## 2026-12-02 — Tailwind scans only the app sources
@@ -305,7 +312,7 @@ that is ever needed.
 
 ## 2026-12-02 — All photos view (recursive listing, bounded)
 
-**Decision:** Folio gains an "All photos" view: every supported photo under the open folder, at
+**Decision:** Kova gains an "All photos" view: every supported photo under the open folder, at
 any depth, in one grid, as a persisted global toggle next to the existing Folders view
 (`docs/proposals/all-photos.md`, plan in `docs/proposals/all-photos-plan.md`). Limits: 200,000
 photos, 50,000 folders, and live updates only up to 10,000 watched folders (beyond that, live
@@ -347,17 +354,17 @@ each Rust change.
 
 ## 2026-12-03 — Video support (all three OSes, OS frameworks, no FFmpeg)
 
-**Decision:** Folio lists MP4/M4V, MOV, WebM and MKV next to photos, with real thumbnails, a
+**Decision:** Kova lists MP4/M4V, MOV, WebM and MKV next to photos, with real thumbnails, a
 duration badge, muted hover-to-play in the grid (requested by the human) and playback in the
 viewer, on Linux, Windows and macOS (`docs/proposals/video.md`, plan in
 `docs/proposals/video-plan.md`). Videos cannot be edited or rotated. Thumbnails are decoded
 in-process by each OS's own video framework in a new crate, `crates/video-frames`: GStreamer on
 Linux, Media Foundation (plus the Shell thumbnail cache) on Windows, AVFoundation on macOS.
-Duration, size, rotation, date and codec come from Folio's own MP4/MOV and EBML header readers in
+Duration, size, rotation, date and codec come from Kova's own MP4/MOV and EBML header readers in
 `gallery-core`. `media://` serves video with HTTP Range responses and never reads a whole video
 into memory. Defaults: videos shown (Settings → Show videos), hover to play on (Settings → Play
 videos on hover), the viewer autoplays with sound and remembers volume, the webview's built-in
-controls, Shift+←/→ seeks 5 s, Folio does not register for video types in "Open with", the view
+controls, Shift+←/→ seeks 5 s, Kova does not register for video types in "Open with", the view
 keeps the name All photos. Small synthetic test clips are generated by a checked-in script and
 committed, because no video encoder is available on every OS at test time.
 

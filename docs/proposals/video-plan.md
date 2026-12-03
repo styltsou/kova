@@ -128,7 +128,7 @@ recreate the table rather than migrating rows.
 
 ### Frame backends (T4 creates the crate; T9 and T10 add backends)
 
-New workspace crate `crates/video-frames`. It depends on nothing in Folio and never on Tauri.
+New workspace crate `crates/video-frames`. It depends on nothing in Kova and never on Tauri.
 `gallery-core` depends on it.
 
 ```rust
@@ -459,7 +459,7 @@ Wave 5, needs everything. Owns: `docs/perf.md`, `docs/progress.md`, `scripts/mak
 ## Brief template
 
 ```text
-You are implementing task <Tn> of Folio's video support.
+You are implementing task <Tn> of Kova's video support.
 
 Read first: AGENTS.md, docs/proposals/video.md, docs/proposals/video-plan.md (the "Shared
 contract" section and task <Tn>), and the files your task owns.

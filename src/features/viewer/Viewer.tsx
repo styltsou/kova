@@ -446,7 +446,7 @@ export function Viewer({ path, images, metadata }: ViewerProps) {
         ) : failed ? (
           <ViewerMessage
             title="This image can't be displayed"
-            body="The file may be damaged or use an encoding Folio can't show yet."
+            body="The file may be damaged or use an encoding Kova can't show yet."
             onClose={closeViewer}
           />
         ) : (

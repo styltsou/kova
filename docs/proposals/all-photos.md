@@ -5,7 +5,7 @@ breaks this into agent-sized tasks is in [`all-photos-plan.md`](all-photos-plan.
 
 ## 1. Summary
 
-Today Folio shows the open folder's direct children: subfolders first, then photos. Deep trees
+Today Kova shows the open folder's direct children: subfolders first, then photos. Deep trees
 mean a lot of clicking through folders that hold no photos, and the grid looks like a file
 browser.
 
@@ -14,7 +14,7 @@ any depth, in one grid, with no folder tiles. It is still the filesystem: no imp
 database, no copies. Delete, rotate, edit and undo work exactly as they do now, on the real
 files.
 
-Folders view stays, unchanged. The two views are a toggle, and Folio remembers the choice.
+Folders view stays, unchanged. The two views are a toggle, and Kova remembers the choice.
 
 ## 2. What the user sees
 
@@ -49,7 +49,7 @@ Folders view stays, unchanged. The two views are a toggle, and Folio remembers t
 The same four keys as now: Name, Date taken, Date modified, File size.
 
 - Name, Date modified and File size are exact as soon as the photos appear.
-- Date taken uses dates Folio has already cached, and modification time for the rest, until it
+- Date taken uses dates Kova has already cached, and modification time for the rest, until it
   has read the missing dates in the background. It then reorders **once**, keeping the photo you
   are looking at in place. Progress shows in the title bar's activity area, as today
   ("Reading photo details 1,200 of 18,000"). The next visit is exact immediately, because the
@@ -60,7 +60,7 @@ The same four keys as now: Name, Date taken, Date modified, File size.
 - While searching: the title bar activity reads "Finding photos… 12,400", and tiles appear as
   soon as the search finishes. The search is cancelled when you leave the folder.
 - Nothing found: "No photos in this folder or its subfolders", with an Open folder button.
-- Over the limit (200,000 photos or 50,000 folders by default): Folio shows what it found and
+- Over the limit (200,000 photos or 50,000 folders by default): Kova shows what it found and
   says "Showing the first 200,000 photos. Open a subfolder to see the rest." Which photos make the
   cut is not guaranteed, because the search runs in parallel.
 - Unreadable subfolders are skipped silently; their count is available in the activity tooltip.

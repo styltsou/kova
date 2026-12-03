@@ -87,7 +87,7 @@ export function ImageTile({
         // <img>, so neither the hover ring nor the selected ring was visible.
         "after:pointer-events-none after:absolute after:inset-0 after:rounded-tile after:content-[''] after:transition-[box-shadow] after:duration-150",
         selected
-          ? "after:ring-2 after:ring-inset after:ring-folio-accent"
+          ? "after:ring-2 after:ring-inset after:ring-kova-accent"
           : "after:ring-1 after:ring-inset after:ring-black/5 hover:after:ring-black/20 dark:after:ring-white/5 dark:hover:after:ring-white/20",
       )}
     >

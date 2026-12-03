@@ -80,7 +80,7 @@ function SidebarLink({
             <Icon
               className={cn(
                 "size-4 shrink-0",
-                active ? "text-folio-accent" : "text-muted-foreground",
+                active ? "text-kova-accent" : "text-muted-foreground",
               )}
               strokeWidth={1.75}
             />

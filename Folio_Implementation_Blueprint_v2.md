@@ -1,9 +1,9 @@
-# Folio --- Product Specification & Agent Implementation Blueprint
+# Kova --- Product Specification & Agent Implementation Blueprint
 
 **Document:** v2.0\
 **Date:** 30 November 2026\
 **Status:** Implementation baseline\
-**Product:** Folio (working name; verify name availability before public
+**Product:** Kova (working name; verify name availability before public
 release)\
 **Initial platform:** Ubuntu 24.04+ / GNOME, Wayland and X11\
 **Primary package manager:** Bun for JavaScript/TypeScript; Cargo for
@@ -112,7 +112,7 @@ A task is done only when:
 
 ## 1.1 One-sentence description
 
-Folio is a fast, beautiful, folder-first image gallery for Linux that
+Kova is a fast, beautiful, folder-first image gallery for Linux that
 makes ordinary image folders feel like a modern photo application,
 without importing files into a library or taking ownership of the user's
 collection.
@@ -122,7 +122,7 @@ collection.
 **Open a folder. See your images immediately. Browse, inspect, and make
 safe quick edits. Your filesystem remains your library.**
 
-Folio should feel closer to macOS Photos crossed with Finder Gallery
+Kova should feel closer to macOS Photos crossed with Finder Gallery
 than to a traditional file manager or professional photo editor.
 
 ## 1.3 Problem
@@ -135,7 +135,7 @@ Linux users commonly choose between:
 -   Photo managers that import/index collections into a database and
     introduce library concepts the user may not want.
 
-Folio fills the space between these categories: a high-quality visual
+Kova fills the space between these categories: a high-quality visual
 browser operating directly on normal folders.
 
 ## 1.4 Target users
@@ -484,7 +484,7 @@ Never leave a blank white or black window as the only feedback.
 ## 4.1 Required structure
 
 ``` text
-folio/
+kova/
 ├── AGENTS.md
 ├── README.md
 ├── LICENSE
@@ -702,7 +702,7 @@ ownership clear.
     `gstreamer-app`, `gstreamer-video`), Media Foundation and the Shell
     thumbnail cache on Windows (`windows`), AVFoundation on macOS
     (`objc2` bindings). No bundled FFmpeg. Video duration, size,
-    rotation and date come from Folio's own MP4/MOV and EBML header
+    rotation and date come from Kova's own MP4/MOV and EBML header
     readers in `gallery-core`.
 
 The agent must verify crate compatibility and current APIs before adding
@@ -760,7 +760,7 @@ runtime GStreamer is already required by WebKitGTK. Which video codecs
 play and get thumbnails depends on the installed plugins:
 `gstreamer1.0-plugins-good` for VP8/VP9, and `gstreamer1.0-libav` for
 H.264 and HEVC. Hardware decoding needs the VA plugin from
-`gstreamer1.0-plugins-bad`. Folio works without any of them; affected
+`gstreamer1.0-plugins-bad`. Kova works without any of them; affected
 videos show a placeholder and offer to open in the default app.
 
 If the application builds but fails at runtime because a shared library
@@ -833,7 +833,7 @@ bun create tauri-app
 Choose the following options in the interactive prompts:
 
 ``` text
-Project name: folio
+Project name: kova
 Identifier: com.folio.gallery
 Frontend language: TypeScript / JavaScript
 Package manager: bun
@@ -848,7 +848,7 @@ consistent in `src-tauri/tauri.conf.json`.
 Then:
 
 ``` bash
-cd folio
+cd kova
 bun install
 ```
 
@@ -2338,7 +2338,7 @@ Avoid pure black/white extremes unless needed for image backgrounds.
 Use this prompt when assigning a task to a small coding agent:
 
 ``` text
-You are implementing Folio, a folder-first Linux image gallery.
+You are implementing Kova, a folder-first Linux image gallery.
 
 Before changing anything:
 1. Read AGENTS.md completely.
@@ -2416,7 +2416,7 @@ These decisions must be made before the relevant milestone, not guessed
 by an agent.
 
 1.  License: MIT or GPL-3.0.
-2.  Final product name: Folio pending trademark/repository/domain
+2.  Final product name: Kova pending trademark/repository/domain
     checks.
 3.  Default edit action: replace with recoverable original in Trash, or
     Save as copy.
@@ -2460,7 +2460,7 @@ These are future ideas only. Do not implement them in v1.
 
 # 30. Final instruction to the implementation agent
 
-Build Folio as a reliable desktop application, not as a web mockup
+Build Kova as a reliable desktop application, not as a web mockup
 wrapped in a native window.
 
 The quality bar is:

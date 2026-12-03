@@ -19,7 +19,7 @@
 //! original untouched and the temp file removed. After it, the original is restored; if even that
 //! fails the error says the original is in the Trash. The Trash move and the rename are two
 //! filesystem operations, so the sequence is **not atomic**: a process killed between them leaves
-//! the original in the Trash and the finished edit in a hidden `.folio-tmp` file beside it. Both
+//! the original in the Trash and the finished edit in a hidden `.kova-tmp` file beside it. Both
 //! are recoverable, and the crash test pins exactly that state.
 
 use std::fs;
@@ -115,7 +115,7 @@ impl Drop for TempFile {
 
 static TEMP_COUNTER: AtomicU64 = AtomicU64::new(0);
 
-/// `.name.folio-tmp-<pid>-<n>.ext`: hidden (scans skip it) and keeping the real extension.
+/// `.name.kova-tmp-<pid>-<n>.ext`: hidden (scans skip it) and keeping the real extension.
 fn temp_path_for(source: &Path) -> PathBuf {
     let stem = source
         .file_stem()
@@ -127,7 +127,7 @@ fn temp_path_for(source: &Path) -> PathBuf {
         .unwrap_or_default();
     let counter = TEMP_COUNTER.fetch_add(1, Ordering::Relaxed);
     let name = format!(
-        ".{stem}.folio-tmp-{}-{counter}.{extension}",
+        ".{stem}.kova-tmp-{}-{counter}.{extension}",
         std::process::id()
     );
     source.with_file_name(name)

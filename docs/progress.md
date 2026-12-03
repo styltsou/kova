@@ -1,4 +1,4 @@
-# Folio — Live Progress & Handoff
+# Kova — Live Progress & Handoff
 
 > **Purpose:** this file is the single handoff point for any agent or human picking up the work.
 > Update it after every meaningful task. Do not mark a task complete unless its checks actually
@@ -58,7 +58,7 @@ codecs, so each needs its own run:
       count comes from the search; live updates do not change it, F5 does.
 - Accepted limitation (human, 2026-12-03: nobody is expected to reach this scale; no work
   planned): above 10,000 folders live updates are off, so changes, including trash and edits made
-  in Folio, stay stale until F5, and changes made during the first search are not re-checked. The
+  in Kova, stay stale until F5, and changes made during the first search are not re-checked. The
   limit is checked only when watching starts.
 
 ## Video (2026-12-03, approved by the human)
@@ -181,7 +181,7 @@ See `docs/perf.md` ("Viewer: 100 MP").
 - Selection mode (see `docs/interaction.md`): plain click opens without checking; Ctrl+click checks; once anything is checked, plain clicks toggle and unchecked tiles show empty checks; Esc clears; viewing never selects.
 - (superseded wording) Plain click opens photos and folders; Ctrl/Shift+click selects. The repeat click of a
   double-click is ignored (`event.detail > 1`).
-- **Frameless window with Folio's own title bar** (`src/app/TitleBar.tsx`, same approach as
+- **Frameless window with Kova's own title bar** (`src/app/TitleBar.tsx`, same approach as
   Glade): `decorations: false`, drag by the bar, double-click maximizes, minimize/maximize/close
   buttons, edge resize via `window-resize-handles.tsx`. Capabilities added in
   `src-tauri/capabilities/default.json`. Window controls only render inside Tauri.

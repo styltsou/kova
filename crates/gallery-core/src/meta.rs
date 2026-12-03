@@ -13,7 +13,7 @@ use time::{Date, Month, PrimitiveDateTime, Time};
 use crate::error::{CoreError, CoreResult};
 use crate::model::ImageMeta;
 
-/// Read dimensions and the small subset of EXIF Folio needs for browsing.
+/// Read dimensions and the small subset of EXIF Kova needs for browsing.
 ///
 /// Dimensions are returned in display orientation: orientations 5–8 rotate the
 /// source by 90°, so width and height are swapped.

@@ -1,4 +1,4 @@
-//! What to show when Folio is launched with a file or folder ("Open with", `folio photo.jpg`).
+//! What to show when Kova is launched with a file or folder ("Open with", `kova photo.jpg`).
 //!
 //! Arguments come from the command line, a file manager, or a second launch forwarded to the
 //! running instance, so they are untrusted: each is resolved and validated here before anything
@@ -183,7 +183,7 @@ mod tests {
         let (_temp, root) = fixture();
         let photo = root.join("Trips 2024").join("beach day.jpg");
         let argv = [
-            "/usr/bin/folio".to_string(),
+            "/usr/bin/kova".to_string(),
             "--some-flag".to_string(),
             root.join("missing.jpg").display().to_string(),
             photo.display().to_string(),
@@ -192,6 +192,6 @@ mod tests {
         let target = launch_target_from_args(argv, None).expect("target");
 
         assert_eq!(target.file, Some(photo));
-        assert_eq!(launch_target_from_args(["/usr/bin/folio"], None), None);
+        assert_eq!(launch_target_from_args(["/usr/bin/kova"], None), None);
     }
 }

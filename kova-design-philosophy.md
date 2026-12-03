@@ -1,22 +1,22 @@
-# Folio --- Design Philosophy
+# Kova --- Design Philosophy
 
 > **A quiet, precise, beautifully crafted workspace for photography.**
 
 This document is the visual and interaction-design north star for
-**Folio**, a cross-platform desktop application for browsing and viewing
+**Kova**, a cross-platform desktop application for browsing and viewing
 local photographs. It is intended to accompany Benji Taylor's
 **Stageshow** design skill and guide design exploration, interface
 prototypes, product demos, and implementation decisions.
 
 It describes the product's design philosophy---not a replacement for
-Folio's product requirements, functional specifications, or technical
+Kova's product requirements, functional specifications, or technical
 architecture.
 
 ------------------------------------------------------------------------
 
 ## 1. The central idea
 
-Folio should feel like a product whose every detail has been considered.
+Kova should feel like a product whose every detail has been considered.
 
 The ambition is to combine:
 
@@ -31,7 +31,7 @@ The ambition is to combine:
     texture, emotion, and visual richness. The interface should make
     room for them.
 
-Folio is not a traditional photo-management interface, a generic file
+Kova is not a traditional photo-management interface, a generic file
 browser, or a web dashboard squeezed into a desktop window. It should
 feel like a considered creative workspace: calm and approachable, but
 precise and capable.
@@ -68,8 +68,8 @@ Look to Arc for:
 -   Small interaction details that make the product feel alive and
     considered.
 
-**Apply to Folio:** make folder navigation feel like an intentional part
-of Folio's identity. The sidebar should have a clear hierarchy, feel
+**Apply to Kova:** make folder navigation feel like an intentional part
+of Kova's identity. The sidebar should have a clear hierarchy, feel
 comfortable to use, and be collapsible without making the rest of the
 interface feel compromised.
 
@@ -83,7 +83,7 @@ Look to Craft for:
 -   A clear distinction between primary content and supporting controls.
 -   A consistent level of polish across ordinary and important states.
 
-**Apply to Folio:** give every layer of the interface a clear visual
+**Apply to Kova:** give every layer of the interface a clear visual
 role. Use typography and spacing to create hierarchy before reaching for
 boxes, dividers, colour, or decoration.
 
@@ -97,7 +97,7 @@ Look to these products for:
 -   Clear information hierarchy.
 -   A high standard of detail without unnecessary ornament.
 
-**Apply to Folio:** build a coherent visual system. Controls, menus,
+**Apply to Kova:** build a coherent visual system. Controls, menus,
 toolbars, dialogs, and navigation should feel like parts of the same
 product.
 
@@ -111,7 +111,7 @@ Look to Raycast for:
 -   A sense that the interface respects the speed and habits of desktop
     users.
 
-**Apply to Folio:** make interactions direct and predictable. Keyboard
+**Apply to Kova:** make interactions direct and predictable. Keyboard
 affordances should complement a polished visual interface, not replace
 discoverability.
 
@@ -120,13 +120,13 @@ discoverability.
 Do not copy the visual language of existing photo-management
 applications. They may be useful for understanding browsing patterns,
 metadata hierarchy, and image workflows, but they are **not** the
-aesthetic target for Folio.
+aesthetic target for Kova.
 
 ------------------------------------------------------------------------
 
 ## 3. Personality
 
-Folio should be:
+Kova should be:
 
   -----------------------------------------------------------------------
   Quality                             What it means
@@ -165,7 +165,7 @@ discipline of a serious desktop application.
 
 ### 4.1 Photography is the hero
 
-The photographs are the most expressive part of Folio.
+The photographs are the most expressive part of Kova.
 
 -   Give images generous, uninterrupted space.
 -   Keep interface chrome visually quiet.
@@ -265,7 +265,7 @@ application states.
 
 ## 5. Layout and composition
 
-Folio is a desktop application. Its layout should feel composed at real
+Kova is a desktop application. Its layout should feel composed at real
 desktop dimensions, not like a responsive website enlarged to fill a
 window.
 
@@ -399,7 +399,7 @@ A design is not finished until both themes feel intentional.
 
 ------------------------------------------------------------------------
 
-## 9. What Folio should avoid
+## 9. What Kova should avoid
 
 The following are anti-goals:
 
@@ -418,25 +418,25 @@ The following are anti-goals:
     reference.
 -   Copying the aesthetics of existing photo-management applications.
 
-Use references to develop taste and principles. Folio must have its own
+Use references to develop taste and principles. Kova must have its own
 identity.
 
 ------------------------------------------------------------------------
 
 ## 10. Working with Stageshow
 
-Stageshow is a companion craft tool, not Folio's design system and not a
+Stageshow is a companion craft tool, not Kova's design system and not a
 substitute for product design judgement.
 
-Use it to create **high-fidelity representations of Folio**: product
+Use it to create **high-fidelity representations of Kova**: product
 shots, interface vignettes, interaction demonstrations, feature
 illustrations, and motion studies. Its emphasis on a real-feeling
 product, deliberate framing, purposeful motion, and frame-by-frame
-rehearsal is aligned with the level of craft Folio should pursue.
+rehearsal is aligned with the level of craft Kova should pursue.
 
 ### What Stageshow should help us do
 
--   Make product demonstrations look like believable views into Folio.
+-   Make product demonstrations look like believable views into Kova.
 -   Show a small number of meaningful interface details rather than
     compressing an entire application into a tiny mock window.
 -   Create stills and animations with intentional composition.
@@ -446,11 +446,11 @@ rehearsal is aligned with the level of craft Folio should pursue.
 -   Use realistic window proportions, typography, spacing, icons, and
     interface density.
 -   Keep product demonstrations visually consistent with the actual
-    Folio interface.
+    Kova interface.
 
 ### What Stageshow should not decide
 
--   Folio's product requirements or information architecture.
+-   Kova's product requirements or information architecture.
 -   The actual application layout by itself.
 -   The final design system without review.
 -   Whether an interaction belongs in the product.
@@ -460,15 +460,15 @@ The real product should be the source of truth. Stageshow demonstrations
 should reflect the product---not invent a prettier but inconsistent
 version of it.
 
-### A useful Stageshow workflow for Folio
+### A useful Stageshow workflow for Kova
 
 For each demo or visual exploration:
 
 1.  **Choose the purpose.** Decide whether this is a still, an
     interaction demo, a motion study, or a product vignette.
-2.  **Choose one idea.** Show one meaningful part of Folio, not the
+2.  **Choose one idea.** Show one meaningful part of Kova, not the
     whole product at once.
-3.  **Set the look.** Use Folio's actual theme, typography, surfaces,
+3.  **Set the look.** Use Kova's actual theme, typography, surfaces,
     icons, and visual hierarchy.
 4.  **Plan the story.** Define the few beats the viewer needs to
     understand.
@@ -482,7 +482,7 @@ For each demo or visual exploration:
     individual frames, and correct alignment, clipping, timing, jumps,
     and awkward transitions.
 9.  **Compare against the real interface.** Ensure the demo has not
-    drifted away from Folio's design system.
+    drifted away from Kova's design system.
 
 Start small: one interaction, one product surface, one viewport. Build
 quality through iteration rather than attempting a complete product
@@ -497,7 +497,7 @@ Stageshow output.
 
 ### Product identity
 
--   [ ] Does this feel like Folio rather than a generic desktop app?
+-   [ ] Does this feel like Kova rather than a generic desktop app?
 -   [ ] Does it combine spatial clarity with visual refinement?
 -   [ ] Does it avoid copying any single reference product?
 
@@ -544,13 +544,13 @@ Stageshow output.
 -   [ ] Is the framing intentional?
 -   [ ] Does the motion have a cause?
 -   [ ] Have the frames been rehearsed and inspected?
--   [ ] Does the result accurately represent Folio?
+-   [ ] Does the result accurately represent Kova?
 
 ------------------------------------------------------------------------
 
 ## 12. Final north star
 
-Folio should be the kind of application where the quality is obvious
+Kova should be the kind of application where the quality is obvious
 without being loud.
 
 Its navigation should feel as thoughtfully spatial as Arc. Its
@@ -587,6 +587,6 @@ These are inspiration sources, not specifications to copy.
 -   [Kole Jain](https://www.kolejain.com/) --- composition and visual
     personality.
 
-*This document is a living design brief. Update it when Folio's visual
+*This document is a living design brief. Update it when Kova's visual
 language becomes more concrete, but preserve its central principles:
 restraint, clarity, cohesion, and care in the details.*

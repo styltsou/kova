@@ -297,6 +297,7 @@ export const useUIStore = create<UIState>()(
         }),
     }),
     {
+      // Preserve settings created before the Kova rename.
       name: "folio-ui",
       version: 4,
       storage: createJSONStorage(() => localStorage),

@@ -2,7 +2,7 @@ import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 
 /**
- * Thin wrappers over the native window. Folio draws its own title bar, so these are the only
+ * Thin wrappers over the native window. Kova draws its own title bar, so these are the only
  * places that talk to the window. Outside Tauri (tests, plain browser) every call is a no-op.
  */
 export const inNativeShell = (): boolean => isTauri();

@@ -137,7 +137,7 @@ export interface ExifDetails {
   iso: number | null;
 }
 
-/** What Folio was asked to open ("Open with", `folio photo.jpg`), resolved and validated in Rust. */
+/** What Kova was asked to open ("Open with", `kova photo.jpg`), resolved and validated in Rust. */
 export interface LaunchTarget {
   folder: string;
   /** The photo to show, when a photo rather than a folder was opened. */

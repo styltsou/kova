@@ -19,7 +19,7 @@ use std::process::Command;
 use common::*;
 use gallery_core::{EditState, Faults, SaveMode, SaveRequest, Stage, save_edit, save_with_faults};
 
-const CHILD_ENV: &str = "FOLIO_CRASH_TEST_SOURCE";
+const CHILD_ENV: &str = "KOVA_CRASH_TEST_SOURCE";
 const TEST_NAME: &str = "killed_mid_replace_leaves_the_original_in_the_trash_and_the_edit_on_disk";
 
 /// Dies the way a crash or `kill -9` would: no unwinding, no destructors, no cleanup.
@@ -97,7 +97,7 @@ fn killed_mid_replace_leaves_the_original_in_the_trash_and_the_edit_on_disk() {
 
 #[test]
 fn a_crash_before_the_original_is_touched_loses_nothing() {
-    if let Ok(source) = std::env::var("FOLIO_CRASH_EARLY_SOURCE") {
+    if let Ok(source) = std::env::var("KOVA_CRASH_EARLY_SOURCE") {
         let source = PathBuf::from(source);
         let request = SaveRequest {
             source: &source,
@@ -121,7 +121,7 @@ fn a_crash_before_the_original_is_touched_loses_nothing() {
             "--test-threads=1",
             "--nocapture",
         ])
-        .env("FOLIO_CRASH_EARLY_SOURCE", &source)
+        .env("KOVA_CRASH_EARLY_SOURCE", &source)
         .status()
         .expect("spawn child");
     assert!(!status.success());

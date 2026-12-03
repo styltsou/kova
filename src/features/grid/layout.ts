@@ -5,7 +5,7 @@ export const GRID_GAP = 8;
  */
 export const GRID_PADDING = 10;
 /**
- * The scroll container's reserved scrollbar gutter (see `.folio-scrollbar`) is the grid's right
+ * The scroll container's reserved scrollbar gutter (see `.kova-scrollbar`) is the grid's right
  * inset, so the tiles end 10px from the window edge exactly like they start 10px from the sidebar.
  */
 export const GRID_RIGHT_PADDING = 0;

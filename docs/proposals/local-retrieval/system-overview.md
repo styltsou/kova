@@ -7,7 +7,7 @@ The recommendations below are design proposals; no new dependencies or APIs have
 
 ## 1. Architectural intent
 
-Folio has two independent ways to use the same local files:
+Kova has two independent ways to use the same local files:
 
 - **Browse:** scan the open folder/tree and display what exists now.
 - **Retrieve:** query a persistent, optional index derived from explicitly enabled folders.
@@ -115,7 +115,7 @@ Tauri 2 uses system webviews; a successful Chrome demonstration does not verify 
 ## 6. Model and vector-storage recommendations
 
 **Model candidate:** EmbeddingGemma 2 with text and vision components. Google documents a shared
-embedding space and selective modality loading. Folio needs no audio encoder for the proposed scope.
+embedding space and selective modality loading. Kova needs no audio encoder for the proposed scope.
 [Google developer guide](https://developers.googleblog.com/embeddinggemma-2-the-developer-guide/)
 
 Model installation is a versioned bundle operation, not “download model_q4.onnx”. The ONNX export
@@ -165,7 +165,7 @@ construct native Windows paths by joining strings with `/`, globally lowercase p
 assume all filesystems on one OS have identical case sensitivity.
 
 Current launch resolution accepts folder arguments and the app forwards second launches. The Linux
-installer currently advertises image MIME types only; the interaction contract explicitly says Folio
+installer currently advertises image MIME types only; the interaction contract explicitly says Kova
 does not claim folders. Folder integration requires an approved contract change.
 
 | Platform | Later native acceptance work                                                                                            |

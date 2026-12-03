@@ -355,7 +355,7 @@ pub async fn reveal(path: String) -> ApiResult<()> {
     .map_err(ApiError::from)
 }
 
-/// The file or folder Folio was launched with ("Open with", `folio photo.jpg`), if any. Returned
+/// The file or folder Kova was launched with ("Open with", `kova photo.jpg`), if any. Returned
 /// once per run.
 #[tauri::command]
 pub fn launch_target(state: State<'_, AppState>) -> Option<LaunchTargetDto> {

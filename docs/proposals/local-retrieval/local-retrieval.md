@@ -21,7 +21,7 @@ Find a local photo by describing its contents, while keeping ordinary folders as
 Example queries include “a red bicycle outside a café”, “a screenshot of a terminal error”, and
 “snowy mountains beside a lake”. These are desired use cases, not claims about measured model quality.
 
-Folio continues to browse real folders immediately. Search uses an optional index of derived data;
+Kova continues to browse real folders immediately. Search uses an optional index of derived data;
 photos are never imported, copied, renamed, or modified by indexing. Removing that index loses search
 preparation, not photos or the ability to browse them.
 
@@ -38,7 +38,7 @@ made while the app is closed. No inference backend or detailed interaction is ap
 | Platform                                       | Ship Linux first; preserve boundaries for Windows/macOS                            | Proposed default                     |
 | Indexing                                       | Explicitly enabled folders, recursively; opt-in model download                     | Proposed default                     |
 | Search scope                                   | Current folder and subfolders by default; explicit “All searchable folders” option | Needs product confirmation           |
-| Background work                                | Runs while Folio is open; resumable after restart                                  | Proposed default                     |
+| Background work                                | Runs while Kova is open; resumable after restart                                  | Proposed default                     |
 | Similar-image queries                          | Later addition using the same index where compatible                               | Deferred                             |
 | Videos, audio, generated answers, OCR pipeline | Outside this release                                                               | Proposed exclusion                   |
 
@@ -53,7 +53,7 @@ estimates into performance promises until measured.
 - **Search scope:** the locations eligible for a particular query. Scope and indexing permission are
   separate: a query never authorizes indexing another folder.
 - **Updating:** reconciling the index with the filesystem, then preparing new or changed photos.
-- **Unavailable:** Folio cannot currently access a location. This does not establish that it was deleted.
+- **Unavailable:** Kova cannot currently access a location. This does not establish that it was deleted.
 
 Places, Pinned, and Recent remain navigation. Pinning a folder does not enable search there. Enabling
 search does not pin it or add a new source to All photos. All photos continues to mean the recursive
@@ -86,7 +86,7 @@ provided by another. A descendant still covered by an enabled parent must say so
 is different from excluding one child. Custom exclusions are a later feature.
 
 Explicitly enabling a new location may use the native folder picker. A remembered path does not bypass
-OS permissions. A root that moved or became inaccessible offers **Locate folder…**; Folio reconciles
+OS permissions. A root that moved or became inaccessible offers **Locate folder…**; Kova reconciles
 the replacement rather than assuming it contains the same files.
 
 ## 5. Query and result behavior
@@ -142,9 +142,9 @@ Indexing never automatically searches the rest of the machine for a moved file. 
 all enabled roots disappears from this search once its old location is reconciled. It becomes eligible
 again when its new location is enabled and discovered.
 
-## 7. Open folder with Folio
+## 7. Open folder with Kova
 
-Offer an OS-appropriate way to open a selected ordinary folder in Folio. Cold launch and an already
+Offer an OS-appropriate way to open a selected ordinary folder in Kova. Cold launch and an already
 running instance must produce the same validated open-folder request. Opening a folder this way
 does not download the model or enable indexing.
 

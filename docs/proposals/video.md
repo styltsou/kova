@@ -7,7 +7,7 @@ main goal. Nothing is built yet. The task plan for agents is in [`video-plan.md`
 ## 1. Summary
 
 Most photo folders also hold videos: phone clips next to the photos from the same day. Today
-Folio hides them, so a folder can look emptier than it is, and the user has to go to another app
+Kova hides them, so a folder can look emptier than it is, and the user has to go to another app
 to see a clip taken between two photos.
 
 **Video support** shows common video files in the grid next to the photos, gives them a real
@@ -19,7 +19,7 @@ for photos: a folder of videos must scroll as smoothly as a folder of photos, an
 must feel instant.
 
 It stays folder-first: no import, no library, no transcoding, no copies. If a file cannot be
-shown or played on this computer, Folio says so and offers to open it in the default app. It
+shown or played on this computer, Kova says so and offers to open it in the default app. It
 never fails silently.
 
 ## 2. What the user sees
@@ -92,9 +92,9 @@ Like YouTube's grid, resting the pointer on a video tile plays it in the tile.
 
 ### Opening from outside
 
-- Dropping a video on the window, or `folio clip.mp4`, opens its folder and shows the video, as
+- Dropping a video on the window, or `kova clip.mp4`, opens its folder and shows the video, as
   for photos.
-- Folio does **not** register itself for video types in the system's "Open with" lists. It is a
+- Kova does **not** register itself for video types in the system's "Open with" lists. It is a
   gallery, not a video player, and claiming those types would clutter those menus.
 
 ## 3. What does not change
@@ -167,7 +167,7 @@ cannot be (its bundled SQLite needs a C compiler for the target).
 
 | OS | Backend | Fast path before decoding |
 | --- | --- | --- |
-| Linux | GStreamer, in-process (`gstreamer-rs`): `uridecodebin` → scale → `appsink`, keyframe seek | freedesktop cache (`~/.cache/thumbnails`), which Folio already reads |
+| Linux | GStreamer, in-process (`gstreamer-rs`): `uridecodebin` → scale → `appsink`, keyframe seek | freedesktop cache (`~/.cache/thumbnails`), which Kova already reads |
 | Windows | Media Foundation (`IMFSourceReader` with keyframe seek and output scaling), through the `windows` crate | Explorer's thumbnail cache (`IShellItemImageFactory`, cache-only flag) |
 | macOS | AVFoundation (`AVAssetImageGenerator` with a maximum size and keyframe tolerance), through `objc2` | QuickLook (`QLThumbnailGenerator`), only if it measures faster than decoding |
 
@@ -200,7 +200,7 @@ The cost is three backends instead of one, two of them on systems the human cann
   (fade-ins, lens caps), try one later keyframe, never more.
 - **Decode straight to the largest bucket needed**, in the decoder when the backend can, and
   never decode audio.
-- Results go into **Folio's existing memory and disk thumbnail caches**, keyed by path, size and
+- Results go into **Kova's existing memory and disk thumbnail caches**, keyed by path, size and
   modification time like photos, so a second visit costs about 1 ms per tile.
 - Failures are remembered per file version, so a broken file is not retried on every scroll.
 - A hard **5 s timeout** per video. A stuck decoder costs one tile, not the queue.
@@ -232,7 +232,7 @@ Each OS's webview decides what it can play:
 | MKV | Depends on the codecs inside | Partly | No |
 
 That is why "can't be played here" with **Open in default app** is part of the first version and
-not polish. Folio will not transcode.
+not polish. Kova will not transcode.
 
 **This is the main risk.** Whether each webview streams video smoothly from a custom URI scheme
 with Range responses, including seeking, has to be proven in the real window **on each OS**
@@ -301,7 +301,7 @@ The exact waves, file ownership and contracts are in [`video-plan.md`](video-pla
 
 `docs/interaction.md`: video tiles (badge, placeholder), hover to play, R/E skipping videos,
 viewer keys for video (Space, Shift+←/→, M), no zoom on video, the can't-play state, Show videos
-and Play videos on hover in Settings, and that Folio does not claim video types.
+and Play videos on hover in Settings, and that Kova does not claim video types.
 
 `docs/decisions.md`: OS frameworks instead of bundled FFmpeg (with the measurements above), the
 in-house header readers, Range in `media://`, and the committed test clips.
@@ -320,7 +320,7 @@ in-house header readers, Range in `media://`, and the committed test clips.
 | Hover to play (requested by the human) | 400 ms rest, muted, loops, one at a time, a Settings switch, on by default |
 | Player controls | The webview's built-in controls for now; a custom bar later if they look out of place across the three OSes |
 | Seek keys | Shift+←/→ (5 s), keeping ←/→ for stepping |
-| Register Folio for video types in "Open with" | No |
+| Register Kova for video types in "Open with" | No |
 | View name | Keep "All photos" |
 
 ## 9. Not in scope

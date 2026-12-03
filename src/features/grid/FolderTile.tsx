@@ -51,7 +51,7 @@ export function FolderTile({
         "outline-none transition-[background-color,box-shadow] focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
         dimmed ? "bg-transparent hover:bg-muted/50" : "bg-muted/50 hover:bg-muted",
         selected
-          ? "ring-2 ring-inset ring-folio-accent"
+          ? "ring-2 ring-inset ring-kova-accent"
           : "ring-1 ring-inset ring-black/5 hover:ring-black/20 dark:ring-white/5 dark:hover:ring-white/20",
       )}
     >
@@ -59,7 +59,7 @@ export function FolderTile({
         className={cn(
           "size-9 shrink-0 transition-[color,opacity]",
           selected
-            ? "text-folio-accent"
+            ? "text-kova-accent"
             : "text-muted-foreground/55 group-hover:text-muted-foreground",
           dimClass,
         )}

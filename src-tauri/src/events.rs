@@ -30,7 +30,7 @@ pub fn edit_progress(app: &AppHandle, completed: usize, total: usize) {
     let _ = app.emit("edit-progress", EditProgressDto { completed, total });
 }
 
-/// A later launch ("Open with" while Folio is already running) forwarded to this window.
+/// A later launch ("Open with" while Kova is already running) forwarded to this window.
 pub fn open_target(app: &AppHandle, target: LaunchTargetDto) {
     let _ = app.emit("open-target", target);
 }

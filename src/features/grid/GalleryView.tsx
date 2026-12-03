@@ -750,7 +750,7 @@ export function GalleryView({
           <p className="mt-1 max-w-xs text-xs leading-5 text-muted-foreground">
             {allPhotos
               ? "Add photos or open a different folder."
-              : "Folio shows images directly inside the selected folder. Add photos or open a different folder."}
+              : "Kova shows images directly inside the selected folder. Add photos or open a different folder."}
           </p>
           <button
             type="button"
@@ -776,7 +776,7 @@ export function GalleryView({
         role="region"
         aria-labelledby="gallery-heading"
         aria-describedby="gallery-help"
-        className="folio-scrollbar min-h-0 flex-1 overflow-y-auto outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring/40"
+        className="kova-scrollbar min-h-0 flex-1 overflow-y-auto outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring/40"
       >
         <p id="gallery-help" className="sr-only">
           Use the arrow keys to move between items, Enter to open a folder or photo, Space to

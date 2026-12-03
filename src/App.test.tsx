@@ -562,7 +562,7 @@ describe("application shell", () => {
     const header = screen.getByRole("banner");
     expect(within(header).getByRole("heading", { level: 1, name: "Pictures" })).toBeInTheDocument();
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
-    expect(screen.queryByText("Folio")).not.toBeInTheDocument();
+    expect(screen.queryByText("Kova")).not.toBeInTheDocument();
 
     await user.click(within(header).getByRole("button", { name: "Pin this folder" }));
     expect(useUIStore.getState().pinnedFolders).toEqual([data.pictures]);
@@ -1516,7 +1516,7 @@ describe("open with", () => {
     expect(afterBrowsing.state.currentFolder).toBe(data.screenshots);
   });
 
-  it("opens the folder and shows the photo Folio was launched with", async () => {
+  it("opens the folder and shows the photo Kova was launched with", async () => {
     vi.mocked(launchTarget).mockResolvedValueOnce({
       folder: data.screenshots,
       file: `${data.screenshots}/shot.png`,

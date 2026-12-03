@@ -34,7 +34,7 @@ export function Toaster() {
               toast.action?.();
               dismiss(toast.id);
             }}
-            className="shrink-0 rounded-md px-2 py-1 font-medium text-folio-accent outline-none hover:bg-foreground/[0.07] focus-visible:ring-2 focus-visible:ring-ring/60"
+            className="shrink-0 rounded-md px-2 py-1 font-medium text-kova-accent outline-none hover:bg-foreground/[0.07] focus-visible:ring-2 focus-visible:ring-ring/60"
           >
             {toast.actionLabel}
           </button>

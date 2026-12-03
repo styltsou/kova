@@ -10,7 +10,7 @@ import type { LaunchTarget } from "@/types/gallery";
 const notify = (message: string) => useToastStore.getState().show({ kind: "info", message });
 
 /**
- * "Open with": show what Folio was launched with, and whatever a later launch forwards to this
+ * "Open with": show what Kova was launched with, and whatever a later launch forwards to this
  * window (the single-instance plugin hands it over instead of opening a second window).
  */
 export function useLaunchTarget(): void {
@@ -41,7 +41,7 @@ export function useLaunchTarget(): void {
       void listen<LaunchTarget>("open-target", (event) => {
         if (!cancelled) open(event.payload);
       }).then(keep);
-      // A drop with nothing Folio can show.
+      // A drop with nothing Kova can show.
       void listen("open-rejected", () => {
         if (!cancelled) notify("Drop a folder or a supported photo");
       }).then(keep);
