@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
-import { ImageTile } from "@/features/grid/ImageTile";
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import { ImageTile, THUMBNAIL_RETRY_DELAYS_MS } from "@/features/grid/ImageTile";
 import type { FileEntry } from "@/types/gallery";
 
 function entry(modifiedAtMs = 1): FileEntry {
@@ -29,6 +29,7 @@ function image(): HTMLImageElement {
 }
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
 });
 
@@ -54,9 +55,37 @@ describe("ImageTile", () => {
     expect(image()).toHaveClass("opacity-100");
   });
 
-  it("shows a placeholder when the thumbnail fails", () => {
+  it("retries a thumbnail that failed while scrolling, and shows it", () => {
+    // Fast scrolling drops queued thumbnail jobs; a tile still on screen gets that as an error.
+    vi.useFakeTimers();
     render(tile());
+    const first = image().getAttribute("src");
+    fireEvent.error(image());
+    expect(screen.queryByText("Preview unavailable")).not.toBeInTheDocument();
+
+    act(() => vi.advanceTimersByTime(THUMBNAIL_RETRY_DELAYS_MS[0]));
+    expect(image().getAttribute("src")).not.toBe(first);
+    fireEvent.load(image());
+    expect(image()).toHaveClass("opacity-100");
+  });
+
+  it("shows a placeholder once every retry has failed", () => {
+    vi.useFakeTimers();
+    render(tile());
+    for (const delay of THUMBNAIL_RETRY_DELAYS_MS) {
+      fireEvent.error(image());
+      expect(screen.queryByText("Preview unavailable")).not.toBeInTheDocument();
+      act(() => vi.advanceTimersByTime(delay));
+    }
     fireEvent.error(image());
     expect(screen.getByText("Preview unavailable")).toBeInTheDocument();
+  });
+
+  it("does not retry after the tile is gone", () => {
+    vi.useFakeTimers();
+    const { unmount } = render(tile());
+    fireEvent.error(image());
+    unmount();
+    expect(vi.getTimerCount()).toBe(0);
   });
 });

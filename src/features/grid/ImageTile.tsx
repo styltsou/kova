@@ -1,10 +1,18 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { MouseEvent } from "react";
 import { ImageOff } from "lucide-react";
 import { thumbnailUrl, thumbnailBucket } from "@/lib/urls";
 import { SelectionCheck } from "@/features/grid/SelectionCheck";
 import { cn } from "@/lib/utils";
 import type { FileEntry, ImageMeta } from "@/types/gallery";
+
+/**
+ * Delays before retrying a thumbnail that failed. When you scroll fast, Rust drops queued
+ * thumbnail jobs for tiles that have left the screen; a tile still mounted (or mounted again)
+ * can receive that drop as an error. Its retry is not dropped, because by then it is reported
+ * as visible. A thumbnail that fails every time shows "Preview unavailable".
+ */
+export const THUMBNAIL_RETRY_DELAYS_MS = [400, 1500] as const;
 
 interface ImageTileProps {
   entry: FileEntry;
@@ -40,12 +48,29 @@ export function ImageTile({
   const [status, setStatus] = useState<{ src: string; value: "loaded" | "failed" } | null>(null);
   const loaded = status?.src === src && status.value === "loaded";
   const failed = status?.src === src && status.value === "failed";
+  const [retry, setRetry] = useState<{ src: string; count: number } | null>(null);
+  const retries = retry?.src === src ? retry.count : 0;
+  // The query only makes the webview request again; Rust ignores it.
+  const imgSrc = retries > 0 ? `${src}&retry=${retries}` : src;
+  const retryTimer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(retryTimer.current), []);
+
   const imgRef = useCallback(
     (img: HTMLImageElement | null) => {
       if (img?.complete && img.naturalWidth > 0) setStatus({ src, value: "loaded" });
     },
     [src],
   );
+
+  const handleError = () => {
+    const delay = THUMBNAIL_RETRY_DELAYS_MS[retries];
+    if (delay === undefined) {
+      setStatus({ src, value: "failed" });
+      return;
+    }
+    window.clearTimeout(retryTimer.current);
+    retryTimer.current = window.setTimeout(() => setRetry({ src, count: retries + 1 }), delay);
+  };
 
   return (
     <button
@@ -73,14 +98,16 @@ export function ImageTile({
         </span>
       ) : (
         <img
+          // A retry mounts a fresh <img>, so the webview really requests it again.
+          key={imgSrc}
           ref={imgRef}
-          src={src}
+          src={imgSrc}
           alt=""
           draggable={false}
           decoding="async"
           loading="lazy"
           onLoad={() => setStatus({ src, value: "loaded" })}
-          onError={() => setStatus({ src, value: "failed" })}
+          onError={handleError}
           className={cn(
             "size-full object-cover transition-opacity duration-150",
             loaded ? "opacity-100" : "opacity-0",
