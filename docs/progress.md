@@ -66,8 +66,13 @@ codecs, so each needs its own run:
 Spec `docs/proposals/video.md`, tasks `docs/proposals/video-plan.md`. Linux, Windows and macOS.
 
 - [x] T0: blueprint, decisions, AGENTS.md and this file updated.
-- [ ] Wave 1: T1 media kinds and shared contract.
-- [ ] Wave 2: T2 Range in `media://`, T3 header readers, T4 frame crate + Linux backend, T5 viewer.
+- [x] Wave 1: T1 media kinds and shared contract (2026-12-03).
+- [x] Wave 2: T2 Range in `media://`, T3 header readers, T5 viewer (2026-12-03). T3 checked
+      against ffmpeg-made H.264 MP4, HEVC MOV, VP9 WebM, MKV, a rotated clip and `moov` at the end.
+      Without a Range header, `media://` answers 206 with the first 4 MiB: Tauri's protocol
+      responder cannot stream a body. Chunk size not yet measured in WebKitGTK.
+- [ ] T4 frame crate + Linux backend: waiting for `libgstreamer1.0-dev` and
+      `libgstreamer-plugins-base1.0-dev` to be installed.
 - [ ] Gate: the human plays and seeks H.264 MP4, HEVC MOV and VP9 WebM on Linux.
 - [ ] Wave 3: T6 video thumbnails, T7 grid tiles + settings, T9 Windows backend, T10 macOS backend.
 - [ ] Wave 4: T8 hover to play.
