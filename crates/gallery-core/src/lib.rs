@@ -16,6 +16,7 @@ pub mod scan;
 pub mod thumbs;
 pub mod trash;
 pub mod tree;
+pub mod video;
 pub mod watcher;
 
 pub use details::{ExifDetails, read_details};
@@ -28,7 +29,7 @@ pub use media::{
 };
 pub use meta::{MetadataCache, load_metadata, load_metadata_with_progress, read_meta};
 pub use model::{
-    FileEntry, FolderEntry, FolderListing, FolderSummary, ImageKind, ImageMeta, SortDirection,
+    FileEntry, FolderEntry, FolderListing, FolderSummary, ImageMeta, MediaKind, SortDirection,
     SortKey, SortOptions, SpecialDirs,
 };
 pub use save::{

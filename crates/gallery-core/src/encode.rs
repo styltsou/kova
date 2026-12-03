@@ -21,7 +21,7 @@ use little_exif::metadata::Metadata;
 
 use crate::error::{CoreError, CoreResult};
 use crate::meta::{modified_at_ms, read_meta};
-use crate::model::ImageKind;
+use crate::model::MediaKind;
 use crate::thumbs::apply_orientation;
 use crate::trash;
 
@@ -37,7 +37,7 @@ const XMP_NAMESPACE: &[u8] = b"http://ns.adobe.com/xap/1.0/\0";
 pub struct Source {
     /// Canonical path of the file.
     pub path: PathBuf,
-    pub kind: ImageKind,
+    pub kind: MediaKind,
     pub image: DynamicImage,
     pub icc: Option<Vec<u8>>,
     /// The raw XMP packet (with its namespace header). Carried over for JPEG only.
@@ -48,19 +48,26 @@ pub struct Source {
 
 /// Validate an edit source and return its path: a plain, supported image file, not a symlink.
 /// GIF is refused because editing would flatten an animation.
-pub fn validate_source(path: &Path) -> CoreResult<(PathBuf, ImageKind)> {
+pub fn validate_source(path: &Path) -> CoreResult<(PathBuf, MediaKind)> {
     let canonical = trash::validate(path)?;
     let kind = canonical
         .extension()
         .and_then(|extension| extension.to_str())
-        .and_then(ImageKind::from_extension)
+        .and_then(MediaKind::from_extension)
         .ok_or_else(|| CoreError::UnsupportedFormat("not a supported image".into()))?;
-    if kind == ImageKind::Gif {
+    if kind.is_video() {
+        return Err(videos_cant_be_edited());
+    }
+    if kind == MediaKind::Gif {
         return Err(CoreError::UnsupportedFormat(
             "editing GIF images is not supported".into(),
         ));
     }
     Ok((canonical, kind))
+}
+
+pub(crate) fn videos_cant_be_edited() -> CoreError {
+    CoreError::UnsupportedFormat("videos can't be edited".into())
 }
 
 pub fn load_source(path: &Path) -> CoreResult<Source> {
@@ -88,7 +95,7 @@ pub fn load_source(path: &Path) -> CoreResult<Source> {
     let image = DynamicImage::from_decoder(decoder)
         .map_err(|error| CoreError::CorruptImage(error.to_string()))?;
 
-    let xmp = if kind == ImageKind::Jpeg {
+    let xmp = if kind == MediaKind::Jpeg {
         fs::read(&canonical)
             .ok()
             .and_then(|bytes| read_jpeg_xmp(&bytes))
@@ -110,7 +117,7 @@ pub fn load_source(path: &Path) -> CoreResult<Source> {
 /// Encode `image` into a brand-new file at `path` (it must not exist) and fsync it.
 pub fn encode_to_file(
     image: &DynamicImage,
-    kind: ImageKind,
+    kind: MediaKind,
     icc: Option<&[u8]>,
     jpeg_quality: u8,
     path: &Path,
@@ -133,14 +140,14 @@ pub fn encode_to_file(
     }
 
     match kind {
-        ImageKind::Jpeg => {
+        MediaKind::Jpeg => {
             let encoder = with_icc!(JpegEncoder::new_with_quality(&mut writer, jpeg_quality));
             image
                 .to_rgb8()
                 .write_with_encoder(encoder)
                 .map_err(encode_error)?;
         }
-        ImageKind::Png => {
+        MediaKind::Png => {
             let encoder = with_icc!(PngEncoder::new_with_quality(
                 &mut writer,
                 CompressionType::Default,
@@ -148,7 +155,7 @@ pub fn encode_to_file(
             ));
             image.write_with_encoder(encoder).map_err(encode_error)?;
         }
-        ImageKind::WebP => {
+        MediaKind::WebP => {
             let encoder = with_icc!(WebPEncoder::new_lossless(&mut writer));
             let converted = if image.color().has_alpha() {
                 DynamicImage::ImageRgba8(image.to_rgba8())
@@ -159,11 +166,11 @@ pub fn encode_to_file(
                 .write_with_encoder(encoder)
                 .map_err(encode_error)?;
         }
-        ImageKind::Tiff => {
+        MediaKind::Tiff => {
             let encoder = with_icc!(TiffEncoder::new(&mut writer));
             image.write_with_encoder(encoder).map_err(encode_error)?;
         }
-        ImageKind::Bmp => {
+        MediaKind::Bmp => {
             let converted = if image.color().has_alpha() {
                 DynamicImage::ImageRgba8(image.to_rgba8())
             } else {
@@ -173,10 +180,13 @@ pub fn encode_to_file(
                 .write_with_encoder(BmpEncoder::new(&mut writer))
                 .map_err(encode_error)?;
         }
-        ImageKind::Gif => {
+        MediaKind::Gif => {
             return Err(CoreError::UnsupportedFormat(
                 "editing GIF images is not supported".into(),
             ));
+        }
+        MediaKind::Mp4 | MediaKind::Mov | MediaKind::WebM | MediaKind::Mkv => {
+            return Err(videos_cant_be_edited());
         }
     }
 

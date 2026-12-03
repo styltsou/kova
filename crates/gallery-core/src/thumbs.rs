@@ -17,7 +17,7 @@ use percent_encoding::{AsciiSet, CONTROLS, utf8_percent_encode};
 
 use crate::error::{CoreError, ErrorCode};
 use crate::meta::{modified_at_ms, read_meta};
-use crate::model::ImageKind;
+use crate::model::MediaKind;
 use crate::scan::canonicalize_file;
 
 pub const THUMB_BUCKETS: [u32; 2] = [256, 512];
@@ -256,6 +256,12 @@ impl ThumbnailService {
 
         let canonical = canonicalize_file(path)?;
         let kind = extension_kind(&canonical)?;
+        if kind.is_video() {
+            // Video thumbnails arrive with task T6.
+            return Err(CoreError::UnsupportedFormat(
+                "video thumbnails are not available yet".into(),
+            ));
+        }
         let metadata = fs::metadata(&canonical)?;
         let mtime = modified_at_ms(&metadata);
         let size = metadata.len();
@@ -536,12 +542,12 @@ pub(crate) fn apply_orientation(image: DynamicImage, orientation: u8) -> Dynamic
     }
 }
 
-fn extension_kind(path: &Path) -> Result<ImageKind, CoreError> {
+fn extension_kind(path: &Path) -> Result<MediaKind, CoreError> {
     let extension = path
         .extension()
         .map(|extension| extension.to_string_lossy())
         .unwrap_or_default();
-    ImageKind::from_extension(&extension)
+    MediaKind::from_extension(&extension)
         .ok_or_else(|| CoreError::UnsupportedFormat("unsupported image extension".into()))
 }
 

@@ -10,6 +10,12 @@ export interface SortOptions {
 }
 
 export type ImageKind = "jpeg" | "png" | "webp" | "gif" | "bmp" | "tiff";
+export type VideoKind = "mp4" | "mov" | "webm" | "mkv";
+export type MediaKind = ImageKind | VideoKind;
+
+export function isVideoKind(kind: MediaKind): kind is VideoKind {
+  return kind === "mp4" || kind === "mov" || kind === "webm" || kind === "mkv";
+}
 
 export interface FolderEntry {
   path: string;
@@ -27,7 +33,7 @@ export interface FileEntry {
   name: string;
   size: number;
   modifiedAtMs: number;
-  kind: ImageKind;
+  kind: MediaKind;
 }
 
 export interface FolderListing {
@@ -42,6 +48,10 @@ export interface ImageMeta {
   height: number;
   orientation: number;
   dateTakenMs: number | null;
+  /** Video only. */
+  durationMs?: number;
+  /** Video only: "h264", "hevc", "vp8", "vp9", "av1", or the raw tag. */
+  codec?: string;
 }
 
 export interface SpecialDirs {
@@ -145,7 +155,7 @@ export interface LaunchTarget {
 }
 
 /** `[dir id, file name, size in bytes, modified ms, kind]` */
-export type TreeRow = [number, string, number, number, ImageKind];
+export type TreeRow = [number, string, number, number, MediaKind];
 
 export type TreeLiveOffReason = "tooManyFolders" | "watchLimit" | "error";
 

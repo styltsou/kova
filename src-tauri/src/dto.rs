@@ -1,6 +1,6 @@
 use gallery_core::{
     CoreError, CoreResult, CropRect, EditState, ExifDetails, FileEntry, FolderEntry, FolderListing,
-    FolderSummary, ImageKind, ImageMeta, SaveMode, SortDirection, SortKey, SortOptions,
+    FolderSummary, ImageMeta, MediaKind, SaveMode, SortDirection, SortKey, SortOptions,
     SpecialDirs, Transform, TreeImage, TreeSort,
 };
 use serde::{Deserialize, Serialize};
@@ -124,14 +124,18 @@ fn file_dto(file: FileEntry) -> Option<FileEntryDto> {
     })
 }
 
-fn kind_str(kind: ImageKind) -> &'static str {
+fn kind_str(kind: MediaKind) -> &'static str {
     match kind {
-        ImageKind::Jpeg => "jpeg",
-        ImageKind::Png => "png",
-        ImageKind::WebP => "webp",
-        ImageKind::Gif => "gif",
-        ImageKind::Bmp => "bmp",
-        ImageKind::Tiff => "tiff",
+        MediaKind::Jpeg => "jpeg",
+        MediaKind::Png => "png",
+        MediaKind::WebP => "webp",
+        MediaKind::Gif => "gif",
+        MediaKind::Bmp => "bmp",
+        MediaKind::Tiff => "tiff",
+        MediaKind::Mp4 => "mp4",
+        MediaKind::Mov => "mov",
+        MediaKind::WebM => "webm",
+        MediaKind::Mkv => "mkv",
     }
 }
 
@@ -143,6 +147,10 @@ pub struct ImageMetaDto {
     pub height: u32,
     pub orientation: u8,
     pub date_taken_ms: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub duration_ms: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub codec: Option<String>,
 }
 
 impl ImageMetaDto {
@@ -153,6 +161,8 @@ impl ImageMetaDto {
             height: meta.height,
             orientation: meta.orientation,
             date_taken_ms: meta.date_taken_ms,
+            duration_ms: meta.duration_ms,
+            codec: meta.codec,
         })
     }
 }
@@ -485,13 +495,41 @@ mod tests {
     use serde_json::json;
 
     #[test]
+    fn video_kinds_serialize_to_their_lowercase_names() {
+        assert_eq!(kind_str(MediaKind::Mp4), "mp4");
+        assert_eq!(kind_str(MediaKind::Mov), "mov");
+        assert_eq!(kind_str(MediaKind::WebM), "webm");
+        assert_eq!(kind_str(MediaKind::Mkv), "mkv");
+    }
+
+    #[test]
+    fn image_meta_omits_video_fields_when_absent() {
+        let meta = |duration_ms, codec| ImageMeta {
+            path: "/a/b.jpg".into(),
+            width: 1,
+            height: 2,
+            orientation: 1,
+            date_taken_ms: None,
+            duration_ms,
+            codec,
+        };
+        let image = ImageMetaDto::from_core(meta(None, None)).expect("dto");
+        let value = serde_json::to_value(image).expect("json");
+        assert!(value.get("durationMs").is_none() && value.get("codec").is_none());
+        let video = ImageMetaDto::from_core(meta(Some(42_000), Some("h264".into()))).expect("dto");
+        let value = serde_json::to_value(video).expect("json");
+        assert_eq!(value["durationMs"], 42_000);
+        assert_eq!(value["codec"], "h264");
+    }
+
+    #[test]
     fn tree_rows_are_tuples_in_contract_order() {
         let row = tree_row(&TreeImage {
             dir: 3,
             name: "a.webp".into(),
             size: 10,
             modified_at_ms: 20,
-            kind: ImageKind::WebP,
+            kind: MediaKind::WebP,
             date_taken_ms: None,
         });
         assert_eq!(

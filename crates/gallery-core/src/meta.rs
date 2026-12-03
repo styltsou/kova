@@ -11,13 +11,32 @@ use rusqlite::{Connection, OptionalExtension, params};
 use time::{Date, Month, PrimitiveDateTime, Time};
 
 use crate::error::{CoreError, CoreResult};
-use crate::model::ImageMeta;
+use crate::model::{ImageMeta, MediaKind};
+use crate::video::read_video_info;
 
 /// Read dimensions and the small subset of EXIF Kova needs for browsing.
 ///
 /// Dimensions are returned in display orientation: orientations 5–8 rotate the
 /// source by 90°, so width and height are swapped.
 pub fn read_meta(path: &Path) -> CoreResult<ImageMeta> {
+    if let Some(kind) = path
+        .extension()
+        .and_then(|extension| extension.to_str())
+        .and_then(MediaKind::from_extension)
+        .filter(|kind| kind.is_video())
+    {
+        let info = read_video_info(path, kind)?;
+        return Ok(ImageMeta {
+            path: path.to_path_buf(),
+            width: info.width,
+            height: info.height,
+            orientation: 1,
+            date_taken_ms: info.created_ms,
+            duration_ms: info.duration_ms,
+            codec: info.codec,
+        });
+    }
+
     let dimensions =
         imagesize::size(path).map_err(|error| CoreError::MetadataFailed(error.to_string()))?;
 
@@ -55,6 +74,8 @@ pub fn read_meta(path: &Path) -> CoreResult<ImageMeta> {
         height,
         orientation,
         date_taken_ms,
+        duration_ms: None,
+        codec: None,
     })
 }
 
@@ -158,6 +179,8 @@ impl MetadataCache {
                         height: row.get::<_, u32>(1)?,
                         orientation: row.get::<_, u8>(2)?,
                         date_taken_ms: row.get::<_, Option<i64>>(3)?,
+                        duration_ms: None,
+                        codec: None,
                     })
                 },
             )

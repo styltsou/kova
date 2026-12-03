@@ -46,6 +46,21 @@ export interface UIState {
   settingsOpen: boolean;
   pinnedFolders: string[];
   recentFolders: string[];
+  /** Show videos in folders and All photos. */
+  showVideos: boolean;
+  /** Play a muted preview when the pointer rests on a video tile. */
+  playVideosOnHover: boolean;
+  /** The viewer's volume, 0..1. Previews are always muted. */
+  videoVolume: number;
+  /** The viewer's mute. */
+  videoMuted: boolean;
+  /** Set by a hover preview when its tile is clicked, read and cleared by the viewer. Transient. */
+  videoResume: { path: string; timeMs: number } | null;
+  setShowVideos: (show: boolean) => void;
+  setPlayVideosOnHover: (play: boolean) => void;
+  setVideoVolume: (volume: number) => void;
+  setVideoMuted: (muted: boolean) => void;
+  setVideoResume: (resume: { path: string; timeMs: number } | null) => void;
   toggleSidebar: () => void;
   setTheme: (theme: ThemeMode) => void;
   setSettingsOpen: (open: boolean) => void;
@@ -107,6 +122,11 @@ export const INITIAL_UI_STATE = {
   settingsOpen: false,
   pinnedFolders: [] as string[],
   recentFolders: [] as string[],
+  showVideos: true,
+  playVideosOnHover: true,
+  videoVolume: 1,
+  videoMuted: false,
+  videoResume: null as { path: string; timeMs: number } | null,
 };
 
 export function clampThumbnailSize(size: number): number {
@@ -121,6 +141,12 @@ export const useUIStore = create<UIState>()(
   persist(
     (set) => ({
       ...INITIAL_UI_STATE,
+      setShowVideos: (showVideos) => set({ showVideos }),
+      setPlayVideosOnHover: (playVideosOnHover) => set({ playVideosOnHover }),
+      setVideoVolume: (volume) =>
+        set({ videoVolume: Number.isFinite(volume) ? Math.min(1, Math.max(0, volume)) : 1 }),
+      setVideoMuted: (videoMuted) => set({ videoMuted }),
+      setVideoResume: (videoResume) => set({ videoResume }),
       toggleSidebar: () => set((state) => ({ sidebarCollapsed: !state.sidebarCollapsed })),
       setTheme: (theme) => set({ theme }),
       setSettingsOpen: (settingsOpen) => set({ settingsOpen }),
@@ -299,7 +325,7 @@ export const useUIStore = create<UIState>()(
     {
       // Preserve settings created before the Kova rename.
       name: "folio-ui",
-      version: 4,
+      version: 5,
       storage: createJSONStorage(() => localStorage),
       partialize: (state) => ({
         sidebarCollapsed: state.sidebarCollapsed,
@@ -315,14 +341,23 @@ export const useUIStore = create<UIState>()(
         currentFolder: state.restoreFolder,
         pinnedFolders: state.pinnedFolders,
         recentFolders: state.recentFolders,
+        showVideos: state.showVideos,
+        playVideosOnHover: state.playVideosOnHover,
+        videoVolume: state.videoVolume,
+        videoMuted: state.videoMuted,
       }),
-      // Version 3 added the All photos settings and 4 the layout; everything saved earlier is kept.
+      // Version 3 added the All photos settings, 4 the layout and 5 the video settings; everything
+      // saved earlier is kept.
       migrate: (persisted) => ({
         viewMode: INITIAL_UI_STATE.viewMode,
         treeSortKey: INITIAL_UI_STATE.treeSortKey,
         treeSortDirection: INITIAL_UI_STATE.treeSortDirection,
         groupByFolder: INITIAL_UI_STATE.groupByFolder,
         layout: INITIAL_UI_STATE.layout,
+        showVideos: INITIAL_UI_STATE.showVideos,
+        playVideosOnHover: INITIAL_UI_STATE.playVideosOnHover,
+        videoVolume: INITIAL_UI_STATE.videoVolume,
+        videoMuted: INITIAL_UI_STATE.videoMuted,
         ...(persisted as Partial<UIState>),
       }),
       merge: (persisted, current) => {

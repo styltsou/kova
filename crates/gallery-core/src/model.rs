@@ -1,16 +1,20 @@
 use std::path::PathBuf;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ImageKind {
+pub enum MediaKind {
     Jpeg,
     Png,
     WebP,
     Gif,
     Bmp,
     Tiff,
+    Mp4,
+    Mov,
+    WebM,
+    Mkv,
 }
 
-impl ImageKind {
+impl MediaKind {
     pub fn from_extension(extension: &str) -> Option<Self> {
         match extension.to_ascii_lowercase().as_str() {
             "jpg" | "jpeg" => Some(Self::Jpeg),
@@ -19,6 +23,10 @@ impl ImageKind {
             "gif" => Some(Self::Gif),
             "bmp" => Some(Self::Bmp),
             "tif" | "tiff" => Some(Self::Tiff),
+            "mp4" | "m4v" => Some(Self::Mp4),
+            "mov" => Some(Self::Mov),
+            "webm" => Some(Self::WebM),
+            "mkv" => Some(Self::Mkv),
             _ => None,
         }
     }
@@ -31,7 +39,15 @@ impl ImageKind {
             Self::Gif => "image/gif",
             Self::Bmp => "image/bmp",
             Self::Tiff => "image/tiff",
+            Self::Mp4 => "video/mp4",
+            Self::Mov => "video/quicktime",
+            Self::WebM => "video/webm",
+            Self::Mkv => "video/x-matroska",
         }
+    }
+
+    pub fn is_video(self) -> bool {
+        matches!(self, Self::Mp4 | Self::Mov | Self::WebM | Self::Mkv)
     }
 }
 
@@ -41,7 +57,7 @@ pub struct FileEntry {
     pub name: String,
     pub size: u64,
     pub modified_at_ms: u64,
-    pub kind: ImageKind,
+    pub kind: MediaKind,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -110,6 +126,10 @@ pub struct ImageMeta {
     pub height: u32,
     pub orientation: u8,
     pub date_taken_ms: Option<i64>,
+    /// Video only.
+    pub duration_ms: Option<u64>,
+    /// Video only: "h264", "hevc", "vp8", "vp9", "av1", or the raw tag.
+    pub codec: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -120,4 +140,43 @@ pub struct SpecialDirs {
     pub desktop: Option<PathBuf>,
     pub downloads: Option<PathBuf>,
     pub documents: Option<PathBuf>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn video_extensions_map_in_every_case() {
+        for (extension, kind) in [
+            ("mp4", MediaKind::Mp4),
+            ("MP4", MediaKind::Mp4),
+            ("m4v", MediaKind::Mp4),
+            ("M4V", MediaKind::Mp4),
+            ("mov", MediaKind::Mov),
+            ("MOV", MediaKind::Mov),
+            ("webm", MediaKind::WebM),
+            ("WebM", MediaKind::WebM),
+            ("mkv", MediaKind::Mkv),
+            ("MKV", MediaKind::Mkv),
+        ] {
+            assert_eq!(
+                MediaKind::from_extension(extension),
+                Some(kind),
+                "{extension}"
+            );
+            assert!(kind.is_video());
+        }
+        assert_eq!(MediaKind::from_extension("avi"), None);
+        assert!(!MediaKind::Jpeg.is_video());
+        assert!(!MediaKind::Gif.is_video());
+    }
+
+    #[test]
+    fn video_mime_types() {
+        assert_eq!(MediaKind::Mp4.mime_type(), "video/mp4");
+        assert_eq!(MediaKind::Mov.mime_type(), "video/quicktime");
+        assert_eq!(MediaKind::WebM.mime_type(), "video/webm");
+        assert_eq!(MediaKind::Mkv.mime_type(), "video/x-matroska");
+    }
 }

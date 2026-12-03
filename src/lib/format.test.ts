@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { formatAperture, formatCamera, formatFocalLength, formatShutter } from "@/lib/format";
+import {
+  formatAperture,
+  formatCamera,
+  formatDuration,
+  formatFocalLength,
+  formatShutter,
+} from "@/lib/format";
 
 describe("exposure formatting", () => {
   it("formats aperture", () => {
@@ -28,5 +34,24 @@ describe("exposure formatting", () => {
     expect(formatCamera(null, "Pixel 8")).toBe("Pixel 8");
     expect(formatCamera("Sony", null)).toBe("Sony");
     expect(formatCamera(null, null)).toBeNull();
+  });
+});
+
+describe("formatDuration", () => {
+  it("formats minutes and seconds, adding hours only when needed", () => {
+    expect(formatDuration(0)).toBe("0:00");
+    expect(formatDuration(42_000)).toBe("0:42");
+    expect(formatDuration(59_999)).toBe("0:59");
+    expect(formatDuration(60_000)).toBe("1:00");
+    expect(formatDuration(3_599_000)).toBe("59:59");
+    expect(formatDuration(3_600_000)).toBe("1:00:00");
+    expect(formatDuration(3_790_000)).toBe("1:03:10");
+    expect(formatDuration(36_000_000)).toBe("10:00:00");
+  });
+
+  it("shows 0:00 for negative, NaN and infinite values", () => {
+    expect(formatDuration(-5000)).toBe("0:00");
+    expect(formatDuration(Number.NaN)).toBe("0:00");
+    expect(formatDuration(Number.POSITIVE_INFINITY)).toBe("0:00");
   });
 });

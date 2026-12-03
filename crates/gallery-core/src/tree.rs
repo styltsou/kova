@@ -16,7 +16,7 @@ use std::thread;
 use std::time::{Duration, Instant, UNIX_EPOCH};
 
 use crate::error::{CoreError, CoreResult};
-use crate::model::{ImageKind, SortDirection, SortKey, SortOptions};
+use crate::model::{MediaKind, SortDirection, SortKey, SortOptions};
 use crate::scan::{canonicalize_directory, natural_name_order};
 
 const PROGRESS_INTERVAL: Duration = Duration::from_millis(100);
@@ -56,7 +56,7 @@ pub struct TreeImage {
     pub name: String,
     pub size: u64,
     pub modified_at_ms: u64,
-    pub kind: ImageKind,
+    pub kind: MediaKind,
     pub date_taken_ms: Option<i64>,
 }
 
@@ -336,7 +336,7 @@ fn read_one_dir(skipped: &AtomicUsize, path: &Path, id: u32) -> (Vec<TreeImage>,
         let Some(kind) = Path::new(name)
             .extension()
             .and_then(|extension| extension.to_str())
-            .and_then(ImageKind::from_extension)
+            .and_then(MediaKind::from_extension)
         else {
             continue;
         };
@@ -788,6 +788,20 @@ mod tests {
     }
 
     #[test]
+    fn lists_videos_in_the_tree() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let root = temp.path();
+        touch(root, "a/clip.MP4");
+        touch(root, "a/b/take.mkv");
+        touch(root, "photo.jpg");
+
+        let listing = scan(root, &TreeOptions::default());
+        let mut names = relative_names(&listing);
+        names.sort();
+        assert_eq!(names, ["a/b/take.mkv", "a/clip.MP4", "photo.jpg"]);
+    }
+
+    #[test]
     fn walks_nested_folders_to_depth_five() {
         let temp = tempfile::tempdir().expect("tempdir");
         let root = temp.path();
@@ -926,7 +940,7 @@ mod tests {
                 name: name.into(),
                 size,
                 modified_at_ms: modified,
-                kind: ImageKind::Jpeg,
+                kind: MediaKind::Jpeg,
                 date_taken_ms: taken,
             };
         TreeListing {

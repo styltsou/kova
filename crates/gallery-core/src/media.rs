@@ -20,7 +20,7 @@ use lru::LruCache;
 
 use crate::error::{CoreError, CoreResult};
 use crate::meta::{modified_at_ms, read_meta};
-use crate::model::ImageKind;
+use crate::model::MediaKind;
 use crate::scan::canonicalize_file;
 use crate::thumbs::apply_orientation;
 
@@ -60,7 +60,7 @@ pub fn decode_key(encoded: &str) -> CoreResult<PathBuf> {
 
 struct Validated {
     path: PathBuf,
-    kind: ImageKind,
+    kind: MediaKind,
     size: u64,
 }
 
@@ -70,8 +70,15 @@ fn validate(path: &Path) -> CoreResult<Validated> {
     let kind = canonical
         .extension()
         .and_then(|extension| extension.to_str())
-        .and_then(ImageKind::from_extension)
+        .and_then(MediaKind::from_extension)
         .ok_or_else(|| CoreError::UnsupportedFormat("not a supported image extension".into()))?;
+
+    if kind.is_video() {
+        // Range streaming arrives with task T2.
+        return Err(CoreError::UnsupportedFormat(
+            "video playback is not available yet".into(),
+        ));
+    }
 
     let size = fs::metadata(&canonical)?.len();
     if size > MAX_MEDIA_BYTES {
@@ -90,7 +97,7 @@ fn validate(path: &Path) -> CoreResult<Validated> {
 /// Whether the webview should be handed a rendition instead of the original bytes. Decided from
 /// the file header only, so it never decodes pixels.
 fn needs_rendition(file: &Validated) -> bool {
-    if file.kind == ImageKind::Tiff {
+    if file.kind == MediaKind::Tiff {
         return true;
     }
     imagesize::size(&file.path)
@@ -104,7 +111,7 @@ pub const RENDITION_MIN_EDGE: u32 = 4_096;
 
 /// Decode (at a reduced JPEG scale where possible), rotate upright, cap the long edge at
 /// [`MAX_NATIVE_EDGE`], and re-encode.
-fn render(path: &Path, kind: ImageKind) -> CoreResult<MediaFile> {
+fn render(path: &Path, kind: MediaKind) -> CoreResult<MediaFile> {
     let orientation = read_meta(path).map(|meta| meta.orientation).unwrap_or(1);
 
     // Ask for at least RENDITION_MIN_EDGE on the long side, proportionally on the short side.

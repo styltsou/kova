@@ -1,6 +1,6 @@
 import { act, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { ImageKind, TreeMessage, TreeRow } from "@/types/gallery";
+import type { MediaKind, TreeMessage, TreeRow } from "@/types/gallery";
 import { applyTreeMessage, initialTreeState, type TreeState } from "./tree-store";
 
 vi.mock("@/lib/bindings", () => ({
@@ -19,7 +19,7 @@ const row = (dir: number, name: string, size = 1): TreeRow => [
   name,
   size,
   100,
-  "jpeg" as ImageKind,
+  "jpeg" as MediaKind,
 ];
 
 function run(messages: TreeMessage[], from: TreeState = initialTreeState()): TreeState {

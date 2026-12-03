@@ -4,7 +4,7 @@ use std::time::UNIX_EPOCH;
 
 use crate::error::{CoreError, CoreResult};
 use crate::model::{
-    FileEntry, FolderEntry, FolderListing, FolderSummary, ImageKind, SortDirection, SortKey,
+    FileEntry, FolderEntry, FolderListing, FolderSummary, MediaKind, SortDirection, SortKey,
     SortOptions, SpecialDirs,
 };
 
@@ -108,7 +108,7 @@ pub fn scan_folder(path: &Path, sort: SortOptions) -> CoreResult<FolderListing> 
             continue;
         }
 
-        let Some(kind) = ImageKind::from_extension(
+        let Some(kind) = MediaKind::from_extension(
             entry
                 .path()
                 .extension()
@@ -173,7 +173,7 @@ pub fn summarize_folder(path: &Path) -> CoreResult<FolderSummary> {
                 .path()
                 .extension()
                 .and_then(|extension| extension.to_str())
-                .and_then(ImageKind::from_extension)
+                .and_then(MediaKind::from_extension)
                 .is_some()
         {
             summary.images += 1;
@@ -214,6 +214,28 @@ mod tests {
 
     fn write_file(dir: &Path, name: &str, bytes: &[u8]) {
         fs::write(dir.join(name), bytes).expect("fixture file");
+    }
+
+    #[test]
+    fn folders_list_and_count_videos_with_photos() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let root = temp.path();
+        write_file(root, "a.jpg", b"x");
+        write_file(root, "b.MP4", b"");
+        write_file(root, "c.m4v", b"");
+        write_file(root, "d.mov", b"");
+        write_file(root, "e.webm", b"");
+        write_file(root, "f.mkv", b"");
+        write_file(root, "g.avi", b"");
+
+        let summary = summarize_folder(root).expect("summary");
+        assert_eq!(summary.images, 6);
+
+        let listing = scan_folder(root, SortOptions::default()).expect("scan");
+        let mut kinds: Vec<_> = listing.images.iter().map(|file| file.kind).collect();
+        kinds.sort_by_key(|kind| *kind as u8);
+        assert_eq!(listing.images.len(), 6);
+        assert_eq!(kinds.iter().filter(|kind| kind.is_video()).count(), 5);
     }
 
     #[test]

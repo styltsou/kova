@@ -18,19 +18,24 @@ use image::{DynamicImage, GrayImage, ImageReader, RgbImage};
 use jpeg_decoder::{Decoder, PixelFormat};
 
 use crate::error::{CoreError, CoreResult};
-use crate::model::ImageKind;
+use crate::model::MediaKind;
 
 /// Decode `path` so the result is at least `min_width × min_height` when the source is that big
 /// (and the full image when it is not). The orientation is the *stored* one: callers apply EXIF
 /// orientation afterwards, and a minimum that must hold for either orientation should be square.
 pub fn decode_at_least(
     path: &Path,
-    kind: ImageKind,
+    kind: MediaKind,
     min_width: u32,
     min_height: u32,
     lift_limits: bool,
 ) -> CoreResult<DynamicImage> {
-    if kind == ImageKind::Jpeg
+    if kind.is_video() {
+        return Err(CoreError::UnsupportedFormat(
+            "videos can't be decoded as images".into(),
+        ));
+    }
+    if kind == MediaKind::Jpeg
         && let Some(image) = scaled_jpeg(path, min_width, min_height)
     {
         return Ok(image);
@@ -156,7 +161,7 @@ mod tests {
         let path = temp.path().join("big.jpg");
         photo(&path, 2000, 1600);
 
-        let image = decode_at_least(&path, ImageKind::Jpeg, 256, 256, false).expect("decode");
+        let image = decode_at_least(&path, MediaKind::Jpeg, 256, 256, false).expect("decode");
 
         // 1/4 scale is 500 × 400; 1/8 would be 250 × 200, too small for 256.
         assert_eq!(image.dimensions(), (500, 400));
@@ -169,11 +174,11 @@ mod tests {
         photo(&path, 1600, 400);
 
         // Half scale would be 800 × 200: the height would fall short of 256, so full scale.
-        let image = decode_at_least(&path, ImageKind::Jpeg, 256, 256, false).expect("decode");
+        let image = decode_at_least(&path, MediaKind::Jpeg, 256, 256, false).expect("decode");
         assert_eq!(image.dimensions(), (1600, 400));
 
         // A request both sides of 1/4 scale can cover does use it.
-        let image = decode_at_least(&path, ImageKind::Jpeg, 300, 100, false).expect("decode");
+        let image = decode_at_least(&path, MediaKind::Jpeg, 300, 100, false).expect("decode");
         assert_eq!(image.dimensions(), (400, 100));
     }
 
@@ -183,7 +188,7 @@ mod tests {
         let path = temp.path().join("match.jpg");
         photo(&path, 800, 600);
 
-        let fast = decode_at_least(&path, ImageKind::Jpeg, 200, 200, false).expect("fast");
+        let fast = decode_at_least(&path, MediaKind::Jpeg, 200, 200, false).expect("fast");
         let reference = full_decode(&path, false).expect("full").resize_exact(
             fast.width(),
             fast.height(),
@@ -202,7 +207,7 @@ mod tests {
         let path = temp.path().join("small.jpg");
         photo(&path, 300, 200);
 
-        let image = decode_at_least(&path, ImageKind::Jpeg, 512, 512, false).expect("decode");
+        let image = decode_at_least(&path, MediaKind::Jpeg, 512, 512, false).expect("decode");
 
         assert_eq!(image.dimensions(), (300, 200));
     }
@@ -215,7 +220,7 @@ mod tests {
             .save(&path)
             .expect("grey jpeg");
 
-        let image = decode_at_least(&path, ImageKind::Jpeg, 125, 60, false).expect("decode");
+        let image = decode_at_least(&path, MediaKind::Jpeg, 125, 60, false).expect("decode");
 
         assert_eq!(image.dimensions(), (125, 63));
         assert!(matches!(image, DynamicImage::ImageLuma8(_)));
@@ -230,7 +235,7 @@ mod tests {
         std::fs::write(&path, &bytes[..bytes.len() * 2 / 3]).expect("truncate");
 
         // Either the lenient full decoder recovers it or a typed error comes back; never a panic.
-        match decode_at_least(&path, ImageKind::Jpeg, 200, 200, false) {
+        match decode_at_least(&path, MediaKind::Jpeg, 200, 200, false) {
             Ok(image) => assert_eq!(image.dimensions(), (800, 600)),
             Err(error) => assert!(matches!(
                 error.code(),
@@ -245,7 +250,7 @@ mod tests {
         let path = temp.path().join("plain.png");
         photo(&path, 640, 480);
 
-        let image = decode_at_least(&path, ImageKind::Png, 100, 100, false).expect("decode");
+        let image = decode_at_least(&path, MediaKind::Png, 100, 100, false).expect("decode");
 
         assert_eq!(image.dimensions(), (640, 480));
     }

@@ -3,6 +3,16 @@ export interface Breadcrumb {
   path: string;
 }
 
+/** 42_000 -> "0:42", 3_790_000 -> "1:03:10". Negative or NaN -> "0:00". */
+export function formatDuration(ms: number): string {
+  const totalSeconds = Number.isFinite(ms) && ms > 0 ? Math.floor(ms / 1000) : 0;
+  const hours = Math.floor(totalSeconds / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  const seconds = totalSeconds % 60;
+  const two = (value: number) => String(value).padStart(2, "0");
+  return hours > 0 ? `${hours}:${two(minutes)}:${two(seconds)}` : `${minutes}:${two(seconds)}`;
+}
+
 export function basename(path: string): string {
   const normalized = path.replace(/\/+$/, "");
   if (!normalized) return "/";

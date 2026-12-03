@@ -11,7 +11,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use crate::error::{CoreError, CoreResult};
-use crate::model::ImageKind;
+use crate::model::MediaKind;
 
 /// Identifies one trashed file so it can be restored.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -49,7 +49,7 @@ pub(crate) fn validate(path: &Path) -> CoreResult<PathBuf> {
     }
     path.extension()
         .and_then(|extension| extension.to_str())
-        .and_then(ImageKind::from_extension)
+        .and_then(MediaKind::from_extension)
         .ok_or_else(|| CoreError::UnsupportedFormat("only images can be trashed".into()))?;
 
     // Canonicalize the folder, keep the file name: the file itself is not a symlink here.
@@ -184,6 +184,18 @@ mod tests {
 
         restore(&receipt).expect("restore");
         assert_eq!(fs::read(&path).expect("restored"), b"original-bytes");
+    }
+
+    #[test]
+    fn a_video_trashes_and_restores() {
+        let fixture = Fixture::new();
+        let path = fixture.file("clip.mp4", b"video-bytes");
+
+        let receipt = trash_image(&path).expect("trash");
+        assert!(!path.exists());
+
+        restore(&receipt).expect("restore");
+        assert_eq!(fs::read(&path).expect("restored"), b"video-bytes");
     }
 
     #[test]

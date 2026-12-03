@@ -35,7 +35,7 @@ use crate::encode::{
 };
 use crate::error::{CoreError, CoreResult};
 use crate::meta::{modified_at_ms, read_meta};
-use crate::model::ImageKind;
+use crate::model::MediaKind;
 use crate::trash::{TrashReceipt, restore, trash_image};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -184,20 +184,24 @@ fn copy_candidates(source: &Path) -> impl Iterator<Item = PathBuf> + '_ {
     })
 }
 
-fn image_format(kind: ImageKind) -> ImageFormat {
+fn image_format(kind: MediaKind) -> ImageFormat {
     match kind {
-        ImageKind::Jpeg => ImageFormat::Jpeg,
-        ImageKind::Png => ImageFormat::Png,
-        ImageKind::WebP => ImageFormat::WebP,
-        ImageKind::Gif => ImageFormat::Gif,
-        ImageKind::Bmp => ImageFormat::Bmp,
-        ImageKind::Tiff => ImageFormat::Tiff,
+        MediaKind::Jpeg => ImageFormat::Jpeg,
+        MediaKind::Png => ImageFormat::Png,
+        MediaKind::WebP => ImageFormat::WebP,
+        MediaKind::Gif => ImageFormat::Gif,
+        MediaKind::Bmp => ImageFormat::Bmp,
+        MediaKind::Tiff => ImageFormat::Tiff,
+        // Videos never reach the encoder: `validate_source` refuses them first.
+        MediaKind::Mp4 | MediaKind::Mov | MediaKind::WebM | MediaKind::Mkv => {
+            unreachable!("videos are refused before saving")
+        }
     }
 }
 
 /// Prove the temp file is a complete image of the expected format and size, with no stale EXIF
 /// rotation left in it.
-fn validate_output(path: &Path, kind: ImageKind, size: (u32, u32)) -> CoreResult<()> {
+fn validate_output(path: &Path, kind: MediaKind, size: (u32, u32)) -> CoreResult<()> {
     let invalid = |reason: &str| {
         CoreError::SaveFailed(format!(
             "The edited image was not valid ({reason}), so nothing was changed."

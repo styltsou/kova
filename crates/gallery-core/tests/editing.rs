@@ -191,6 +191,29 @@ fn gifs_symlinks_folders_and_corrupt_files_are_refused_cleanly() {
 }
 
 #[test]
+fn videos_are_refused_by_save_and_rotate() {
+    let fixture = Fixture::new();
+    let clip = fixture.path("clip.mp4");
+    fs::write(&clip, b"").expect("clip");
+    let before = fixture.names();
+
+    for mode in [SaveMode::Copy, SaveMode::Replace] {
+        let error = save_edit(&request(&clip, rotate_cw(), mode)).expect_err("refused");
+        assert_eq!(error.code(), ErrorCode::UnsupportedFormat);
+        assert!(error.to_string().contains("videos can't be edited"));
+    }
+
+    let results = rotate_images(&[clip.clone()], true, |_, _| {});
+    assert_eq!(results.len(), 1);
+    assert_eq!(
+        results[0].1.as_ref().expect_err("refused").code(),
+        ErrorCode::UnsupportedFormat
+    );
+    assert_eq!(fixture.names(), before);
+    assert!(read_meta(&clip).is_err(), "video metadata is T3's job");
+}
+
+#[test]
 fn an_edit_that_changes_nothing_is_refused() {
     let fixture = Fixture::new();
     let source = fixture.path("same.png");

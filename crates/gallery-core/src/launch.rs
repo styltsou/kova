@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use percent_encoding::percent_decode_str;
 
 use crate::error::{CoreError, CoreResult};
-use crate::model::ImageKind;
+use crate::model::MediaKind;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LaunchTarget {
@@ -66,7 +66,7 @@ pub fn resolve_launch_target(argument: &str, cwd: Option<&Path>) -> CoreResult<L
     canonical
         .extension()
         .and_then(|extension| extension.to_str())
-        .and_then(ImageKind::from_extension)
+        .and_then(MediaKind::from_extension)
         .ok_or_else(|| CoreError::UnsupportedFormat("not a supported image".into()))?;
     let folder = canonical
         .parent()
