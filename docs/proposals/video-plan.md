@@ -452,7 +452,7 @@ after scroll; only one preview at a time; leave stops and clears `src`; an unpla
 not retried; click hands over `videoResume`; the setting turns it off; keyboard focus never
 starts a preview.
 
-### T9. Windows backend — hard
+### T9. Windows backend — hard — written, not run on Windows
 
 Wave 3 or later, needs T4. Owns: `crates/video-frames/src/mf.rs` (new),
 `crates/video-frames/Cargo.toml` (the `[target.'cfg(windows)'.dependencies]` section only).
@@ -470,7 +470,7 @@ Wave 3 or later, needs T4. Owns: `crates/video-frames/src/mf.rs` (new),
    `#[cfg(windows)]` and run against T4's fixtures. Until they have run on Windows (CI or a real
    machine), `docs/progress.md` says "built, not run on Windows".
 
-### T10. macOS backend — hard
+### T10. macOS backend — hard — written, not run on macOS
 
 Wave 3 or later, needs T4. Owns: `crates/video-frames/src/avf.rs` (new),
 `crates/video-frames/Cargo.toml` (the `[target.'cfg(target_os = "macos")'.dependencies]` section

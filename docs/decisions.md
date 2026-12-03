@@ -493,3 +493,24 @@ Ubuntu, and Kova works without them). Bundling GStreamer in the AppImage with
 off still gets a working app with placeholders for the affected videos. On Fedora, which codecs
 libav decodes depends on the installed FFmpeg build. `bun run install:local` installs no system
 packages.
+
+## 2026-12-04 — Windows and macOS frame backends, written without those systems
+
+**Decision:** Both backends are in `crates/video-frames` (`mf.rs`, `avf.rs`) and count as "built,
+not run" until someone runs their tests on the real system.
+
+- **Windows:** the video processor's rotation is switched off and Kova rotates the frame itself.
+  Blocking Media Foundation calls cannot be interrupted, so each decode runs on a short-lived
+  thread that is abandoned on cancel or timeout (at most 32 alive). The pixel handling is in
+  `pixels.rs` and is tested on Linux.
+- **macOS:** both seek tolerances are infinite, so the frame may be a keyframe *after* the target,
+  unlike the contract and Linux. `cached` returns nothing; QuickLook waits for measurements.
+
+**Context:** The human asked for T9 and T10 now, with friends testing later.
+
+**Alternatives considered:** Waiting until a test machine exists. A zero "after" tolerance on
+macOS (rejected for now: the allowed window can then hold no frame).
+
+**Consequences:** Expect fixes after the first real run. New dependencies, for their own target
+only: `windows` on Windows; the `objc2` family and `block2` on macOS.
+

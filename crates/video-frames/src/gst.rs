@@ -115,7 +115,12 @@ impl Pipeline {
             .build()
             .map_err(|_| FrameError::Unsupported)?;
         let convert = make("videoconvert")?;
-        let scale = make("videoscale")?;
+        // Without borders: when the scaled height is not a whole number, videoscale would keep the
+        // exact aspect ratio by painting a black line along one edge.
+        let scale = gst::ElementFactory::make("videoscale")
+            .property("add-borders", false)
+            .build()
+            .map_err(|_| FrameError::Unsupported)?;
         let fit = gst::ElementFactory::make("capsfilter")
             .property(
                 "caps",
@@ -181,7 +186,8 @@ impl Pipeline {
         self.wait_async_done(&bus, cancel, deadline)?;
 
         if at_ms > 0 {
-            let mut target = gst::ClockTime::from_mseconds(at_ms);
+            // Capped (at about 49 days) because ClockTime panics outside its nanosecond range.
+            let mut target = gst::ClockTime::from_mseconds(at_ms.min(u64::from(u32::MAX)));
             if let Some(duration) = self.pipeline.query_duration::<gst::ClockTime>() {
                 // Past the end there is no frame to find; land on the last keyframe instead.
                 if target >= duration {

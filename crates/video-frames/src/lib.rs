@@ -1,17 +1,23 @@
 //! Decode one thumbnail frame from a video file with the OS's own video framework.
 //!
-//! One interface ([`FrameBackend`]) and one backend per OS: GStreamer on Linux (`gst.rs`).
-//! Windows (Media Foundation) and macOS (AVFoundation) backends are added later; until then
-//! [`platform_backend`] returns `None` there. This crate depends on nothing in Kova and never
-//! on Tauri.
+//! One interface ([`FrameBackend`]) and one backend per OS: GStreamer on Linux (`gst.rs`),
+//! Media Foundation on Windows (`mf.rs`) and AVFoundation on macOS (`avf.rs`). On any other OS
+//! [`platform_backend`] returns `None`. This crate depends on nothing in Kova and never on Tauri.
 
 use std::fmt;
 use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
+#[cfg(target_os = "macos")]
+mod avf;
 #[cfg(target_os = "linux")]
 mod gst;
+#[cfg(windows)]
+mod mf;
+/// Pixel-buffer helpers for the Windows backend; also built for tests so they run anywhere.
+#[cfg(any(windows, test))]
+mod pixels;
 
 /// One decoded frame.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -73,7 +79,15 @@ pub fn platform_backend() -> Option<Arc<dyn FrameBackend>> {
     {
         gst::backend()
     }
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(windows)]
+    {
+        mf::backend()
+    }
+    #[cfg(target_os = "macos")]
+    {
+        avf::backend()
+    }
+    #[cfg(not(any(target_os = "linux", windows, target_os = "macos")))]
     {
         None
     }

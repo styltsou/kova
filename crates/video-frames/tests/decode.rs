@@ -255,3 +255,35 @@ fn many_decodes_in_parallel_all_succeed() {
         }
     });
 }
+
+#[test]
+fn scaled_frames_have_no_black_border() {
+    // Sizes where the scaled height is not a whole number, including the ones thumbnails ask for.
+    for max_edge in [101, 150, 228, 301, 456] {
+        for &Clip { name, .. } in CLIPS {
+            let frame = decode(name, 0, max_edge).unwrap_or_else(|e| panic!("{name}: {e}"));
+            let (width, height) = (frame.width as usize, frame.height as usize);
+            let black = |x: usize, y: usize| {
+                let at = (y * width + x) * 4;
+                frame.rgba[at..at + 3].iter().all(|&channel| channel < 8)
+            };
+            let edges = [
+                ("top", (0..width).all(|x| black(x, 0))),
+                ("bottom", (0..width).all(|x| black(x, height - 1))),
+                ("left", (0..height).all(|y| black(0, y))),
+                ("right", (0..height).all(|y| black(width - 1, y))),
+            ];
+            for (side, is_black) in edges {
+                assert!(
+                    !is_black,
+                    "{name} at {max_edge} ({width}x{height}) has a black {side} edge"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn a_seek_target_beyond_the_clock_range_still_gives_a_frame() {
+    decode("h264.mp4", u64::MAX, 128).expect("the last keyframe");
+}

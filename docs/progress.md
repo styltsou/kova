@@ -122,7 +122,21 @@ Spec `docs/proposals/video.md`, tasks `docs/proposals/video-plan.md`. Linux, Win
 - [x] `.deb` and `.rpm` require the GStreamer base and good plugins and recommend the codec
       packages (2026-12-04). Not yet tried on a fresh Ubuntu or Fedora system.
 - [ ] AppImage: no GStreamer plugins are bundled; decide before a release.
-- [ ] T9 Windows and T10 macOS frame backends, T11 measurements.
+- [x] T9 Windows and T10 macOS frame backends written (2026-12-04): **built, not run on Windows
+      or macOS.** `cargo check` and `cargo clippy` pass for `x86_64-pc-windows-msvc` and
+      `aarch64-apple-darwin` from Linux; nothing has been linked. Testing steps for friends are in
+      `docs/video-backend-testing.md`.
+- [ ] Windows, unverified: rotation of portrait clips, the Explorer thumbnail cache, the GPU path
+      (a software fallback hides its failures), error codes for missing codecs, network shares,
+      HDR colour.
+- [ ] macOS, unverified: error codes for WebM/MKV, which keyframe is returned, cancel latency,
+      HDR colour, Intel Macs (target not checked).
+- [ ] Windows N editions without the Media Feature Pack lack `mfplat.dll`; the whole app would
+      likely fail to start. Delay-load it or require the pack before a Windows release.
+- [ ] T11 measurements.
+- [x] Two Linux backend bugs found while writing T9, reproduced and fixed (2026-12-04): a 1 px
+      black edge on some scaled thumbnails, and a panic for an absurd seek target. Thumbnails
+      already in the cache keep the line until their file changes or the cache is cleared.
 - Seen while testing: launched from a terminal into the All photos view, the tree listing did
   not reach "ready" in the test window. Not reproduced in Folders view; check in the human's
   normal session.
