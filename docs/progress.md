@@ -71,8 +71,6 @@ Spec `docs/proposals/video.md`, tasks `docs/proposals/video-plan.md`. Linux, Win
       against ffmpeg-made H.264 MP4, HEVC MOV, VP9 WebM, MKV, a rotated clip and `moov` at the end.
       Without a Range header, `media://` answers 206 with the first 4 MiB: Tauri's protocol
       responder cannot stream a body. Chunk size not yet measured in WebKitGTK.
-- [ ] T4 frame crate + Linux backend: waiting for `libgstreamer1.0-dev` and
-      `libgstreamer-plugins-base1.0-dev` to be installed.
 - [ ] Gate: the human plays and seeks H.264 MP4, HEVC MOV and VP9 WebM on Linux.
       **Failed on 2026-12-03, by design of WebKitGTK, not a codec problem.** Logged with
       `GST_DEBUG`: WebKit's media player refuses custom schemes (`isProtocolAllowed: media
@@ -89,6 +87,15 @@ Spec `docs/proposals/video.md`, tasks `docs/proposals/video-plan.md`. Linux, Win
       `/var/tmp/WebKit-Media-*` file (on disk, deleted afterwards), so opening a large video
       writes that much to disk; not avoidable from the page (`preload="metadata"` is upgraded by
       `play()`).
+- [x] T13 player controls ported from mnemee and T8 hover to play (2026-12-03). Full required
+      checks pass (typecheck, lint, 280 frontend tests, build, fmt, workspace clippy, all Rust
+      tests). In the native window, H.264+AAC MP4 (`moov` at the end), 4K HEVC MOV, VP9 WebM,
+      H.264 MKV and a rotated portrait MP4 all reach `PLAYING`. Not yet judged by eye: the player
+      bar's look, fullscreen, the hover preview's feel.
+- [ ] T4 + T6 video thumbnails: blocked until `libgstreamer1.0-dev` and
+      `libgstreamer-plugins-base1.0-dev` are installed. Until then video tiles show the film
+      placeholder.
+- [ ] T9 Windows and T10 macOS frame backends, T11 measurements.
 - Seen while testing: launched from a terminal into the All photos view, the tree listing did
   not reach "ready" in the test window. Not reproduced in Folders view; check in the human's
   normal session.
