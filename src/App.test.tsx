@@ -12,6 +12,7 @@ import {
   openTree,
   rotateImages,
   saveEdit,
+  specialDirs,
   trashImages,
   undoFileActions,
 } from "@/lib/bindings";
@@ -37,6 +38,7 @@ const data = vi.hoisted(() => {
       home: "/home/user",
       desktop: null,
       downloads: null,
+      documents: "/home/user/Documents",
     },
     listings: {
       [pictures]: {
@@ -227,6 +229,27 @@ async function findHeading(name: string) {
 }
 
 describe("application shell", () => {
+  it("fills Recent with five eligible folders when newer folders are hidden", async () => {
+    renderApp();
+    await findHeading("Pictures");
+    act(() => {
+      const store = useUIStore.getState();
+      for (let i = 1; i <= 6; i++) store.recordFolderOpened(`/home/user/Folder${i}`);
+      store.recordFolderOpened("/home/user/Pinned");
+      store.togglePinned("/home/user/Pinned");
+      store.recordFolderOpened("/home/user");
+      store.recordFolderOpened(data.pictures);
+    });
+    const nav = screen.getByRole("navigation", { name: "Library navigation" });
+    const section = within(nav).getByRole("heading", { name: "Recent" }).closest("section")!;
+    for (let i = 2; i <= 6; i++) {
+      expect(within(section).getByRole("button", { name: `Folder${i}` })).toBeInTheDocument();
+    }
+    expect(within(section).queryByRole("button", { name: "Folder1" })).not.toBeInTheDocument();
+    expect(within(section).queryByRole("button", { name: "Pinned" })).not.toBeInTheDocument();
+    expect(within(section).queryByRole("button", { name: "Pictures" })).not.toBeInTheDocument();
+  });
+
   it("removes a recent folder without navigating and adds it again when reopened", async () => {
     const user = renderApp();
     await findHeading("Pictures");
@@ -398,7 +421,7 @@ describe("application shell", () => {
       .getAllByRole("button")
       .map((button) => button.textContent?.trim())
       .filter(Boolean);
-    expect(placeLabels).toEqual(["Home", "Pictures", "Screenshots"]);
+    expect(placeLabels).toEqual(["Home", "Pictures", "Screenshots", "Documents"]);
 
     expect(screen.queryByText(/nothing leaves your machine/i)).not.toBeInTheDocument();
     // Only the top is inset, matching the grid's padding; the panel sits flush against the
@@ -408,6 +431,14 @@ describe("application shell", () => {
       paddingLeft: "0px",
       paddingBottom: "0px",
     });
+  });
+
+  it("omits Documents from Places when it is unavailable", async () => {
+    vi.mocked(specialDirs).mockResolvedValueOnce({ ...data.dirs, documents: null });
+    renderApp();
+    await findHeading("Pictures");
+    const nav = screen.getByRole("navigation", { name: "Library navigation" });
+    expect(within(nav).queryByRole("button", { name: "Documents" })).not.toBeInTheDocument();
   });
 
   it("collapses and expands the sidebar", async () => {

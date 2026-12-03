@@ -217,6 +217,9 @@ P0:
 P1:
 
 -   Animated GIF playback.
+-   Video (approved 2026-12-03): MP4 / M4V, MOV, WebM, MKV. Thumbnail,
+    duration, hover-to-play in the grid and playback in the viewer, on
+    Linux, Windows and macOS; no editing. See `docs/proposals/video.md`.
 
 Out of scope for v1:
 
@@ -224,7 +227,6 @@ Out of scope for v1:
 -   AVIF
 -   RAW camera formats
 -   SVG
--   Video
 -   PDF
 
 Unsupported files must not crash the app. They should either be excluded
@@ -267,6 +269,9 @@ explicitly enables a future "show unsupported files" feature.
 -   Single-instance behavior.
 -   All photos view: every supported image under the open folder, at any depth,
     grouped by folder or continuous (see `docs/proposals/all-photos.md`).
+-   Video support: video files listed with photos, real thumbnails,
+    duration, muted hover-to-play in the grid, playback in the viewer
+    (see `docs/proposals/video.md`).
 
 ## 2.5 Explicit non-goals
 
@@ -284,7 +289,7 @@ Do not implement:
 -   Batch move/copy.
 -   AI image search.
 -   Duplicate detection.
--   Video browsing.
+-   Video editing, trimming, transcoding, or frame export.
 -   RAW processing.
 -   Cross-platform UI in v1.
 
@@ -692,6 +697,13 @@ ownership clear.
 -   `rusqlite` for metadata cache.
 -   `tokio` for async orchestration where needed.
 -   Dedicated bounded worker pool for CPU-heavy image operations.
+-   Video frames for thumbnails (crate `crates/video-frames`, one backend
+    per OS, in-process): GStreamer on Linux (`gstreamer`,
+    `gstreamer-app`, `gstreamer-video`), Media Foundation and the Shell
+    thumbnail cache on Windows (`windows`), AVFoundation on macOS
+    (`objc2` bindings). No bundled FFmpeg. Video duration, size,
+    rotation and date come from Folio's own MP4/MOV and EBML header
+    readers in `gallery-core`.
 
 The agent must verify crate compatibility and current APIs before adding
 dependencies. Prefer fewer libraries when one well-supported library can
@@ -732,6 +744,8 @@ sudo apt install -y \
   wget \
   file \
   libxdo-dev \
+  libgstreamer1.0-dev \
+  libgstreamer-plugins-base1.0-dev \
   libssl-dev \
   libayatana-appindicator3-dev \
   librsvg2-dev \
@@ -740,6 +754,14 @@ sudo apt install -y \
 ```
 
 These are system packages, not JavaScript dependencies.
+
+The two GStreamer development packages are for video thumbnails. At
+runtime GStreamer is already required by WebKitGTK. Which video codecs
+play and get thumbnails depends on the installed plugins:
+`gstreamer1.0-plugins-good` for VP8/VP9, and `gstreamer1.0-libav` for
+H.264 and HEVC. Hardware decoding needs the VA plugin from
+`gstreamer1.0-plugins-bad`. Folio works without any of them; affected
+videos show a placeholder and offer to open in the default app.
 
 If the application builds but fails at runtime because a shared library
 is missing, inspect the actual missing library and install its Ubuntu
@@ -1125,18 +1147,25 @@ struct FileEntry {
     name: String,
     size: u64,
     modified_at_ms: u64,
-    kind: ImageKind,
+    kind: MediaKind,
 }
 
-enum ImageKind {
+enum MediaKind {
     Jpeg,
     Png,
     WebP,
     Gif,
     Bmp,
     Tiff,
+    // Video (see docs/proposals/video.md)
+    Mp4, // .mp4, .m4v
+    Mov,
+    WebM,
+    Mkv,
 }
 ```
+
+Videos are listed with images, but edit, save and rotate refuse them.
 
 Do not send arbitrary platform-specific path objects to the frontend.
 Serialize paths as strings at the Tauri boundary and validate them again
@@ -1179,11 +1208,16 @@ struct ImageMeta {
     height: u32,
     orientation: u8,
     date_taken_ms: Option<i64>,
+    duration_ms: Option<u64>, // video only
+    codec: Option<String>,    // video only
 }
 ```
 
 Width and height should represent display orientation after EXIF
-orientation is applied.
+orientation is applied. For video they are the displayed size after the
+stored rotation, `orientation` is 1, and `date_taken_ms` is the recording
+date (ignored when 0 or before 1990). Video metadata comes from container
+headers only, never from decoding.
 
 ## 9.6 Edit operations
 
@@ -1343,6 +1377,11 @@ media://localhost/{key}?v={mtime}
 -   A future P1 path may load full resolution when zoom exceeds 100%.
 -   Do not decode a 100MP image synchronously on the protocol handler's
     main execution path.
+-   Video: answer HTTP Range requests with `206 Partial Content`,
+    `Content-Range` and `Accept-Ranges: bytes`, reading only the
+    requested slice in bounded chunks (`416` for an unsatisfiable range).
+    Never read a whole video into memory; the image size cap does not
+    apply to video.
 
 ## 11.3 Security requirements
 
@@ -1403,6 +1442,22 @@ Pipeline order:
 -   Handle CMYK JPEG, alpha, corrupt files, and very small images.
 -   A failed thumbnail must produce a typed failure and a stable
     broken-image placeholder, not a panic.
+
+## 12.4 Video thumbnails
+
+-   Same memory, disk and freedesktop caches as images, then the OS's own
+    thumbnail cache where it has one (Windows Shell cache), then decoding.
+-   Decoding runs in-process through the OS's video framework
+    (`crates/video-frames`): GStreamer on Linux, Media Foundation on
+    Windows, AVFoundation on macOS. Never one process per video.
+-   A separate video queue (2 workers by default) so video work never
+    holds up photo thumbnails; same visible-first ordering and stale-job
+    dropping.
+-   One keyframe near 10% of the duration (at most 3 s in), scaled in the
+    decoder where possible, no audio decoded. One retry at a later
+    keyframe if the frame is nearly black.
+-   A 5 s timeout per video, and failures remembered per file version.
+-   Unsupported codecs give the video placeholder, not an error toast.
 
 ------------------------------------------------------------------------
 
@@ -2387,8 +2442,8 @@ Order: reach first, then smarter browsing.
 
 Platforms: - macOS. - Windows. - Flathub.
 
-Formats: - HEIC/HEIF. - AVIF. - RAW previews. - SVG thumbnails. - Video
-thumbnails/playback.
+Formats: - HEIC/HEIF. - AVIF. - RAW previews. - SVG thumbnails. - Video:
+a custom player bar.
 
 Browsing: - Favorites. - GPS map
 view. - Slideshow. - Side-by-side compare.

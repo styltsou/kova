@@ -50,6 +50,7 @@ export interface SpecialDirs {
   home: string | null;
   desktop: string | null;
   downloads: string | null;
+  documents: string | null;
 }
 
 export interface ApiError {

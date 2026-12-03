@@ -29,6 +29,7 @@ pub struct SpecialDirsDto {
     pub home: Option<String>,
     pub desktop: Option<String>,
     pub downloads: Option<String>,
+    pub documents: Option<String>,
 }
 
 impl From<SpecialDirs> for SpecialDirsDto {
@@ -39,6 +40,7 @@ impl From<SpecialDirs> for SpecialDirsDto {
             home: path_string(dirs.home),
             desktop: path_string(dirs.desktop),
             downloads: path_string(dirs.downloads),
+            documents: path_string(dirs.documents),
         }
     }
 }

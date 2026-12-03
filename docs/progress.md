@@ -17,6 +17,9 @@ supply a list of UI/UX fixes for a final polish pass.
 Linux is the first development and release target because the human uses Ubuntu and can test it
 there. Windows and macOS releases are planned, with native behavior validated on each platform.
 
+- [ ] Verify Documents in Places on Linux, Windows and macOS, including redirected or missing
+      Documents folders. Resolution uses each platform's directory through the `dirs` crate.
+
 Trackpad pinch must never magnify the whole interface. It should adjust the grid's thumbnail size
 and column count, or the photo zoom when the viewer is open.
 
@@ -30,6 +33,16 @@ and column count, or the photo zoom when the viewer is open.
       (grid, viewer, and app chrome).
 - [ ] On each platform, verify that two-finger scrolling works normally and window chrome stays
       at a fixed scale. Do not treat Linux test results as cross-platform validation.
+
+Video (see `docs/proposals/video.md` §5). Each OS has its own frame backend and its own webview
+codecs, so each needs its own run:
+
+- [ ] Linux: video thumbnails (GStreamer), playback and seeking over `media://`, hover to play.
+- [ ] Windows: Media Foundation backend tests run on Windows (CI or a real machine); WebView2
+      playback and seeking over `media://`; HEVC with and without the HEVC extension.
+- [ ] macOS: AVFoundation backend tests run on a Mac; WKWebView playback and seeking over
+      `media://`; WebM and MKV fall back cleanly.
+- [ ] CI: Windows and macOS runners (needs a remote; CI is Ubuntu-only today).
 
 ## All photos (2026-12-02, approved by the human)
 
@@ -47,6 +60,18 @@ and column count, or the photo zoom when the viewer is open.
   planned): above 10,000 folders live updates are off, so changes, including trash and edits made
   in Folio, stay stale until F5, and changes made during the first search are not re-checked. The
   limit is checked only when watching starts.
+
+## Video (2026-12-03, approved by the human)
+
+Spec `docs/proposals/video.md`, tasks `docs/proposals/video-plan.md`. Linux, Windows and macOS.
+
+- [x] T0: blueprint, decisions, AGENTS.md and this file updated.
+- [ ] Wave 1: T1 media kinds and shared contract.
+- [ ] Wave 2: T2 Range in `media://`, T3 header readers, T4 frame crate + Linux backend, T5 viewer.
+- [ ] Gate: the human plays and seeks H.264 MP4, HEVC MOV and VP9 WebM on Linux.
+- [ ] Wave 3: T6 video thumbnails, T7 grid tiles + settings, T9 Windows backend, T10 macOS backend.
+- [ ] Wave 4: T8 hover to play.
+- [ ] Wave 5: T11 measurements and the per-OS checks (Platform follow-ups above).
 
 ## UI polish (human review, 2026-12-02)
 

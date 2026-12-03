@@ -8,7 +8,7 @@ use crate::model::{
     SortOptions, SpecialDirs,
 };
 
-/// Resolve the available XDG places. Missing places are omitted rather than created.
+/// Resolve platform-specific places. Missing places are omitted rather than created.
 pub fn special_dirs() -> SpecialDirs {
     let home = dirs::home_dir().filter(|path| path.is_dir());
     let pictures = dirs::picture_dir()
@@ -29,6 +29,7 @@ pub fn special_dirs() -> SpecialDirs {
         home,
         desktop: dirs::desktop_dir().filter(|path| path.is_dir()),
         downloads: dirs::download_dir().filter(|path| path.is_dir()),
+        documents: dirs::document_dir().filter(|path| path.is_dir()),
     }
 }
 

@@ -119,4 +119,5 @@ pub struct SpecialDirs {
     pub home: Option<PathBuf>,
     pub desktop: Option<PathBuf>,
     pub downloads: Option<PathBuf>,
+    pub documents: Option<PathBuf>,
 }

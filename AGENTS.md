@@ -20,6 +20,10 @@ human is collecting UI/UX issues from a hands-on review and will request a polis
 The **All photos** feature (`docs/proposals/all-photos-plan.md`) was approved on 2026-12-02 and is
 being built task by task. M4 polish still needs explicit approval.
 
+**Video support** (`docs/proposals/video.md`, plan in `docs/proposals/video-plan.md`) was approved
+on 2026-12-03 for Linux, Windows and macOS. Build it task by task, and stop at the playback gate
+after wave 2 until the human has checked playback on Linux.
+
 M3 delivered: the edit algebra and crop geometry, edit mode (crop, rotate, flip, aspect presets,
 undo/redo), Save and Save as copy, quick rotate, safe replace-saving through the Trash, metadata
 preservation, and Rust-issued undo tokens. See `docs/decisions.md` for the deliberate deviations

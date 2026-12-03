@@ -9,7 +9,8 @@ export const MAX_THUMBNAIL_SIZE = 400;
 export const THUMBNAIL_STEP = 24;
 export const DEFAULT_THUMBNAIL_SIZE = 180;
 
-const MAX_RECENT_FOLDERS = 5;
+// Retain more than the sidebar displays so hidden folders do not displace visible ones.
+const MAX_RECENT_FOLDERS = 30;
 const MAX_HISTORY = 50;
 
 export type ViewMode = "folders" | "allPhotos";

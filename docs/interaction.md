@@ -175,10 +175,12 @@ is not verified to cover native pinch on those platforms.
   panel glyph widens from the left when the sidebar is open (`SidebarToggleIcon`).
 - Section headings are sentence case ("Places", "Pinned", "Recent", "Folders"), never
   all-caps. Rows are 32px tall with a translucent hover and a subtle active tint. **Home** leads
-  the Places list; Pictures, Screenshots, Downloads and Desktop follow in that fixed order, and
+  the Places list; Pictures, Screenshots, Documents, Downloads and Desktop follow in that fixed order, and
   missing folders are omitted.
 - Recent entries have no leading icons. Their remove button appears on hover or keyboard focus;
   removing an entry only removes it from Recent, and opening that folder again adds it back.
+  Recent shows up to five folders, excluding Home, pinned folders, and the current folder. A
+  bounded history of 30 folders allows older eligible entries to fill the visible slots.
 
 ## Settings
 
