@@ -17,6 +17,7 @@ pub mod thumbs;
 pub mod trash;
 pub mod tree;
 pub mod video;
+mod video_thumbs;
 pub mod watcher;
 
 pub use details::{ExifDetails, read_details};

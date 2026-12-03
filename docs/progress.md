@@ -37,7 +37,8 @@ and column count, or the photo zoom when the viewer is open.
 Video (see `docs/proposals/video.md` §5). Each OS has its own frame backend and its own webview
 codecs, so each needs its own run:
 
-- [ ] Linux: video thumbnails (GStreamer), playback and seeking over `media://`, hover to play.
+- [ ] Linux: the human checks video thumbnails, playback and seeking (local video server), the
+      player bar and hover to play in a normal session. Automated and log checks pass.
 - [ ] Windows: Media Foundation backend tests run on Windows (CI or a real machine); WebView2
       playback and seeking over `media://`; HEVC with and without the HEVC extension.
 - [ ] macOS: AVFoundation backend tests run on a Mac; WKWebView playback and seeking over
@@ -92,15 +93,18 @@ Spec `docs/proposals/video.md`, tasks `docs/proposals/video-plan.md`. Linux, Win
       tests). In the native window, H.264+AAC MP4 (`moov` at the end), 4K HEVC MOV, VP9 WebM,
       H.264 MKV and a rotated portrait MP4 all reach `PLAYING`. Not yet judged by eye: the player
       bar's look, fullscreen, the hover preview's feel.
-- [ ] T4 + T6 video thumbnails: blocked until `libgstreamer1.0-dev` and
-      `libgstreamer-plugins-base1.0-dev` are installed. Until then video tiles show the film
-      placeholder.
+- [x] T4 frame crate with the Linux GStreamer backend and T6 video thumbnails (2026-12-03).
+      Software decoders only (see `docs/decisions.md`). Thumbnails fill the bucket on their
+      shorter side like photos, from the header's displayed size. Release build, bucket 256, one
+      at a time, first visit: 1080p H.264 / VP9 / MKV 64–119 ms, the human's OBS recording
+      133 ms, 4K HEVC 345 ms; a second visit 0.7–1.2 ms from the disk cache. In the native window
+      the gate folder's seven clips got thumbnails at both buckets; the rotated clip is upright.
+      Over the 150 ms target: 4K HEVC, because the pipeline decodes the first frame to preroll
+      and then the keyframe it seeks to. Avoiding that first decode is the main T11 candidate.
 - [ ] T9 Windows and T10 macOS frame backends, T11 measurements.
 - Seen while testing: launched from a terminal into the All photos view, the tree listing did
   not reach "ready" in the test window. Not reproduced in Folders view; check in the human's
   normal session.
-- [ ] Wave 3: T6 video thumbnails, T7 grid tiles + settings, T9 Windows backend, T10 macOS backend.
-- [ ] Wave 4: T8 hover to play.
 - [ ] Wave 5: T11 measurements and the per-OS checks (Platform follow-ups above).
 
 ## UI polish (human review, 2026-12-02)

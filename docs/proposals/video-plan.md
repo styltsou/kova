@@ -231,7 +231,9 @@ export function canPlayVideo(kind: VideoKind, codec: string | undefined): boolea
 `thumb://` is unchanged on the wire. Inside `ThumbnailService::get`, video kinds use the same
 memory, disk and freedesktop caches, then `FrameBackend::cached`, then a **separate video queue**
 (2 workers by default, `ThumbnailConfig::video_workers`) that calls `decode`. The result is
-resized to the bucket and encoded like a photo thumbnail. No backend, or `Unsupported`, gives
+resized to the bucket and encoded like a photo thumbnail. The frame is requested with `max_edge`
+large enough for its shorter side to fill the bucket (from the header's displayed size, twice
+the bucket when unknown, at most four times), as photo thumbnails fill theirs. No backend, or `Unsupported`, gives
 `CoreError::UnsupportedFormat`, and the UI shows the video placeholder.
 
 ## Tasks
@@ -309,7 +311,7 @@ sizes; all four rotations, with width and height swapped for 90 and 270; zero an
 kind return an error and do not panic; a fuzz-style loop over 10,000 random byte strings does not
 panic. Report the time per file over 1,000 generated files.
 
-### T4. Frame crate and the Linux backend — hard
+### T4. Frame crate and the Linux backend — hard — done (f1634b4)
 
 Wave 2. Owns: `Cargo.toml` (workspace members), `crates/video-frames/**` (new),
 `crates/gallery-core/Cargo.toml` (the dependency line only), `scripts/make-video-fixtures.sh`
@@ -323,7 +325,8 @@ GStreamer packages only).
    pixel-aspect-ratio 1/1 → `appsink` (`max-buffers=1`, `drop=true`, `sync=false`). Go to PAUSED,
    wait for preroll on the bus with a timeout that checks `cancel` every 50 ms, seek with
    `FLUSH | KEY_UNIT` to `at_ms`, pull the preroll sample, set the pipeline to NULL in every
-   path, including errors and cancel. Hardware decoders are used automatically when installed (VA
+   path, including errors and cancel. *(Changed after review: software decoders only, and
+   scaling before the conversion; see `docs/decisions.md`.)* Hardware decoders are used automatically when installed (VA
    plugins); do not force them.
 3. `scripts/make-video-fixtures.sh` uses ffmpeg (on the developer's machine, not at test time)
    to write 1–2 s test-pattern clips under 100 KB each: H.264 MP4, H.264 MP4 rotated 90°
@@ -378,7 +381,7 @@ Shift+arrows is quick; memory stays flat on the large file; an unplayable file s
 fallback. **If playback or seeking does not work, stop here** and report. The fallback in the
 proposal (Tauri's asset protocol, limited to the open folder) needs the human's approval first.
 
-### T6. Video thumbnails — hard
+### T6. Video thumbnails — hard — done
 
 Wave 3, needs T4. Owns: `crates/gallery-core/src/thumbs.rs`, `src-tauri/src/state.rs` (only to
 pass the config).

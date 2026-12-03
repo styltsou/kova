@@ -422,3 +422,23 @@ change. `media://` keeps serving photos only; T2's range parser and positioned r
 A local process that learns the token could read video files the user can read; the token is
 never logged and changes on every start. A sandboxed Mac App Store build would need the
 `network.server` entitlement.
+
+## 2026-12-03 — Linux video thumbnails decode in software
+
+**Decision:** The GStreamer frame backend (`crates/video-frames/src/gst.rs`) sets
+`uridecodebin`'s `force-sw-decoders` and asks for plain `video/x-raw`. It scales before the
+colour conversion and the rotation, so both work on the small frame.
+
+**Context:** T4 as planned left hardware decoders to autoplugging. A VA decoder opens a GPU
+device for every short-lived pipeline and outputs GPU memory, which `videoflip` cannot take, so
+the frame would need another element to copy it back. This machine has no VA plugins, so that
+path could not be tested. One keyframe at thumbnail size decodes in software in tens of
+milliseconds; converting after scaling saves about 30 ms per 4K frame.
+
+**Alternatives considered:** Let autoplugging pick hardware decoders, with `vapostproc` to copy
+the frame out (rejected for now: untested here, and the per-pipeline device setup costs more
+than it saves on one frame). Keep converting before scaling (rejected: slower on large frames).
+
+**Consequences:** Playback in the webview still uses hardware decoding when it is installed. The
+4K HEVC thumbnail target in `docs/proposals/video.md` §4.2 is measured with software decoding on
+Linux (T11). Windows and macOS keep their OS thumbnail APIs, which choose the decoder themselves.

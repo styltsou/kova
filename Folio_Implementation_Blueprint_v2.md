@@ -759,8 +759,8 @@ The two GStreamer development packages are for video thumbnails. At
 runtime GStreamer is already required by WebKitGTK. Which video codecs
 play and get thumbnails depends on the installed plugins:
 `gstreamer1.0-plugins-good` for VP8/VP9, and `gstreamer1.0-libav` for
-H.264 and HEVC. Hardware decoding needs the VA plugin from
-`gstreamer1.0-plugins-bad`. Kova works without any of them; affected
+H.264 and HEVC. Hardware playback decoding needs the VA plugin from
+`gstreamer1.0-plugins-bad`; thumbnails always decode in software. Kova works without any of them; affected
 videos show a placeholder and offer to open in the default app.
 
 If the application builds but fails at runtime because a shared library

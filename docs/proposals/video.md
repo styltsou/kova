@@ -170,7 +170,9 @@ What this says:
 2. **Decode only a keyframe.** Seeking to the nearest keyframe and decoding that one frame cuts
    the time by a third or more. An exact seek decodes every frame from the keyframe onward.
 3. **Software 4K HEVC is the slow case** (≈ 200 ms here even without exact seeking). Phones
-   record exactly that, so hardware decoding is worth having where the OS offers it.
+   record exactly that. Windows and macOS thumbnail APIs use hardware decoding themselves; on
+   Linux the backend decodes in software, since one keyframe costs less than opening a GPU
+   decoder per pipeline (see `docs/decisions.md`, 2026-12-03).
 
 **Approach: one Rust interface with one backend per OS,** each the framework that OS uses for its
 own thumbnails and players. The backends live in a small crate of their own,
@@ -219,8 +221,8 @@ The cost is three backends instead of one, two of them on systems the human cann
 - A hard **5 s timeout** per video. A stuck decoder costs one tile, not the queue.
 
 **Targets** (to be measured on each OS in the release build, as `docs/perf.md` does for photos):
-first-time thumbnail under 60 ms for 1080p H.264 and under 150 ms for 4K HEVC with hardware
-decoding; cached under 5 ms; scrolling a folder of 500 clips stays at the same frame rate as a
+first-time thumbnail under 60 ms for 1080p H.264 and under 150 ms for 4K HEVC (hardware
+decoding on Windows and macOS, software on Linux); cached under 5 ms; scrolling a folder of 500 clips stays at the same frame rate as a
 folder of 500 photos.
 
 ### 4.3 Playback: the webview's `<video>`, a private local server, and Kova's own controls

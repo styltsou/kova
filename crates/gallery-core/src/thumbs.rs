@@ -4,7 +4,7 @@ use std::io::Cursor;
 use std::num::NonZeroUsize;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Condvar, Mutex};
+use std::sync::{Arc, Condvar, Mutex, OnceLock};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
@@ -14,14 +14,17 @@ use image::{DynamicImage, ImageFormat};
 use lru::LruCache;
 use md5::{Digest, Md5};
 use percent_encoding::{AsciiSet, CONTROLS, utf8_percent_encode};
+use video_frames::{FrameBackend, platform_backend};
 
 use crate::error::{CoreError, ErrorCode};
 use crate::meta::{modified_at_ms, read_meta};
 use crate::model::MediaKind;
 use crate::scan::canonicalize_file;
+use crate::video_thumbs::{self, FailureKey, FailureMemory, VideoControl};
 
 pub const THUMB_BUCKETS: [u32; 2] = [256, 512];
 const MEMORY_TARGET_BYTES: usize = 150 * 1024 * 1024;
+const DEFAULT_VIDEO_WORKERS: usize = 2;
 /// Version 2: thumbnails keep the aspect ratio (shorter side = bucket) instead of a square crop.
 const CACHE_FORMAT_VERSION: u8 = 2;
 /// `set_visible` only drops stale work when more than this many jobs are queued.
@@ -73,7 +76,10 @@ impl Thumbnail {
 pub struct ThumbnailConfig {
     pub cache_dir: PathBuf,
     pub freedesktop_cache_dir: Option<PathBuf>,
+    /// Photo workers.
     pub workers: usize,
+    /// Video workers: a separate pool, so videos never slow photos down.
+    pub video_workers: usize,
     pub memory_bytes: usize,
 }
 
@@ -90,6 +96,7 @@ impl Default for ThumbnailConfig {
                 .unwrap_or_else(|| PathBuf::from("/tmp/folio-thumbs")),
             freedesktop_cache_dir: dirs::cache_dir().map(|cache| cache.join("thumbnails")),
             workers,
+            video_workers: DEFAULT_VIDEO_WORKERS,
             memory_bytes: MEMORY_TARGET_BYTES,
         }
     }
@@ -119,8 +126,21 @@ struct Job {
     bucket: u32,
     cache_stem: PathBuf,
     queued_at: Instant,
+    /// Set for video jobs: what to remember if the file cannot be decoded.
+    failure_key: Option<FailureKey>,
+    /// The cancel flag a started video job's decoder polls (unused by photo jobs).
+    control: Arc<VideoControl>,
     result: Mutex<Option<Result<Thumbnail, JobError>>>,
     ready: Condvar,
+}
+
+impl Job {
+    fn complete(&self, outcome: Result<Thumbnail, JobError>) {
+        if let Ok(mut result) = self.result.lock() {
+            *result = Some(outcome);
+        }
+        self.ready.notify_all();
+    }
 }
 
 struct MemoryCache {
@@ -175,16 +195,25 @@ impl MemoryCache {
 struct Inner {
     config: ThumbnailConfig,
     memory: MemoryCache,
-    queue: Mutex<VecDeque<Arc<Job>>>,
-    queue_ready: Condvar,
+    photo: JobQueue,
+    video: JobQueue,
     pending: Mutex<std::collections::HashMap<String, Arc<Job>>>,
     visible: Mutex<HashSet<String>>,
     shutdown: AtomicBool,
     progress: Option<ProgressCallback>,
     stale: StalePolicy,
+    /// Resolved on the first video job, at most once: starting the framework costs a few
+    /// milliseconds that a folder without videos should never pay.
+    backend: OnceLock<Option<Arc<dyn FrameBackend>>>,
+    /// One deadline per video job, retry included.
+    video_deadline: Duration,
+    failures: FailureMemory,
 }
 
-/// Bounded worker pool, disk cache, memory LRU, and in-flight deduplication.
+/// Bounded worker pools, disk cache, memory LRU, and in-flight deduplication.
+///
+/// Photos and videos have a queue and a set of workers each (`Lane`), so a slow video never
+/// holds a photo back. Everything else is shared.
 pub struct ThumbnailService {
     inner: Arc<Inner>,
     workers: Vec<JoinHandle<()>>,
@@ -204,36 +233,74 @@ impl ThumbnailService {
         progress: Option<ProgressCallback>,
         stale: StalePolicy,
     ) -> Self {
-        let worker_count = config.workers.max(1);
+        Self::build(
+            config,
+            progress,
+            stale,
+            OnceLock::new(),
+            video_thumbs::JOB_DEADLINE,
+        )
+    }
+
+    /// A service whose video backend is `backend` (`None` means "no framework available") and
+    /// whose video deadline is `deadline`, for tests.
+    #[cfg(test)]
+    pub(crate) fn with_backend(
+        config: ThumbnailConfig,
+        stale: StalePolicy,
+        backend: Option<Arc<dyn FrameBackend>>,
+        deadline: Duration,
+    ) -> Self {
+        let slot = OnceLock::new();
+        let _ = slot.set(backend);
+        Self::build(config, None, stale, slot, deadline)
+    }
+
+    fn build(
+        config: ThumbnailConfig,
+        progress: Option<ProgressCallback>,
+        stale: StalePolicy,
+        backend: OnceLock<Option<Arc<dyn FrameBackend>>>,
+        video_deadline: Duration,
+    ) -> Self {
+        let photo_workers = config.workers.max(1);
+        let video_workers = config.video_workers.max(1);
         let inner = Arc::new(Inner {
             memory: MemoryCache::new(config.memory_bytes),
             config,
-            queue: Mutex::new(VecDeque::new()),
-            queue_ready: Condvar::new(),
+            photo: JobQueue::new(false),
+            video: JobQueue::new(true),
             pending: Mutex::new(std::collections::HashMap::new()),
             visible: Mutex::new(HashSet::new()),
             shutdown: AtomicBool::new(false),
             progress,
             stale,
+            backend,
+            video_deadline,
+            failures: FailureMemory::new(video_thumbs::FAILURE_MEMORY_ENTRIES),
         });
 
-        let workers = (0..worker_count)
-            .map(|_| {
-                let inner = Arc::clone(&inner);
-                thread::Builder::new()
-                    .name("kova-thumb".into())
-                    .spawn(move || worker_loop(inner))
-                    .expect("thumbnail worker")
-            })
+        let spawn = |lane: Lane, name: &str| {
+            let inner = Arc::clone(&inner);
+            thread::Builder::new()
+                .name(name.into())
+                .spawn(move || worker_loop(inner, lane))
+                .expect("thumbnail worker")
+        };
+        let workers = (0..photo_workers)
+            .map(|_| spawn(Lane::Photo, "kova-thumb"))
+            .chain((0..video_workers).map(|_| spawn(Lane::Video, "kova-video-thumb")))
             .collect();
 
         Self { inner, workers }
     }
 
-    /// Prioritize mounted/visible paths. The queue is scanned for these first.
+    /// Prioritize mounted/visible paths. Each queue is scanned for these first.
     ///
-    /// When the queue is long, queued jobs that are not visible and have waited too long are
-    /// finished with `Cancelled` and removed. Jobs a worker has started are never touched.
+    /// When a queue is long, queued jobs that are not visible and have waited too long are
+    /// finished with `Cancelled` and removed. A photo job a worker has started is never
+    /// touched; a started video job that is off screen and old is asked to stop (its `cancel`
+    /// flag is set) and ends with `Cancelled` as soon as the decoder notices.
     pub fn set_visible(&self, paths: &[PathBuf]) {
         let keys: HashSet<String> = paths.iter().map(|path| path_key(path)).collect();
         match self.inner.visible.lock() {
@@ -256,12 +323,6 @@ impl ThumbnailService {
 
         let canonical = canonicalize_file(path)?;
         let kind = extension_kind(&canonical)?;
-        if kind.is_video() {
-            // Video thumbnails arrive with task T6.
-            return Err(CoreError::UnsupportedFormat(
-                "video thumbnails are not available yet".into(),
-            ));
-        }
         let metadata = fs::metadata(&canonical)?;
         let mtime = modified_at_ms(&metadata);
         let size = metadata.len();
@@ -285,6 +346,17 @@ impl ThumbnailService {
             return Ok(thumbnail);
         }
 
+        // A video that failed before is not tried again until it changes or the app restarts.
+        let (lane, failure_key) = if kind.is_video() {
+            let failure_key = FailureKey::new(&canonical, size, mtime);
+            if self.inner.failures.contains(&failure_key) {
+                return Err(video_thumbs::unavailable("this video failed before"));
+            }
+            (Lane::Video, Some(failure_key))
+        } else {
+            (Lane::Photo, None)
+        };
+
         let (job, created) = {
             let mut pending = self
                 .inner
@@ -304,6 +376,8 @@ impl ThumbnailService {
                         bucket,
                         cache_stem,
                         queued_at: Instant::now(),
+                        failure_key,
+                        control: Arc::new(VideoControl::default()),
                         result: Mutex::new(None),
                         ready: Condvar::new(),
                     });
@@ -316,19 +390,9 @@ impl ThumbnailService {
         // Never call the progress callback while `pending` is locked: it counts pending
         // jobs, and `std::sync::Mutex` is not reentrant.
         if created {
-            let mut queue = self
-                .inner
-                .queue
-                .lock()
-                .map_err(|_| CoreError::Internal("thumbnail queue lock poisoned".into()))?;
-            queue.push_back(Arc::clone(&job));
-            drop(queue);
-            self.inner.queue_ready.notify_one();
+            self.inner.queue(lane).push(Arc::clone(&job))?;
             self.inner.notify_progress();
         }
-
-        // Let the caller know which image type we will return when generation fails late.
-        let _ = kind;
 
         wait_for_job(&job)
     }
@@ -347,14 +411,152 @@ impl ThumbnailService {
 impl Drop for ThumbnailService {
     fn drop(&mut self) {
         self.inner.shutdown.store(true, Ordering::SeqCst);
-        self.inner.queue_ready.notify_all();
+        self.inner.photo.wake_all();
+        self.inner.video.wake_all();
         for worker in self.workers.drain(..) {
             let _ = worker.join();
         }
     }
 }
 
+/// Which pool of workers runs a job. A video job never takes a photo worker and a photo never
+/// waits behind videos.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Lane {
+    Photo,
+    Video,
+}
+
+/// A visible-first queue of jobs. Photos and videos each have one; the ordering and the stale
+/// dropping are this code for both.
+struct JobQueue {
+    jobs: Mutex<VecDeque<Arc<Job>>>,
+    ready: Condvar,
+    /// Jobs a worker has started. Kept only for a queue whose started jobs can be interrupted
+    /// (videos): photo decoding has no cancel point.
+    running: Option<Mutex<Vec<Arc<Job>>>>,
+}
+
+impl JobQueue {
+    fn new(interruptible: bool) -> Self {
+        Self {
+            jobs: Mutex::new(VecDeque::new()),
+            ready: Condvar::new(),
+            running: interruptible.then(|| Mutex::new(Vec::new())),
+        }
+    }
+
+    fn push(&self, job: Arc<Job>) -> Result<(), CoreError> {
+        let mut jobs = self
+            .jobs
+            .lock()
+            .map_err(|_| CoreError::Internal("thumbnail queue lock poisoned".into()))?;
+        jobs.push_back(job);
+        drop(jobs);
+        self.ready.notify_one();
+        Ok(())
+    }
+
+    /// Wake every worker, for shutdown. Taking the lock first means a worker is either before
+    /// its check (and sees the flag) or already waiting (and is woken).
+    fn wake_all(&self) {
+        let _jobs = self.jobs.lock();
+        self.ready.notify_all();
+    }
+
+    /// Block until a job is queued and take the first visible one, else the oldest. `None` on
+    /// shutdown.
+    fn next(&self, shutdown: &AtomicBool, visible: &Mutex<HashSet<String>>) -> Option<Arc<Job>> {
+        let mut jobs = self.jobs.lock().ok()?;
+        while jobs.is_empty() && !shutdown.load(Ordering::SeqCst) {
+            jobs = self.ready.wait(jobs).ok()?;
+        }
+        if shutdown.load(Ordering::SeqCst) {
+            return None;
+        }
+
+        let visible = visible
+            .lock()
+            .map(|visible| visible.clone())
+            .unwrap_or_default();
+        let index = jobs
+            .iter()
+            .position(|job| visible.contains(&job.path_key))
+            .unwrap_or(0);
+        let job = jobs.remove(index)?;
+        if let Some(running) = &self.running
+            && let Ok(mut running) = running.lock()
+        {
+            running.push(Arc::clone(&job));
+        }
+        Some(job)
+    }
+
+    fn finished(&self, job: &Arc<Job>) {
+        if let Some(running) = &self.running
+            && let Ok(mut running) = running.lock()
+        {
+            running.retain(|other| !Arc::ptr_eq(other, job));
+        }
+    }
+
+    /// When more than `policy.queue_threshold` jobs are queued, remove the queued jobs that are
+    /// off screen and old (returned, for the caller to finish) and ask the started ones that
+    /// are off screen and old to stop (also returned).
+    fn drop_stale(
+        &self,
+        visible: &HashSet<String>,
+        policy: &StalePolicy,
+        now: Instant,
+    ) -> (Vec<Arc<Job>>, Vec<Arc<Job>>) {
+        let is_stale = |job: &Arc<Job>| {
+            !visible.contains(&job.path_key) && now.duration_since(job.queued_at) > policy.max_age
+        };
+
+        let queued: Vec<Arc<Job>> = {
+            let Ok(mut jobs) = self.jobs.lock() else {
+                return (Vec::new(), Vec::new());
+            };
+            if jobs.len() <= policy.queue_threshold {
+                return (Vec::new(), Vec::new());
+            }
+            let (stale, keep): (VecDeque<_>, VecDeque<_>) = jobs.drain(..).partition(is_stale);
+            *jobs = keep;
+            stale.into_iter().collect()
+        };
+
+        let interrupted: Vec<Arc<Job>> = self
+            .running
+            .as_ref()
+            .and_then(|running| running.lock().ok())
+            .map(|running| {
+                running
+                    .iter()
+                    .filter(|job| is_stale(job))
+                    .cloned()
+                    .collect()
+            })
+            .unwrap_or_default();
+        for job in &interrupted {
+            job.control.interrupt();
+        }
+        (queued, interrupted)
+    }
+}
+
 impl Inner {
+    fn queue(&self, lane: Lane) -> &JobQueue {
+        match lane {
+            Lane::Photo => &self.photo,
+            Lane::Video => &self.video,
+        }
+    }
+
+    /// The platform's video backend, resolved on first use.
+    fn backend(&self) -> Option<Arc<dyn FrameBackend>> {
+        self.backend.get_or_init(platform_backend).clone()
+    }
+
     fn notify_progress(&self) {
         let Some(progress) = &self.progress else {
             return;
@@ -364,39 +566,35 @@ impl Inner {
 
     fn cancel_stale(&self, visible: &HashSet<String>) {
         let now = Instant::now();
-        let cancelled: Vec<Arc<Job>> = {
-            let Ok(mut queue) = self.queue.lock() else {
-                return;
-            };
-            if queue.len() <= self.stale.queue_threshold {
-                return;
+        let mut changed = false;
+        for lane in [Lane::Photo, Lane::Video] {
+            let (queued, interrupted) = self.queue(lane).drop_stale(visible, &self.stale, now);
+            for job in queued.iter().chain(&interrupted) {
+                self.remove_pending(job);
             }
-            let (stale, keep): (VecDeque<_>, VecDeque<_>) = queue.drain(..).partition(|job| {
-                !visible.contains(&job.path_key)
-                    && now.duration_since(job.queued_at) > self.stale.max_age
-            });
-            *queue = keep;
-            if let Ok(mut pending) = self.pending.lock() {
-                for job in &stale {
-                    pending.remove(&job.key);
-                }
-            }
-            stale.into_iter().collect()
-        };
-
-        if cancelled.is_empty() {
-            return;
-        }
-        for job in &cancelled {
-            if let Ok(mut result) = job.result.lock() {
-                *result = Some(Err(JobError {
+            // A queued job is finished here; an interrupted one is finished by its worker.
+            for job in &queued {
+                job.complete(Err(JobError {
                     code: ErrorCode::Cancelled,
                     message: CoreError::Cancelled.to_string(),
                 }));
             }
-            job.ready.notify_all();
+            changed |= !queued.is_empty() || !interrupted.is_empty();
         }
-        self.notify_progress();
+        if changed {
+            self.notify_progress();
+        }
+    }
+
+    /// Forget `job`, unless a newer job has since taken its key.
+    fn remove_pending(&self, job: &Arc<Job>) {
+        if let Ok(mut pending) = self.pending.lock()
+            && pending
+                .get(&job.key)
+                .is_some_and(|current| Arc::ptr_eq(current, job))
+        {
+            pending.remove(&job.key);
+        }
     }
 
     fn pending_count(&self) -> usize {
@@ -407,69 +605,54 @@ impl Inner {
     }
 }
 
-fn worker_loop(inner: Arc<Inner>) {
-    loop {
-        let job = {
-            let mut queue = match inner.queue.lock() {
-                Ok(queue) => queue,
-                Err(_) => return,
-            };
-
-            while queue.is_empty() && !inner.shutdown.load(Ordering::SeqCst) {
-                queue = match inner.queue_ready.wait(queue) {
-                    Ok(queue) => queue,
-                    Err(_) => return,
-                };
-            }
-
-            if inner.shutdown.load(Ordering::SeqCst) {
-                return;
-            }
-
-            let visible = inner
-                .visible
-                .lock()
-                .map(|visible| visible.clone())
-                .unwrap_or_default();
-            let index = queue
-                .iter()
-                .position(|job| visible.contains(&job.path_key))
-                .unwrap_or(0);
-            queue.remove(index)
+fn worker_loop(inner: Arc<Inner>, lane: Lane) {
+    while let Some(job) = inner.queue(lane).next(&inner.shutdown, &inner.visible) {
+        let rendered = match lane {
+            Lane::Photo => render_thumbnail(&job.path, job.bucket),
+            Lane::Video => render_video_thumbnail(&inner, &job),
         };
-
-        let Some(job) = job else {
-            continue;
-        };
-
-        let outcome = render_thumbnail(&job.path, job.bucket).map(|(thumbnail, mime, bytes)| {
+        let outcome = rendered.map(|(thumbnail, mime, bytes)| {
             let cache_path = job.cache_stem.with_extension(extension_for_mime(mime));
             if let Err(error) = write_disk_cache(&cache_path, &bytes) {
                 let _ = error;
             }
-            (thumbnail, mime)
+            thumbnail
         });
 
-        match outcome {
-            Ok((thumbnail, _mime)) => {
-                inner.memory.put(job.key.clone(), thumbnail.clone());
-                if let Ok(mut result) = job.result.lock() {
-                    *result = Some(Ok(thumbnail));
-                }
-            }
-            Err(error) => {
-                if let Ok(mut result) = job.result.lock() {
-                    *result = Some(Err(JobError::from(&error)));
+        match &outcome {
+            Ok(thumbnail) => inner.memory.put(job.key.clone(), thumbnail.clone()),
+            // A stale job says nothing about the file.
+            Err(CoreError::Cancelled) => {}
+            Err(_) => {
+                if let Some(failure_key) = &job.failure_key {
+                    inner.failures.remember(failure_key.clone());
                 }
             }
         }
 
-        job.ready.notify_all();
-        if let Ok(mut pending) = inner.pending.lock() {
-            pending.remove(&job.key);
-        }
+        job.complete(outcome.map_err(|error| JobError::from(&error)));
+        inner.queue(lane).finished(&job);
+        inner.remove_pending(&job);
         inner.notify_progress();
     }
+}
+
+/// A video's thumbnail: the OS's cached frame or a decoded keyframe, resized and encoded like
+/// a photo's.
+fn render_video_thumbnail(inner: &Inner, job: &Job) -> Result<Rendered, CoreError> {
+    let backend = inner
+        .backend()
+        .ok_or_else(|| video_thumbs::unavailable("no video framework"))?;
+    let kind = extension_kind(&job.path)?;
+    let frame = video_thumbs::render_frame(
+        &*backend,
+        &job.path,
+        kind,
+        job.bucket,
+        &job.control,
+        inner.video_deadline,
+    )?;
+    encode_thumbnail(video_thumbs::frame_to_image(frame)?, job.bucket)
 }
 
 fn wait_for_job(job: &Job) -> Result<Thumbnail, CoreError> {
@@ -497,19 +680,24 @@ fn wait_for_job(job: &Job) -> Result<Thumbnail, CoreError> {
     }
 }
 
-fn render_thumbnail(
-    path: &Path,
-    bucket: u32,
-) -> Result<(Thumbnail, &'static str, Vec<u8>), CoreError> {
+/// An encoded thumbnail, its MIME type, and the bytes to write to the disk cache.
+type Rendered = (Thumbnail, &'static str, Vec<u8>);
+
+fn render_thumbnail(path: &Path, bucket: u32) -> Result<Rendered, CoreError> {
     let meta = read_meta(path)?;
     let kind = extension_kind(path)?;
     // Both sides at least `bucket` before orientation, so the shorter side covers it after.
     let image = crate::fastdecode::decode_at_least(path, kind, bucket, bucket, false)?;
 
-    let oriented = apply_orientation(image, meta.orientation);
+    encode_thumbnail(apply_orientation(image, meta.orientation), bucket)
+}
+
+/// Resize an upright image to the bucket and encode it: PNG when it has alpha, JPEG otherwise.
+/// Photos and video frames both end here.
+fn encode_thumbnail(image: DynamicImage, bucket: u32) -> Result<Rendered, CoreError> {
     // Keep the aspect ratio: the grid crops to a square with CSS, and the viewer can show the
     // same thumbnail whole as an instant placeholder.
-    let resized = crate::fastdecode::fill_shorter_side(oriented, bucket);
+    let resized = crate::fastdecode::fill_shorter_side(image, bucket);
 
     if resized.color().has_alpha() {
         let mut bytes = Vec::new();
@@ -683,11 +871,12 @@ mod tests {
             cache_dir: temp.path().join("thumbs"),
             freedesktop_cache_dir: None,
             workers: 2,
+            video_workers: 1,
             memory_bytes: 8 * 1024 * 1024,
         })
     }
 
-    fn write_photo(path: &Path, width: u32, height: u32) {
+    pub(super) fn write_photo(path: &Path, width: u32, height: u32) {
         image::RgbImage::from_fn(width, height, |x, y| {
             image::Rgb([(x % 255) as u8, (y % 255) as u8, 120])
         })
@@ -794,6 +983,7 @@ mod tests {
                 cache_dir: temp.path().join("thumbs"),
                 freedesktop_cache_dir: None,
                 workers: 4,
+                video_workers: 1,
                 memory_bytes: 8 * 1024 * 1024,
             },
             Some(Arc::new(|_pending| {})),
@@ -831,6 +1021,7 @@ mod tests {
             cache_dir: temp.path().join("thumbs"),
             freedesktop_cache_dir: Some(freedesktop_root),
             workers: 1,
+            video_workers: 1,
             memory_bytes: 1024 * 1024,
         });
 
@@ -891,6 +1082,8 @@ mod tests {
             bucket: 256,
             cache_stem: PathBuf::from("/nonexistent/stem"),
             queued_at: Instant::now().checked_sub(age).unwrap_or_else(Instant::now),
+            failure_key: None,
+            control: Arc::new(VideoControl::default()),
             result: Mutex::new(None),
             ready: Condvar::new(),
         });
@@ -902,7 +1095,8 @@ mod tests {
             .insert(name.to_string(), Arc::clone(&job));
         service
             .inner
-            .queue
+            .photo
+            .jobs
             .lock()
             .expect("queue")
             .push_back(Arc::clone(&job));
@@ -916,6 +1110,7 @@ mod tests {
                 cache_dir: temp.path().join("thumbs"),
                 freedesktop_cache_dir: None,
                 workers: 1,
+                video_workers: 1,
                 memory_bytes: 1024 * 1024,
             },
             None,
@@ -926,7 +1121,7 @@ mod tests {
         );
         // Stop the worker so injected jobs stay queued.
         service.inner.shutdown.store(true, Ordering::SeqCst);
-        service.inner.queue_ready.notify_all();
+        service.inner.photo.wake_all();
         for worker in service.workers.drain(..) {
             let _ = worker.join();
         }
@@ -959,7 +1154,7 @@ mod tests {
         for job in [&visible, &young_a, &young_b] {
             assert!(job.result.lock().expect("lock").is_none());
         }
-        assert_eq!(service.inner.queue.lock().expect("queue").len(), 3);
+        assert_eq!(service.inner.photo.jobs.lock().expect("queue").len(), 3);
         let pending = service.inner.pending.lock().expect("pending");
         assert!(!pending.contains_key("stale"));
         assert!(pending.contains_key("visible"));
@@ -972,7 +1167,7 @@ mod tests {
         let job = queue_job(&service, "old", Duration::from_secs(5));
         service.set_visible(&[]);
         assert!(job.result.lock().expect("lock").is_none());
-        assert_eq!(service.inner.queue.lock().expect("queue").len(), 1);
+        assert_eq!(service.inner.photo.jobs.lock().expect("queue").len(), 1);
     }
 
     #[test]
@@ -994,7 +1189,7 @@ mod tests {
         let inner = Arc::clone(&service.inner);
         service
             .workers
-            .push(thread::spawn(move || worker_loop(inner)));
+            .push(thread::spawn(move || worker_loop(inner, Lane::Photo)));
         service.inner.shutdown.store(false, Ordering::SeqCst);
         let thumbnail = service.get(&path, 256).expect("generated normally");
         assert_eq!(thumbnail.mime, "image/jpeg");
@@ -1007,5 +1202,616 @@ mod tests {
         assert!(!encoded.contains('/'));
         assert_eq!(ThumbnailService::decode_path(&encoded).expect("path"), path);
         assert!(ThumbnailService::decode_path("relative").is_err());
+    }
+}
+
+/// Video thumbnails through the service: a fake backend for the queueing behaviour, and on
+/// Linux the real GStreamer backend with the committed synthetic clips.
+#[cfg(test)]
+mod video_tests {
+    use super::tests::write_photo;
+    use super::*;
+    use crate::video::read_video_info;
+    use crate::video_thumbs::fake::{FakeBackend, solid};
+    use image::{Rgba, RgbaImage};
+    use std::sync::mpsc;
+    use video_frames::{Frame, FrameError, FrameRequest, pick_time_ms};
+
+    /// Long enough for anything that should happen, short enough that a hang fails a test.
+    const PATIENCE: Duration = Duration::from_secs(10);
+
+    fn video_config(temp: &tempfile::TempDir, video_workers: usize) -> ThumbnailConfig {
+        ThumbnailConfig {
+            cache_dir: temp.path().join("thumbs"),
+            freedesktop_cache_dir: None,
+            workers: 2,
+            video_workers,
+            memory_bytes: 8 * 1024 * 1024,
+        }
+    }
+
+    fn service_with(
+        temp: &tempfile::TempDir,
+        video_workers: usize,
+        backend: Option<Arc<dyn FrameBackend>>,
+    ) -> ThumbnailService {
+        ThumbnailService::with_backend(
+            video_config(temp, video_workers),
+            StalePolicy::default(),
+            backend,
+            video_thumbs::JOB_DEADLINE,
+        )
+    }
+
+    /// A file with a video extension whose header cannot be read (so its duration is unknown).
+    fn dummy_video(temp: &tempfile::TempDir, name: &str) -> PathBuf {
+        let path = temp.path().join(name);
+        fs::write(&path, format!("not a real video: {name}")).expect("video fixture");
+        path.canonicalize().expect("canonical")
+    }
+
+    fn wait_until(what: &str, condition: impl Fn() -> bool) {
+        let started = Instant::now();
+        while !condition() {
+            assert!(started.elapsed() < PATIENCE, "timed out waiting for {what}");
+            thread::sleep(Duration::from_millis(2));
+        }
+    }
+
+    /// Blocks decodes until opened; gives up after `PATIENCE` so a failing test cannot hang.
+    struct Gate {
+        open: Mutex<bool>,
+        changed: Condvar,
+    }
+
+    impl Gate {
+        fn closed() -> Arc<Self> {
+            Arc::new(Self {
+                open: Mutex::new(false),
+                changed: Condvar::new(),
+            })
+        }
+
+        fn wait(&self) {
+            let started = Instant::now();
+            let mut open = self.open.lock().expect("gate");
+            while !*open && started.elapsed() < PATIENCE {
+                open = self
+                    .changed
+                    .wait_timeout(open, Duration::from_millis(50))
+                    .expect("gate")
+                    .0;
+            }
+        }
+
+        fn open(&self) {
+            *self.open.lock().expect("gate") = true;
+            self.changed.notify_all();
+        }
+    }
+
+    /// Blocks until `cancel` is set, then reports `Cancelled`, like a real backend would.
+    fn block_until_cancelled(cancel: &AtomicBool) -> Result<Frame, FrameError> {
+        let started = Instant::now();
+        while !cancel.load(Ordering::SeqCst) && started.elapsed() < PATIENCE {
+            thread::sleep(Duration::from_millis(2));
+        }
+        Err(FrameError::Cancelled)
+    }
+
+    fn dimensions(thumbnail: &Thumbnail) -> (u32, u32) {
+        let image = image::load_from_memory(&thumbnail.bytes).expect("decode thumbnail");
+        (image.width(), image.height())
+    }
+
+    #[test]
+    fn a_video_frame_is_encoded_as_a_jpeg_and_a_second_visit_never_decodes() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let path = dummy_video(&temp, "clip.mp4");
+
+        let backend = FakeBackend::new(|_, _, _| Ok(solid(256, 144, 120)));
+        let service = service_with(&temp, 2, Some(backend.clone()));
+        let first = service.get(&path, 256).expect("thumbnail");
+        assert_eq!(first.mime, "image/jpeg");
+        assert_eq!(dimensions(&first), (256, 144));
+        assert_eq!(backend.decode_count(), 1);
+        // The memory cache.
+        service.get(&path, 256).expect("memory hit");
+        assert_eq!(backend.decode_count(), 1);
+        drop(service);
+
+        // A new run: the disk cache answers, and the backend is not even consulted.
+        let backend = FakeBackend::new(|_, _, _| Err(FrameError::Unsupported));
+        let service = service_with(&temp, 2, Some(backend.clone()));
+        let second = service.get(&path, 256).expect("disk hit");
+        assert_eq!(second.bytes.as_slice(), first.bytes.as_slice());
+        assert_eq!(backend.decode_count(), 0);
+        assert_eq!(backend.cached_calls(), 0);
+    }
+
+    #[test]
+    fn a_video_frame_is_resized_to_the_bucket_like_a_photo_and_never_upscaled() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let large = dummy_video(&temp, "large.mp4");
+        let small = dummy_video(&temp, "small.mp4");
+
+        // A backend that ignored `max_edge` is still brought down to the bucket's short side.
+        let backend = FakeBackend::new(|path, _, _| {
+            Ok(if path.ends_with("large.mp4") {
+                solid(1024, 576, 120)
+            } else {
+                solid(64, 36, 120)
+            })
+        });
+        let service = service_with(&temp, 2, Some(backend));
+        assert_eq!(
+            dimensions(&service.get(&large, 256).expect("large")),
+            (455, 256)
+        );
+        assert_eq!(
+            dimensions(&service.get(&small, 256).expect("small")),
+            (64, 36)
+        );
+    }
+
+    #[test]
+    fn the_os_cached_frame_is_used_before_any_decode() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let path = dummy_video(&temp, "clip.mp4");
+        let backend = FakeBackend::with_cached(solid(200, 100, 90));
+        let service = service_with(&temp, 2, Some(backend.clone()));
+        let thumbnail = service.get(&path, 256).expect("thumbnail");
+        assert_eq!(dimensions(&thumbnail), (200, 100));
+        assert_eq!(backend.cached_calls(), 1);
+        assert_eq!(backend.decode_count(), 0);
+    }
+
+    #[test]
+    fn a_video_with_a_freedesktop_thumbnail_uses_it() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let path = dummy_video(&temp, "clip.mp4");
+        let root = temp.path().join("thumbnails");
+        let cached = freedesktop_cache_path(&root, &path);
+        fs::create_dir_all(cached.parent().expect("parent")).expect("dir");
+        RgbaImage::from_pixel(8, 8, Rgba([10, 20, 30, 255]))
+            .save(&cached)
+            .expect("freedesktop fixture");
+
+        let backend = FakeBackend::new(|_, _, _| Err(FrameError::Unsupported));
+        let service = ThumbnailService::with_backend(
+            ThumbnailConfig {
+                freedesktop_cache_dir: Some(root),
+                ..video_config(&temp, 1)
+            },
+            StalePolicy::default(),
+            Some(backend.clone()),
+            video_thumbs::JOB_DEADLINE,
+        );
+        assert_eq!(
+            service.get(&path, 256).expect("thumbnail").mime,
+            "image/png"
+        );
+        assert_eq!(backend.decode_count(), 0);
+    }
+
+    #[test]
+    fn no_backend_and_unsupported_are_unsupported_format() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let path = dummy_video(&temp, "clip.mp4");
+
+        let service = service_with(&temp, 1, None);
+        let error = service.get(&path, 256).expect_err("no framework");
+        assert_eq!(error.code(), ErrorCode::UnsupportedFormat);
+
+        let backend = FakeBackend::new(|_, _, _| Err(FrameError::Unsupported));
+        let service = service_with(&temp, 1, Some(backend));
+        let error = service.get(&path, 256).expect_err("unsupported");
+        assert_eq!(error.code(), ErrorCode::UnsupportedFormat);
+
+        let backend = FakeBackend::new(|_, _, _| Err(FrameError::Decode("boom".into())));
+        let service = service_with(&temp, 1, Some(backend));
+        let error = service.get(&path, 256).expect_err("decode error");
+        assert_eq!(error.code(), ErrorCode::UnsupportedFormat);
+    }
+
+    #[test]
+    fn the_platform_backend_is_not_resolved_until_a_video_is_requested() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let photo = temp.path().join("photo.jpg");
+        write_photo(&photo, 64, 48);
+
+        let service = ThumbnailService::new(video_config(&temp, 1));
+        service.get(&photo, 256).expect("photo thumbnail");
+        assert!(service.inner.backend.get().is_none());
+
+        let video = dummy_video(&temp, "clip.mp4");
+        let _ = service.get(&video, 256);
+        assert!(service.inner.backend.get().is_some());
+    }
+
+    #[test]
+    fn a_failed_video_is_not_retried_until_it_changes() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let path = dummy_video(&temp, "broken.mp4");
+        let backend = FakeBackend::new(|_, _, _| Err(FrameError::Decode("no moov".into())));
+        let service = service_with(&temp, 1, Some(backend.clone()));
+
+        for _ in 0..3 {
+            let error = service.get(&path, 256).expect_err("broken");
+            assert_eq!(error.code(), ErrorCode::UnsupportedFormat);
+        }
+        assert_eq!(backend.decode_count(), 1);
+        // The other bucket is the same file, so it is not tried either.
+        service.get(&path, 512).expect_err("still broken");
+        assert_eq!(backend.decode_count(), 1);
+
+        // A new modified time is a new file as far as the memory is concerned.
+        let file = fs::File::options().write(true).open(&path).expect("open");
+        file.set_modified(std::time::SystemTime::now() + Duration::from_secs(120))
+            .expect("touch");
+        drop(file);
+        service.get(&path, 256).expect_err("broken again");
+        assert_eq!(backend.decode_count(), 2);
+
+        // So is a new size.
+        fs::write(&path, "a longer, different file than before").expect("rewrite");
+        service.get(&path, 256).expect_err("broken yet again");
+        assert_eq!(backend.decode_count(), 3);
+    }
+
+    #[test]
+    fn a_black_first_frame_is_retried_at_twice_the_time_and_the_second_is_kept() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let fixtures = temp.path().join("clips");
+        fs::create_dir(&fixtures).expect("dir");
+        let path = fixtures.join("h264.mp4");
+        fs::copy(fixture("h264.mp4"), &path).expect("copy fixture");
+
+        let info = read_video_info(&path, MediaKind::Mp4).expect("header");
+        let first_at = pick_time_ms(info.duration_ms);
+        assert!(first_at > 0, "the fixture must have a known duration");
+
+        // Black first, a different (still black) second: the second is the thumbnail.
+        let backend = FakeBackend::new(move |_, request, _| {
+            Ok(if request.at_ms == first_at {
+                solid(64, 36, 3)
+            } else {
+                solid(48, 27, 0)
+            })
+        });
+        let service = service_with(&temp, 1, Some(backend.clone()));
+        let thumbnail = service.get(&path, 256).expect("thumbnail");
+        assert_eq!(dimensions(&thumbnail), (48, 27));
+        let times: Vec<u64> = backend.decodes().iter().map(|(_, at)| *at).collect();
+        assert_eq!(times, [first_at, first_at * 2]);
+    }
+
+    #[test]
+    fn a_failed_retry_keeps_the_first_frame() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let path = dummy_video(&temp, "fade.mp4");
+        let backend = FakeBackend::new(|_, request, _| {
+            if request.at_ms == 0 {
+                Ok(solid(64, 36, 0))
+            } else {
+                Err(FrameError::Decode("seek".into()))
+            }
+        });
+        let service = service_with(&temp, 1, Some(backend.clone()));
+        let thumbnail = service.get(&path, 256).expect("thumbnail");
+        assert_eq!(dimensions(&thumbnail), (64, 36));
+        let times: Vec<u64> = backend.decodes().iter().map(|(_, at)| *at).collect();
+        assert_eq!(times, [0, 1_000]);
+    }
+
+    #[test]
+    fn a_job_that_outlives_its_deadline_ends_unsupported_and_is_remembered() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let path = dummy_video(&temp, "stuck.mp4");
+        let backend = FakeBackend::new(|_, _, cancel| block_until_cancelled(cancel));
+        let service = ThumbnailService::with_backend(
+            video_config(&temp, 1),
+            StalePolicy::default(),
+            Some(backend.clone()),
+            Duration::from_millis(150),
+        );
+
+        let started = Instant::now();
+        let error = service.get(&path, 256).expect_err("timed out");
+        assert_eq!(error.code(), ErrorCode::UnsupportedFormat);
+        assert!(started.elapsed() < Duration::from_secs(3));
+
+        // The worker is free again, and the file is not tried a second time.
+        let started = Instant::now();
+        service.get(&path, 256).expect_err("remembered");
+        assert!(started.elapsed() < Duration::from_millis(100));
+        assert_eq!(backend.decode_count(), 1);
+    }
+
+    #[test]
+    fn visible_videos_are_decoded_before_the_rest_of_the_queue() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let gate = Gate::closed();
+        let backend = {
+            let gate = Arc::clone(&gate);
+            FakeBackend::new(move |_, _, _| {
+                gate.wait();
+                Ok(solid(32, 18, 120))
+            })
+        };
+        let service = Arc::new(service_with(&temp, 1, Some(backend.clone())));
+
+        let first = dummy_video(&temp, "first.mp4");
+        let others: Vec<PathBuf> = (0..4)
+            .map(|index| dummy_video(&temp, &format!("other-{index}.mp4")))
+            .collect();
+        let visible = dummy_video(&temp, "visible.mp4");
+
+        let mut handles = Vec::new();
+        let request = |path: PathBuf| {
+            let service = Arc::clone(&service);
+            thread::spawn(move || service.get(&path, 256))
+        };
+        // The only worker takes `first` and waits at the gate; the rest queue behind it.
+        handles.push(request(first));
+        wait_until("the first decode", || backend.decode_count() == 1);
+        for path in others {
+            handles.push(request(path));
+        }
+        handles.push(request(visible.clone()));
+        wait_until("six pending jobs", || service.pending_count() == 6);
+
+        service.set_visible(std::slice::from_ref(&visible));
+        gate.open();
+        for handle in handles {
+            handle.join().expect("thread").expect("thumbnail");
+        }
+
+        let order: Vec<String> = backend
+            .decodes()
+            .into_iter()
+            .map(|(name, _)| name)
+            .collect();
+        assert_eq!(order.len(), 6);
+        assert_eq!(order[0], "first.mp4");
+        assert_eq!(order[1], "visible.mp4", "{order:?}");
+    }
+
+    #[test]
+    fn a_photo_behind_fifty_slow_videos_gets_a_worker_at_once() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let gate = Gate::closed();
+        let backend = {
+            let gate = Arc::clone(&gate);
+            FakeBackend::new(move |_, _, _| {
+                gate.wait();
+                Ok(solid(32, 18, 120))
+            })
+        };
+        let service = Arc::new(service_with(&temp, 2, Some(backend.clone())));
+
+        let videos: Vec<PathBuf> = (0..50)
+            .map(|index| dummy_video(&temp, &format!("slow-{index}.mp4")))
+            .collect();
+        let handles: Vec<_> = videos
+            .into_iter()
+            .map(|path| {
+                let service = Arc::clone(&service);
+                thread::spawn(move || service.get(&path, 256))
+            })
+            .collect();
+        // Both video workers are stuck at the gate and 48 more videos wait behind them.
+        wait_until("both video workers busy", || backend.decode_count() == 2);
+        wait_until("fifty pending videos", || service.pending_count() == 50);
+
+        let photo = temp.path().join("photo.jpg");
+        write_photo(&photo, 64, 48);
+        let (sender, receiver) = mpsc::channel();
+        {
+            let service = Arc::clone(&service);
+            thread::spawn(move || {
+                let _ = sender.send(service.get(&photo, 256));
+            });
+        }
+        let photo_result = receiver.recv_timeout(Duration::from_secs(5));
+        // Let the videos finish whatever the photo did, so nothing waits on the gate.
+        gate.open();
+        photo_result
+            .expect("the photo was not blocked by the videos")
+            .expect("photo thumbnail");
+        assert!(backend.decode_count() >= 2);
+
+        for handle in handles {
+            handle.join().expect("thread").expect("video thumbnail");
+        }
+    }
+
+    #[test]
+    fn set_visible_interrupts_an_old_off_screen_decode_and_drops_the_queued_videos() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let running = dummy_video(&temp, "running.mp4");
+        let queued = dummy_video(&temp, "queued.mp4");
+
+        let stuck = Arc::new(AtomicBool::new(true));
+        let backend = {
+            let stuck = Arc::clone(&stuck);
+            FakeBackend::new(move |_, _, cancel| {
+                if stuck.load(Ordering::SeqCst) {
+                    block_until_cancelled(cancel)
+                } else {
+                    Ok(solid(32, 18, 120))
+                }
+            })
+        };
+        let service = Arc::new(ThumbnailService::with_backend(
+            video_config(&temp, 1),
+            StalePolicy {
+                queue_threshold: 0,
+                max_age: Duration::from_millis(20),
+            },
+            Some(backend.clone()),
+            video_thumbs::JOB_DEADLINE,
+        ));
+
+        let request = |path: &Path| {
+            let service = Arc::clone(&service);
+            let path = path.to_path_buf();
+            thread::spawn(move || service.get(&path, 256))
+        };
+        let running_request = request(&running);
+        wait_until("the decode to start", || backend.decode_count() == 1);
+        let queued_request = request(&queued);
+        wait_until("both pending", || service.pending_count() == 2);
+        thread::sleep(Duration::from_millis(60));
+
+        service.set_visible(&[]);
+
+        let started = Instant::now();
+        let error = running_request
+            .join()
+            .expect("thread")
+            .expect_err("stopped");
+        assert_eq!(error.code(), ErrorCode::Cancelled);
+        assert!(started.elapsed() < Duration::from_secs(3));
+        let error = queued_request.join().expect("thread").expect_err("dropped");
+        assert_eq!(error.code(), ErrorCode::Cancelled);
+        wait_until("nothing pending", || service.pending_count() == 0);
+
+        // Neither is remembered as broken: asked for again, they are decoded normally.
+        stuck.store(false, Ordering::SeqCst);
+        service.get(&running, 256).expect("decoded now");
+        service.get(&queued, 256).expect("decoded now");
+    }
+
+    #[cfg(target_os = "linux")]
+    mod gstreamer {
+        use super::*;
+        use std::sync::atomic::AtomicUsize;
+
+        /// The real backend, counting how often it is asked to decode.
+        struct Counting {
+            inner: Arc<dyn FrameBackend>,
+            decodes: AtomicUsize,
+        }
+
+        impl FrameBackend for Counting {
+            fn cached(&self, path: &Path, max_edge: u32) -> Option<Frame> {
+                self.inner.cached(path, max_edge)
+            }
+
+            fn decode(
+                &self,
+                path: &Path,
+                request: &FrameRequest,
+                cancel: &AtomicBool,
+            ) -> Result<Frame, FrameError> {
+                self.decodes.fetch_add(1, Ordering::SeqCst);
+                self.inner.decode(path, request, cancel)
+            }
+        }
+
+        fn counting() -> Arc<Counting> {
+            Arc::new(Counting {
+                inner: video_frames::platform_backend()
+                    .expect("GStreamer should start on a machine that can run these tests"),
+                decodes: AtomicUsize::new(0),
+            })
+        }
+
+        /// The fixture clips, copied so nothing is ever written next to the committed files.
+        fn copied_fixtures(temp: &tempfile::TempDir) -> Vec<(String, PathBuf)> {
+            let folder = temp.path().join("clips");
+            fs::create_dir(&folder).expect("dir");
+            let names = [
+                "h264.mp4",
+                "h264-moov-last.mp4",
+                "h264-rotated90.mp4",
+                "hevc.mov",
+                "vp9.webm",
+                "h264.mkv",
+                "truncated.mp4",
+            ];
+            names
+                .iter()
+                .map(|name| {
+                    let path = folder.join(name);
+                    fs::copy(fixture(name), &path).expect("copy fixture");
+                    ((*name).to_string(), path.canonicalize().expect("canonical"))
+                })
+                .collect()
+        }
+
+        #[test]
+        fn every_fixture_gets_an_upright_thumbnail_and_a_second_visit_reads_the_cache() {
+            let temp = tempfile::tempdir().expect("tempdir");
+            let clips = copied_fixtures(&temp);
+
+            let backend = counting();
+            let service = service_with(&temp, 2, Some(backend.clone()));
+            let mut good = 0;
+            for (name, path) in &clips {
+                if name == "truncated.mp4" {
+                    let error = service.get(path, 256).expect_err("no index, no frame");
+                    assert_eq!(error.code(), ErrorCode::UnsupportedFormat, "{name}");
+                    continue;
+                }
+                let thumbnail = service
+                    .get(path, 256)
+                    .unwrap_or_else(|error| panic!("{name}: {error}"));
+                assert_eq!(thumbnail.mime, "image/jpeg", "{name}");
+                // The clips are smaller than the bucket, so they keep their size (never
+                // upscaled). The one stored landscape with a rotation comes out portrait.
+                let expected = match name.as_str() {
+                    "h264-rotated90.mp4" => (180, 320),
+                    "hevc.mov" => (256, 144),
+                    _ => (320, 180),
+                };
+                assert_eq!(dimensions(&thumbnail), expected, "{name}");
+                good += 1;
+            }
+            assert_eq!(good, 6);
+            let decodes_after_first_pass = backend.decodes.load(Ordering::SeqCst);
+            assert!(decodes_after_first_pass >= 7);
+
+            // The broken file is not decoded again by this service...
+            let before = backend.decodes.load(Ordering::SeqCst);
+            let truncated = &clips
+                .iter()
+                .find(|(n, _)| n == "truncated.mp4")
+                .expect("clip")
+                .1;
+            service.get(truncated, 256).expect_err("remembered");
+            assert_eq!(backend.decodes.load(Ordering::SeqCst), before);
+            drop(service);
+
+            // ...and a new run reads every good thumbnail from the disk cache.
+            let backend = counting();
+            let service = service_with(&temp, 2, Some(backend.clone()));
+            for (name, path) in clips.iter().filter(|(n, _)| n != "truncated.mp4") {
+                service
+                    .get(path, 256)
+                    .unwrap_or_else(|error| panic!("{name}: {error}"));
+            }
+            assert_eq!(backend.decodes.load(Ordering::SeqCst), 0);
+        }
+
+        #[test]
+        fn the_default_service_resolves_the_real_backend_on_its_first_video() {
+            let temp = tempfile::tempdir().expect("tempdir");
+            let clips = copied_fixtures(&temp);
+            let service = ThumbnailService::new(video_config(&temp, 2));
+            assert!(service.inner.backend.get().is_none());
+            let (_, path) = &clips[0];
+            let thumbnail = service.get(path, 512).expect("thumbnail");
+            // The 320 x 180 clip is never upscaled to the 512 bucket.
+            assert_eq!(dimensions(&thumbnail), (320, 180));
+            assert!(matches!(service.inner.backend.get(), Some(Some(_))));
+        }
+    }
+
+    fn fixture(name: &str) -> PathBuf {
+        PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../video-frames/tests/fixtures")
+            .join(name)
     }
 }

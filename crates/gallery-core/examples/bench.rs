@@ -103,6 +103,7 @@ fn main() {
         cache_dir: cache_dir.join("thumbs"),
         freedesktop_cache_dir: None,
         workers: 8,
+        video_workers: 2,
         memory_bytes: 64 * 1024 * 1024,
     }));
 
