@@ -99,8 +99,15 @@ re-register as the listing changes and their order is not stable.
 
 ## Grid zoom
 
-Ctrl+scroll and trackpad pinch (ctrl+wheel; the page must not scroll), Ctrl `+` / `-`, Ctrl `0`
+Ctrl+scroll and trackpad pinch (the page must not scroll), Ctrl `+` / `-`, Ctrl `0`
 to reset, and the main menu. There is no zoom slider.
+The webview itself must not zoom: gestures and zoom shortcuts outside the grid must not resize the
+application interface.
+On Linux, GTK touchpad pinch events are consumed before WebKit's native page magnification and
+forwarded at the pointer to the grid/viewer zoom handlers. Pinching over app chrome does nothing.
+This native handler is Linux-only. Windows and macOS must provide equivalent page zoom prevention
+and route pinch to the grid/viewer controls before their releases; the shared JavaScript guard alone
+is not verified to cover native pinch on those platforms.
 
 ## Viewer
 
@@ -128,8 +135,6 @@ to reset, and the main menu. There is no zoom slider.
 - Folio is listed for JPEG, PNG, WebP, GIF, BMP and TIFF, never set as the default, and does not
   claim folders.
 
-## Window and title bar
-
 ## Opening from outside
 
 - The viewer's info panel has **Show in Files**, which opens the file manager with the photo
@@ -137,6 +142,8 @@ to reset, and the main menu. There is no zoom slider.
 - Dropping a folder or supported photo on the window opens it like "Open with". The first usable
   item wins; a drop with none says so. While editing, nothing opens and a toast asks to save or
   cancel first.
+
+## Window and title bar
 
 - The window is frameless; `TitleBar` draws everything. Left to right: main menu, sidebar
   toggle, back/forward, plain breadcrumb (no hover background; the folder name is the page's

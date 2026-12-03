@@ -198,6 +198,11 @@ them into a library.
 
 macOS and Windows are explicitly not part of v1.
 
+**Platform direction clarified by the human, 2026-12-02:** Windows and macOS releases are planned.
+Linux comes first because the human uses Ubuntu and can test there. Platform-specific fixes must
+be documented with their porting follow-ups; Linux-first implementation does not imply Linux-only
+product direction. Validate native interactions separately on each platform before shipping it.
+
 ## 2.2 Supported formats
 
 P0:

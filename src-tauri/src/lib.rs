@@ -1,6 +1,8 @@
 mod commands;
 mod dto;
 mod events;
+#[cfg(target_os = "linux")]
+mod pinch;
 mod protocols;
 mod state;
 mod tree_session;
@@ -38,6 +40,10 @@ pub fn run() {
             }
         })
         .setup(|app| {
+            #[cfg(target_os = "linux")]
+            if let Some(window) = app.get_webview_window("main") {
+                pinch::install(&window)?;
+            }
             let handle = app.handle().clone();
             let progress = Arc::new(move |pending: usize| {
                 events::thumb_progress(&handle, pending);

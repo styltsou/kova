@@ -3,6 +3,9 @@
 A fast, folder-first image gallery for Linux. Folio opens ordinary image folders directly; the
 filesystem remains the library. No import workflow or photo-library database is required.
 
+Linux is the first development and release target, with hands-on testing on Ubuntu. Windows and
+macOS releases are planned; their native integrations still need implementation and validation.
+
 This repository is at the end of **M3** (browsing, viewer, and editing): the desktop app opens real folders, scans them,
 reads image metadata, generates and caches thumbnails, renders them in a virtualized grid,
 and keeps the view live with a folder watcher. A viewer opens originals (fit, zoom, pan, previous/next, info panel with EXIF details), photos can be

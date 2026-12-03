@@ -12,6 +12,25 @@ M1, M2 and **M3 — Editing are functionally complete** (the human approved M3 o
 **Do not begin M4 (polish) without approval.** The human is about to review the app and will
 supply a list of UI/UX fixes for a final polish pass.
 
+## Platform follow-ups (2026-12-02)
+
+Linux is the first development and release target because the human uses Ubuntu and can test it
+there. Windows and macOS releases are planned, with native behavior validated on each platform.
+
+Trackpad pinch must never magnify the whole interface. It should adjust the grid's thumbnail size
+and column count, or the photo zoom when the viewer is open.
+
+- [x] Linux implementation: consume native GTK touchpad pinch events before WebKit page
+      magnification and forward scale changes to the grid/viewer (`src-tauri/src/pinch.rs`).
+- [ ] Linux: confirm with a physical trackpad in the rebuilt native app. The earlier JavaScript
+      guard alone did not prevent native WebKitGTK pinch magnification.
+- [ ] Windows: implement or configure equivalent WebView2 pinch handling, then test on a precision
+      touchpad (grid, viewer, and app chrome).
+- [ ] macOS: implement or configure equivalent WKWebView pinch handling, then test on a trackpad
+      (grid, viewer, and app chrome).
+- [ ] On each platform, verify that two-finger scrolling works normally and window chrome stays
+      at a fixed scale. Do not treat Linux test results as cross-platform validation.
+
 ## All photos (2026-12-02, approved by the human)
 
 - [x] Tasks T0–T10 of `docs/proposals/all-photos-plan.md` are built and committed.
