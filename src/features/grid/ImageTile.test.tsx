@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { ImageTile, THUMBNAIL_RETRY_DELAYS_MS } from "@/features/grid/ImageTile";
-import type { FileEntry } from "@/types/gallery";
+import type { FileEntry, ImageMeta } from "@/types/gallery";
 
 function entry(modifiedAtMs = 1): FileEntry {
   return { kind: "jpeg", path: "/photos/a.jpg", name: "a.jpg", modifiedAtMs, size: 10 };
@@ -26,6 +26,36 @@ function image(): HTMLImageElement {
   const img = screen.getByRole("button", { name: "a.jpg" }).querySelector("img");
   if (!img) throw new Error("no img");
   return img;
+}
+
+function videoTile(durationMs: number | undefined) {
+  const video: FileEntry = {
+    kind: "mp4",
+    path: "/v/clip.mp4",
+    name: "clip.mp4",
+    modifiedAtMs: 1,
+    size: 9,
+  };
+  const meta: ImageMeta = {
+    path: video.path,
+    width: 1920,
+    height: 1080,
+    orientation: 1,
+    dateTakenMs: null,
+    ...(durationMs !== undefined ? { durationMs } : {}),
+  };
+  return (
+    <ImageTile
+      entry={video}
+      meta={meta}
+      tileSize={160}
+      index={0}
+      selected={false}
+      selectionMode={false}
+      focused={false}
+      onClick={() => undefined}
+    />
+  );
 }
 
 afterEach(() => {
@@ -87,5 +117,37 @@ describe("ImageTile", () => {
     fireEvent.error(image());
     unmount();
     expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("shows the duration pill on a video tile and leaves it out of a photo tile", () => {
+    const { unmount } = render(videoTile(63_000));
+    expect(screen.getByTestId("video-badge")).toHaveTextContent("1:03");
+    unmount();
+    render(tile());
+    expect(screen.queryByTestId("video-badge")).not.toBeInTheDocument();
+  });
+
+  it("shows a play glyph but no time while the duration is unknown", () => {
+    render(videoTile(undefined));
+    const badge = screen.getByTestId("video-badge");
+    expect(badge).toHaveTextContent("");
+    expect(badge.querySelector("svg")).not.toBeNull();
+  });
+
+  it("shows the film placeholder when a video thumbnail fails for good", () => {
+    vi.useFakeTimers();
+    render(videoTile(5_000));
+    const img = screen.getByRole("button", { name: /clip\.mp4/ }).querySelector("img");
+    if (!img) throw new Error("no img");
+    for (let i = 0; i <= THUMBNAIL_RETRY_DELAYS_MS.length; i += 1) {
+      const current = screen.getByRole("button", { name: /clip\.mp4/ }).querySelector("img");
+      if (!current) break;
+      fireEvent.error(current);
+      act(() => {
+        vi.advanceTimersByTime(2_000);
+      });
+    }
+    expect(screen.getByTestId("video-placeholder")).toBeInTheDocument();
+    expect(screen.getByTestId("video-badge")).toBeInTheDocument();
   });
 });

@@ -3,7 +3,7 @@ import type { KeyboardEvent, MouseEvent } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { FolderOpen, ImageOff, Images, Loader2, RotateCw } from "lucide-react";
 import { useEditStore } from "@/features/edit/edit-store";
-import { rotatePhotos, trashPhotos } from "@/features/trash/actions";
+import { rotatePhotos, trashPhotos, VIDEOS_LOCKED_MESSAGE } from "@/features/trash/actions";
 import { useToastStore } from "@/features/trash/toast-store";
 import { FolderTile } from "@/features/grid/FolderTile";
 import { ImageTile } from "@/features/grid/ImageTile";
@@ -25,6 +25,7 @@ import type { MasonryLayout } from "@/features/grid/masonry";
 import { buildRows, moveVertical } from "@/features/grid/rows";
 import type { GridRow } from "@/features/grid/rows";
 import { SECTION_HEADER_HEIGHT, SectionHeader } from "@/features/grid/SectionHeader";
+import { isVideoKind } from "@/types/gallery";
 import { useElementSize } from "@/hooks/use-element-size";
 import { useVisibleThumbnails } from "@/hooks/use-visible-thumbnails";
 import type { MetadataMap } from "@/hooks/use-metadata";
@@ -517,18 +518,26 @@ export function GalleryView({
         const photos = items.filter(
           (item) => item.kind === "image" && chosenSet.has(itemPath(item)),
         );
-        const editable = photos.filter(
+        const videoCount = photos.filter(
+          (item) => item.kind === "image" && isVideoKind(item.entry.kind),
+        ).length;
+        const stills = photos.filter(
+          (item) => item.kind === "image" && !isVideoKind(item.entry.kind),
+        );
+        const editable = stills.filter(
           (item) => item.kind === "image" && item.entry.kind !== "gif",
         );
         if (editable.length === 0) {
-          if (photos.length > 0) {
+          if (videoCount > 0) {
+            useToastStore.getState().show({ kind: "info", message: VIDEOS_LOCKED_MESSAGE });
+          } else if (photos.length > 0) {
             useToastStore
               .getState()
               .show({ kind: "info", message: "GIF images can't be edited yet" });
           }
           return;
         }
-        void rotatePhotos(editable.map(itemPath), !event.shiftKey);
+        void rotatePhotos(editable.map(itemPath), !event.shiftKey, videoCount);
         return;
       }
       case "e":
@@ -538,6 +547,10 @@ export function GalleryView({
         const item = items[currentIndex];
         if (!item || item.kind !== "image") return;
         event.preventDefault();
+        if (isVideoKind(item.entry.kind)) {
+          useToastStore.getState().show({ kind: "info", message: VIDEOS_LOCKED_MESSAGE });
+          return;
+        }
         if (item.entry.kind === "gif") {
           useToastStore
             .getState()
@@ -745,12 +758,14 @@ export function GalleryView({
             <Images className="size-5" aria-hidden="true" />
           </span>
           <h2 className="text-sm font-medium">
-            {allPhotos ? "No photos in this folder or its subfolders" : "This folder is empty"}
+            {allPhotos
+              ? "No photos or videos in this folder or its subfolders"
+              : "This folder is empty"}
           </h2>
           <p className="mt-1 max-w-xs text-xs leading-5 text-muted-foreground">
             {allPhotos
-              ? "Add photos or open a different folder."
-              : "Kova shows images directly inside the selected folder. Add photos or open a different folder."}
+              ? "Add photos or videos, or open a different folder."
+              : "Kova shows photos and videos directly inside the selected folder. Add some or open a different folder."}
           </p>
           <button
             type="button"

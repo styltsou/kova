@@ -218,3 +218,29 @@ describe("masonryMoveVertical", () => {
     expect(masonryMoveVertical(layout, 2, 1)).toBe(2);
   });
 });
+
+describe("masonry with videos", () => {
+  it("gives a video the height of its metadata display size", () => {
+    const video: GalleryItem = {
+      kind: "image",
+      entry: { path: "/p/clip.mp4", name: "clip.mp4", size: 1, modifiedAtMs: 0, kind: "mp4" },
+    };
+    const metadata = new Map([["/p/clip.mp4", { width: 1080, height: 1920 }]]);
+    // The same rule GalleryView uses: width / height from the metadata, kind does not matter.
+    const layout = computeMasonry({
+      items: [video, image("a.jpg")],
+      aspectOf: (item) => {
+        if (item.kind !== "image") return undefined;
+        const meta = metadata.get(item.entry.path);
+        return meta ? meta.width / meta.height : undefined;
+      },
+      columns: 2,
+      columnWidth: 108,
+      gap: 10,
+      grouped: false,
+      headerHeight: 30,
+    });
+    expect(layout.height[0]).toBeCloseTo(192);
+    expect(layout.height[1]).toBe(108);
+  });
+});

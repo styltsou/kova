@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { MouseEvent } from "react";
-import { ImageOff } from "lucide-react";
+import { Film, ImageOff, Play } from "lucide-react";
+import { formatDuration } from "@/lib/format";
 import { thumbnailUrl, thumbnailBucket } from "@/lib/urls";
 import { SelectionCheck } from "@/features/grid/SelectionCheck";
 import { cn } from "@/lib/utils";
-import type { FileEntry, ImageMeta } from "@/types/gallery";
+import { isVideoKind, type FileEntry, type ImageMeta } from "@/types/gallery";
 
 /**
  * Delays before retrying a thumbnail that failed. When you scroll fast, Rust drops queued
@@ -41,6 +42,7 @@ export function ImageTile({
   captionFolder,
   onClick,
 }: ImageTileProps) {
+  const video = isVideoKind(entry.kind);
   const src = thumbnailUrl(entry.path, entry.modifiedAtMs, thumbnailBucket(bucketSize ?? tileSize));
   // The state remembers which URL it belongs to, so a new URL starts unloaded without a reset
   // effect. A reset effect raced the browser: a cached thumbnail can fire `load` before the
@@ -93,8 +95,14 @@ export function ImageTile({
     >
       {failed ? (
         <span className="flex size-full flex-col items-center justify-center gap-1 text-muted-foreground/60">
-          <ImageOff className="size-5" aria-hidden="true" />
-          <span className="max-w-full truncate px-2 text-[10px]">Preview unavailable</span>
+          {video ? (
+            <Film className="size-5" aria-hidden="true" data-testid="video-placeholder" />
+          ) : (
+            <ImageOff className="size-5" aria-hidden="true" />
+          )}
+          <span className="max-w-full truncate px-2 text-[10px]">
+            {video ? "No preview" : "Preview unavailable"}
+          </span>
         </span>
       ) : (
         <img
@@ -130,12 +138,23 @@ export function ImageTile({
           "pointer-events-none absolute inset-x-0 bottom-0 truncate px-2 pb-1.5 pt-6 text-[11px] font-medium text-white drop-shadow-sm transition-opacity duration-150",
           "opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100",
           selected && "opacity-100",
+          video && "pr-16",
         )}
       >
         {captionFolder
           ? `${captionFolder.slice(captionFolder.lastIndexOf("/") + 1)} · ${entry.name}`
           : entry.name}
       </span>
+
+      {video ? (
+        <span
+          data-testid="video-badge"
+          className="pointer-events-none absolute right-1.5 bottom-1.5 flex items-center gap-1 rounded-full bg-black/60 px-1.5 py-0.5 text-[10px] leading-4 font-medium tabular-nums text-white"
+        >
+          <Play className="size-2.5 fill-current" aria-hidden="true" />
+          {meta?.durationMs != null ? formatDuration(meta.durationMs) : null}
+        </span>
+      ) : null}
 
       <SelectionCheck selected={selected} selectionMode={selectionMode} />
     </button>

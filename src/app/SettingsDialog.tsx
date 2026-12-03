@@ -1,5 +1,6 @@
 import { SegmentedControl, type SegmentedOption } from "@/components/shared/segmented-control";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { Switch } from "@/components/ui/switch";
 import { useUIStore } from "@/stores/ui-store";
 import type { ThemeMode } from "@/types/gallery";
 
@@ -9,12 +10,34 @@ const THEME_OPTIONS: readonly SegmentedOption<ThemeMode>[] = [
   { value: "dark", label: "Dark" },
 ];
 
+interface SettingRowProps {
+  id: string;
+  label: string;
+  checked: boolean;
+  onCheckedChange: (checked: boolean) => void;
+}
+
+function SettingRow({ id, label, checked, onCheckedChange }: SettingRowProps) {
+  return (
+    <div className="flex items-center justify-between gap-4">
+      <label htmlFor={id} className="text-xs">
+        {label}
+      </label>
+      <Switch id={id} checked={checked} onCheckedChange={onCheckedChange} />
+    </div>
+  );
+}
+
 /** App-wide settings. Opened from the main menu or Ctrl+,; Escape closes it. */
 export function SettingsDialog() {
   const open = useUIStore((state) => state.settingsOpen);
   const setOpen = useUIStore((state) => state.setSettingsOpen);
   const theme = useUIStore((state) => state.theme);
   const setTheme = useUIStore((state) => state.setTheme);
+  const showVideos = useUIStore((state) => state.showVideos);
+  const setShowVideos = useUIStore((state) => state.setShowVideos);
+  const playVideosOnHover = useUIStore((state) => state.playVideosOnHover);
+  const setPlayVideosOnHover = useUIStore((state) => state.setPlayVideosOnHover);
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -36,6 +59,23 @@ export function SettingsDialog() {
             variant="label"
             fill
           />
+        </div>
+        <div className="border-t border-border/60 p-4">
+          <h3 className="text-[11px] font-medium tracking-wide text-muted-foreground">Videos</h3>
+          <div className="mt-2 flex flex-col gap-3">
+            <SettingRow
+              id="setting-show-videos"
+              label="Show videos"
+              checked={showVideos}
+              onCheckedChange={setShowVideos}
+            />
+            <SettingRow
+              id="setting-play-on-hover"
+              label="Play videos on hover"
+              checked={playVideosOnHover}
+              onCheckedChange={setPlayVideosOnHover}
+            />
+          </div>
         </div>
       </DialogContent>
     </Dialog>

@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { StrictMode } from "react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "@/App";
 import {
   launchTarget,
@@ -1665,7 +1665,7 @@ describe("all photos", () => {
     await user.keyboard("{Control>}2{/Control}");
 
     expect(
-      await screen.findByText("No photos in this folder or its subfolders"),
+      await screen.findByText("No photos or videos in this folder or its subfolders"),
     ).toBeInTheDocument();
   });
 
@@ -1689,4 +1689,85 @@ describe("all photos", () => {
     await screen.findByRole("heading", { level: 1, name: "Japan" });
     expect(useUIStore.getState().currentFolder).toBe(path);
   }
+});
+
+describe("videos in the grid", () => {
+  const clip = `${data.pictures}/clip.mp4`;
+  const img2 = `${data.pictures}/IMG_2.jpg`;
+  const videoEntry = {
+    path: clip,
+    name: "clip.mp4",
+    size: 900,
+    modifiedAtMs: 4_000,
+    kind: "mp4",
+  };
+
+  beforeEach(() => {
+    data.listings[data.pictures]?.images.push(videoEntry);
+    vi.mocked(rotateImages).mockClear();
+    useToastStore.getState().dismiss();
+  });
+
+  afterEach(() => {
+    const images = data.listings[data.pictures]?.images ?? [];
+    const index = images.indexOf(videoEntry);
+    if (index >= 0) images.splice(index, 1);
+  });
+
+  it("shows a video tile and leaves it out when Show videos is off, in Folders", async () => {
+    const user = renderApp();
+    await findHeading("Pictures");
+    expect(await screen.findByRole("button", { name: /^clip\.mp4/ })).toBeInTheDocument();
+
+    await user.keyboard("{Control>},{/Control}");
+    const dialog = await screen.findByRole("dialog", { name: "Settings" });
+    await user.click(within(dialog).getByRole("switch", { name: "Show videos" }));
+    expect(useUIStore.getState().showVideos).toBe(false);
+    await user.keyboard("{Escape}");
+
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: /^clip\.mp4/ })).not.toBeInTheDocument(),
+    );
+    expect(screen.getByRole("button", { name: /^beach\.jpg/ })).toBeInTheDocument();
+  });
+
+  it("toggles Play videos on hover in Settings", async () => {
+    const user = renderApp();
+    await findHeading("Pictures");
+    await user.keyboard("{Control>},{/Control}");
+    const dialog = await screen.findByRole("dialog", { name: "Settings" });
+    const toggle = within(dialog).getByRole("switch", { name: "Play videos on hover" });
+    expect(toggle).toBeChecked();
+    await user.click(toggle);
+    expect(useUIStore.getState().playVideosOnHover).toBe(false);
+  });
+
+  it("R on a mixed selection rotates the photos and says how many videos were skipped", async () => {
+    const user = renderApp();
+    await findHeading("Pictures");
+    await user.keyboard("{Control>}");
+    await user.click(await screen.findByRole("button", { name: /^IMG_2\.jpg/ }));
+    await user.click(await screen.findByRole("button", { name: /^clip\.mp4/ }));
+    await user.keyboard("{/Control}");
+
+    screen.getByRole("button", { name: /^IMG_2\.jpg/ }).focus();
+    await user.keyboard("r");
+
+    await waitFor(() => expect(rotateImages).toHaveBeenCalledWith([img2], true));
+    expect(await screen.findByText(/Rotated 1 photo. Skipped 1 video/)).toBeInTheDocument();
+  });
+
+  it("R and E on a single video only show the toast", async () => {
+    const user = renderApp();
+    await findHeading("Pictures");
+    await user.keyboard("{Control>}");
+    await user.click(await screen.findByRole("button", { name: /^clip\.mp4/ }));
+    await user.keyboard("{/Control}");
+    await user.keyboard("r");
+    expect(await screen.findByText("Videos can't be rotated or edited")).toBeInTheDocument();
+    expect(rotateImages).not.toHaveBeenCalled();
+
+    await user.keyboard("e");
+    expect(screen.queryByRole("dialog", { name: /Editing/ })).not.toBeInTheDocument();
+  });
 });

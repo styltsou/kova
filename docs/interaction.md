@@ -31,6 +31,16 @@ the user asks, and once something is checked a click means "select".
 - Implemented once in `src/features/grid/SelectionCheck.tsx`; `data-selection-check` is
   `hidden` | `empty` | `checked`.
 
+### Video tiles
+
+- A video tile is a photo tile plus a small play glyph and the duration (`0:42`, `1:03:10`) on a
+  soft dark pill, bottom-right (the duration is left out until it is known). The hover caption
+  leaves room for the pill.
+- If no frame can be made, the tile shows a neutral film icon and "No preview", never a blank or
+  broken tile.
+- **Show videos** (Settings) off leaves videos out of the grid in both views.
+- Selection, focus, Delete and Ctrl+Z treat videos like photos.
+
 ### Tile hover
 
 - Hover is a quiet affordance, never a fill: photos and folders share one hairline inset ring
@@ -55,8 +65,8 @@ They only move grid *focus* to the photo being shown, so closing returns to that
 | Space | Toggle the focused item. Exactly once; key-up activation is cancelled so the button's click does not toggle it back (unverified in WebKit; see `handleKeyUp` in `GalleryView.tsx`) |
 | Esc | Clear the selection |
 | Delete | Move the selected **photos** to Trash (folders are never trashed; nothing happens without a selection) |
-| R / Shift+R | Quick-rotate clockwise / counter-clockwise: the selected photos, or the focused one when nothing is selected |
-| E | Edit the focused photo (opens it in the viewer, in edit mode) |
+| R / Shift+R | Quick-rotate clockwise / counter-clockwise: the selected photos, or the focused one when nothing is selected. Videos are skipped: a single video shows "Videos can't be rotated or edited"; in a mixed selection the photos rotate and a toast says how many videos were skipped |
+| E | Edit the focused photo (opens it in the viewer, in edit mode). On a video it shows "Videos can't be rotated or edited" |
 | Ctrl+Z | Undo the last file action: move to Trash, quick rotate, or a saved edit (works in the viewer too, and after the toast is gone) |
 | Ctrl+A | Select everything |
 | Alt+←/→ | Back / forward through folder history |
@@ -95,7 +105,8 @@ re-register as the listing changes and their order is not stable.
 
 - The main menu has a **Layout** radio group, **Grid** (default) or **Masonry**, in both views; the choice is
   persisted. Masonry keeps the column width (and zoom sets the column count) but gives each photo its
-  own height from its aspect ratio. Folders stay square, as do photos whose size is not known yet.
+  own height from its aspect ratio (a video uses its display size, rotation applied, so a portrait
+  clip is a tall tile). Folders stay square, as do photos whose size is not known yet.
 - When shapes arrive or the window resizes, the focused tile (else the first visible one) stays at the
   same distance from the top of the view. In All photos, Masonry reads every photo's dimensions in the
   background (1,000 at a time).
@@ -177,6 +188,9 @@ is not verified to cover native pinch on those platforms.
   title bar and only while relevant. Photo counts are not shown in the folder view.
 - Folder cards show `N photos · M folders` (or `Empty`); counts come from the lazy
   `folder_summary` command.
+- The count says "photos" always: `folder_summary` counts images and videos together and cannot
+  tell them apart yet, so "N items" for folders holding videos is not done.
+- Empty states say "No photos or videos…".
 - Folders are never hidden for lack of photos. A card with no photos and no subfolders (`Empty`)
   is dimmed: no fill, faded icon and text, full strength on hover, keyboard focus or selection.
   It keeps its place in the order, and nothing is dimmed until its counts have loaded.
@@ -211,6 +225,8 @@ is not verified to cover native pinch on those platforms.
   later siblings into the backdrop, so a sibling dialog's white surface was blurred outward into
   a glow. The dialog surface itself is `background` — the app canvas — lifted by the scrim, a
   hairline ring and a soft shadow, rather than by a lighter `popover` fill.
+- **Videos**: **Show videos** (default on; off hides videos in both views) and **Play videos on
+  hover** (default on) are switches that apply immediately and are persisted.
 - Settings is the home for app-wide options: add them here, not as title-bar controls.
 
 ## Surfaces and cursors

@@ -13,6 +13,9 @@ import type { EditPayload, FileFailure, SaveMode, SaveResult, TrashOutcome } fro
  * undo stack. Nothing here deletes permanently.
  */
 
+/** Shown when R or E reaches a video, in the grid and the viewer. */
+export const VIDEOS_LOCKED_MESSAGE = "Videos can't be rotated or edited";
+
 function refreshListings() {
   void queryClient.invalidateQueries({ queryKey: ["folder"] });
   void queryClient.invalidateQueries({ queryKey: ["folder-summary"] });
@@ -70,9 +73,15 @@ export async function trashPhotos(paths: string[]): Promise<TrashOutcome> {
  * Rotate photos a quarter turn (each through the same safe replace as a normal edit). Reports
  * per-file failures, and everything that did rotate stays undoable as one action.
  */
-export async function rotatePhotos(paths: string[], clockwise: boolean): Promise<void> {
+export async function rotatePhotos(
+  paths: string[],
+  clockwise: boolean,
+  skippedVideos = 0,
+): Promise<void> {
   const toasts = useToastStore.getState();
   const progress = useEditProgressStore.getState();
+  const skipped =
+    skippedVideos > 0 ? `. Skipped ${formatCount(skippedVideos, "video")} (can't be rotated)` : "";
   if (paths.length > 1) progress.set({ completed: 0, total: paths.length });
 
   try {
@@ -92,7 +101,7 @@ export async function rotatePhotos(paths: string[], clockwise: boolean): Promise
     } else if (outcome.rotated.length > 0) {
       toasts.show({
         kind: "info",
-        message: `Rotated ${formatCount(outcome.rotated.length, "photo")}`,
+        message: `Rotated ${formatCount(outcome.rotated.length, "photo")}${skipped}`,
         actionLabel: "Undo",
         action: () => void undoLastAction(),
       });

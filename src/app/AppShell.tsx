@@ -88,7 +88,8 @@ export function AppShell() {
   const listingQuery = useFolderListing(allPhotos ? null : currentFolder, sort);
 
   const listing = listingQuery.data;
-  const baseItems = useMemo(() => buildGalleryItems(listing), [listing]);
+  const showVideos = useUIStore((state) => state.showVideos);
+  const baseItems = useMemo(() => buildGalleryItems(listing, showVideos), [listing, showVideos]);
   const paths = useMemo(() => imagePaths(baseItems), [baseItems]);
   const metadataQuery = useMetadata(allPhotos ? null : (listing?.path ?? currentFolder), paths);
   const folderMetadata = metadataQuery.data;
@@ -98,7 +99,10 @@ export function AppShell() {
   );
 
   // All photos: Rust's order is final, and details are read only for what is on screen.
-  const treeItems = useMemo(() => buildTreeItems(tree.entries), [tree.entries]);
+  const treeItems = useMemo(
+    () => buildTreeItems(tree.entries, showVideos),
+    [tree.entries, showVideos],
+  );
   const treeVersions = useMemo(
     () => new Map(tree.entries.map((entry) => [entry.path, entry.modifiedAtMs])),
     [tree.entries],
