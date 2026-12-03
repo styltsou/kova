@@ -30,6 +30,8 @@ export interface UIState {
   /** Bumped to ask All photos to search again. Transient. */
   treeRefresh: number;
   currentFolder: string | null;
+  /** Folder to restore on startup, excluding temporary external photo launches. */
+  restoreFolder: string | null;
   history: string[];
   historyIndex: number;
   selectedPaths: string[];
@@ -58,7 +60,7 @@ export interface UIState {
   setGroupByFolder: (grouped: boolean) => void;
   setLayout: (layout: GridLayoutMode) => void;
   refreshTree: () => void;
-  navigateTo: (path: string, options?: { replace?: boolean }) => void;
+  navigateTo: (path: string, options?: { replace?: boolean; temporary?: boolean }) => void;
   initializeFolder: (path: string) => void;
   goBack: () => void;
   goForward: () => void;
@@ -93,6 +95,7 @@ export const INITIAL_UI_STATE = {
   layout: "grid" as GridLayoutMode,
   treeRefresh: 0,
   currentFolder: null,
+  restoreFolder: null,
   history: [] as string[],
   historyIndex: -1,
   selectedPaths: [] as string[],
@@ -170,6 +173,7 @@ export const useUIStore = create<UIState>()(
 
           return {
             currentFolder: path,
+            restoreFolder: options?.temporary ? state.restoreFolder : path,
             history,
             historyIndex: history.length - 1,
             selectedPaths: [],
@@ -185,6 +189,7 @@ export const useUIStore = create<UIState>()(
           if (state.history.length > 0) return state;
           return {
             currentFolder: folder,
+            restoreFolder: folder,
             history: [folder],
             historyIndex: 0,
           };
@@ -196,6 +201,7 @@ export const useUIStore = create<UIState>()(
           return {
             historyIndex: index,
             currentFolder: state.history[index] ?? state.currentFolder,
+            restoreFolder: state.history[index] ?? state.restoreFolder,
             selectedPaths: [],
             anchorPath: null,
             focusedPath: null,
@@ -209,6 +215,7 @@ export const useUIStore = create<UIState>()(
           return {
             historyIndex: index,
             currentFolder: state.history[index] ?? state.currentFolder,
+            restoreFolder: state.history[index] ?? state.restoreFolder,
             selectedPaths: [],
             anchorPath: null,
             focusedPath: null,
@@ -224,6 +231,7 @@ export const useUIStore = create<UIState>()(
           const history = [...base, parent].slice(-MAX_HISTORY);
           return {
             currentFolder: parent,
+            restoreFolder: parent,
             history,
             historyIndex: history.length - 1,
             selectedPaths: [],
@@ -250,7 +258,7 @@ export const useUIStore = create<UIState>()(
       closeViewer: () => set({ viewerPath: null }),
       openTarget: (folder, file) => {
         const store = useUIStore.getState();
-        store.navigateTo(folder);
+        store.navigateTo(folder, { temporary: file !== null });
         set({ viewerPath: null, pendingOpenPath: file });
       },
       clearPendingOpen: () => set({ pendingOpenPath: null }),
@@ -302,7 +310,7 @@ export const useUIStore = create<UIState>()(
         treeSortDirection: state.treeSortDirection,
         groupByFolder: state.groupByFolder,
         layout: state.layout,
-        currentFolder: state.currentFolder,
+        currentFolder: state.restoreFolder,
         pinnedFolders: state.pinnedFolders,
         recentFolders: state.recentFolders,
       }),
@@ -315,6 +323,10 @@ export const useUIStore = create<UIState>()(
         layout: INITIAL_UI_STATE.layout,
         ...(persisted as Partial<UIState>),
       }),
+      merge: (persisted, current) => {
+        const saved = persisted as Partial<UIState> | undefined;
+        return { ...current, ...saved, restoreFolder: saved?.currentFolder ?? null };
+      },
     },
   ),
 );

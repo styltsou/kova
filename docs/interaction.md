@@ -74,6 +74,9 @@ re-register as the listing changes and their order is not stable.
 - A two-option segmented control (**Folders** | **All photos**) sits just left of the sort button.
   **Ctrl+1** / **Ctrl+2** do the same; both are ignored while the viewer is open. The choice is
   global and persisted. Switching views clears the selection.
+- If the search could not read some folders or files (no permission, or a name that is not valid
+  text), a quiet crossed-folder icon in the title bar says how many are not shown. **F5** searches
+  again.
 - All photos shows every photo under the folder in the breadcrumb, with no folder tiles. It has its
   own sort (Name, ascending, by default) and a **Group by folder** checkbox in the sort menu (on by
   default). With it off, a tile's hover caption reads `folder · name`.
@@ -113,7 +116,7 @@ is not verified to cover native pinch on those platforms.
 
 - Opens on a single click or Enter. Esc or Backspace closes it. It opens *below* the title
   bar so window controls stay usable.
-- Fit by default; zoom 10%–800% (Ctrl+wheel, `+`/`-`, double-click toggles fit and 100%, `0`
+- Fit by default; zoom 10%–800% (scroll wheel, Ctrl+wheel, trackpad pinch, `+`/`-`, double-click toggles fit and 100%, `0`
   fits); zoom anchors at the pointer; drag pans.
 - Left/Right and Page Up/Down step with no wraparound; two neighbours each way are preloaded.
 - `I` toggles the info panel (file facts, and camera/lens/exposure when the file has EXIF).
@@ -129,6 +132,9 @@ is not verified to cover native pinch on those platforms.
 - Neighbouring photos are fetched and decoded ahead, two each way.
 
 ## Open with
+
+- Opening a photo from outside temporarily shows its folder without changing the folder restored
+  on the next launch. Explicitly navigating to another folder updates the restored folder normally.
 
 - `folio photo.jpg` (or "Open with Folio" in the file manager) opens the photo's folder and shows
   the photo; `folio some/folder` opens the folder. A second launch goes to the running window.

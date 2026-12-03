@@ -1535,7 +1535,7 @@ P1:
 -   Esc or Backspace closes.
 -   Fit to window by default.
 -   Zoom range: 10%--800%.
--   Ctrl+scroll zoom.
+-   Scroll wheel and Ctrl+scroll zoom.
 -   Trackpad pinch zoom where supported.
 -   Plus/minus zoom.
 -   Double-click toggles fit and 100%.

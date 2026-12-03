@@ -267,39 +267,23 @@ export function Viewer({ path, images, metadata }: ViewerProps) {
     return () => window.removeEventListener("keydown", handleKeyDown, true);
   }, [closeViewer, resetFit, rotateCurrent, showChrome, startEditing, step, trashCurrent, zoomBy]);
 
-  // Ctrl+wheel (and trackpad pinch, which arrives as ctrl+wheel) zooms at the pointer.
-  // A plain wheel pans while zoomed. React's wheel handlers are passive, so listen natively.
+  // Vertical scrolling and pinch zoom at the pointer. React's wheel handlers are passive,
+  // so listen natively to prevent the webview from handling the gesture.
   useEffect(() => {
     const stage = stageRef.current;
     if (!stage) return;
 
     const handleWheel = (event: WheelEvent) => {
-      const { current: transform, container: box, natural: image, fit: fitted } = geometry.current;
-      if (!image) return;
+      const { current: transform, natural: image } = geometry.current;
+      if (!image || event.deltaY === 0) return;
 
-      if (event.ctrlKey) {
-        event.preventDefault();
-        const rect = stage.getBoundingClientRect();
-        const anchor = {
-          x: event.clientX - rect.left - rect.width / 2,
-          y: event.clientY - rect.top - rect.height / 2,
-        };
-        zoomTo(transform.scale * Math.exp(-event.deltaY * 0.0025), anchor);
-        return;
-      }
-
-      if (transform.scale > fitted + 1e-6) {
-        event.preventDefault();
-        setView({
-          scale: transform.scale,
-          offset: clampOffset(
-            { x: transform.offset.x - event.deltaX, y: transform.offset.y - event.deltaY },
-            transform.scale,
-            box,
-            image,
-          ),
-        });
-      }
+      event.preventDefault();
+      const rect = stage.getBoundingClientRect();
+      const anchor = {
+        x: event.clientX - rect.left - rect.width / 2,
+        y: event.clientY - rect.top - rect.height / 2,
+      };
+      zoomTo(transform.scale * Math.exp(-event.deltaY * 0.0025), anchor);
     };
 
     stage.addEventListener("wheel", handleWheel, { passive: false });

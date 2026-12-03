@@ -39,9 +39,14 @@ and column count, or the photo zoom when the viewer is open.
       live updates, trash and undo, skip rules). This found and fixed a bug where switching views
       cancelled the search, and one where the development build dropped the launch folder.
 - [ ] Look and feel, large trees and speed are not judged. T11 (release-build measurements) was not run.
-- Known gaps: with live updates off, trashed or edited photos stay stale until F5; changes made
-  between the first scan and the watcher starting are missed until reload; the 10,000-folder limit
-  is checked only when watching starts; the unreadable-folder count is not shown.
+- [x] (2026-12-03) Changes made between the first search and live updates starting are picked up:
+      once the tree is watched it is read one more time and the differences are applied.
+- [x] (2026-12-03) Folders and files that could not be read are counted in the title bar. The
+      count comes from the search; live updates do not change it, F5 does.
+- Accepted limitation (human, 2026-12-03: nobody is expected to reach this scale; no work
+  planned): above 10,000 folders live updates are off, so changes, including trash and edits made
+  in Folio, stay stale until F5, and changes made during the first search are not re-checked. The
+  limit is checked only when watching starts.
 
 ## UI polish (human review, 2026-12-02)
 

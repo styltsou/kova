@@ -225,6 +225,7 @@ export function AppShell() {
             editProgress={editProgress}
             findingCount={scanning ? Math.max(tree.progress.images, tree.entries.length) : null}
             liveOff={allPhotos && !tree.live}
+            skippedCount={allPhotos && tree.status === "ready" ? tree.skippedDirs : 0}
           />
         }
       />

@@ -627,6 +627,28 @@ describe("viewer", () => {
     expect(within(viewer).getByText("2 / 3")).toBeInTheDocument();
   });
 
+  it("zooms the photo in and out with the scroll wheel", async () => {
+    const { viewer } = await openFirstPhoto();
+    const image = within(viewer).getByRole("img", { name: "IMG_2.jpg" });
+    Object.defineProperties(image, {
+      naturalWidth: { configurable: true, value: 800 },
+      naturalHeight: { configurable: true, value: 600 },
+    });
+    fireEvent.load(image);
+    const level = within(viewer).getByLabelText("Zoom level");
+    await waitFor(() => expect(level).toHaveTextContent("100%"));
+
+    const stage = image.parentElement;
+    expect(stage).not.toBeNull();
+    const zoomIn = new WheelEvent("wheel", { deltaY: -100, cancelable: true });
+    act(() => stage?.dispatchEvent(zoomIn));
+    expect(zoomIn.defaultPrevented).toBe(true);
+    expect(level).toHaveTextContent("128%");
+
+    act(() => stage?.dispatchEvent(new WheelEvent("wheel", { deltaY: 100, cancelable: true })));
+    expect(level).toHaveTextContent("100%");
+  });
+
   it("opens a photo from the keyboard with Enter", async () => {
     const user = renderApp();
     await findHeading("Pictures");
@@ -1444,6 +1466,25 @@ describe("show in files", () => {
 });
 
 describe("open with", () => {
+  it("does not replace the folder restored at startup when an external photo is opened", async () => {
+    useUIStore.getState().navigateTo(data.pictures);
+    vi.mocked(launchTarget).mockResolvedValueOnce({
+      folder: data.screenshots,
+      file: `${data.screenshots}/shot.png`,
+    });
+
+    renderApp();
+    expect(await screen.findByRole("dialog", { name: "Viewing shot.png" })).toBeInTheDocument();
+    const saved = JSON.parse(localStorage.getItem("folio-ui") ?? "{}");
+    expect(saved.state.currentFolder).toBe(data.pictures);
+
+    useUIStore.getState().navigateTo(data.screenshots);
+    useUIStore.getState().navigateTo(data.pictures);
+    useUIStore.getState().navigateTo(data.screenshots);
+    const afterBrowsing = JSON.parse(localStorage.getItem("folio-ui") ?? "{}");
+    expect(afterBrowsing.state.currentFolder).toBe(data.screenshots);
+  });
+
   it("opens the folder and shows the photo Folio was launched with", async () => {
     vi.mocked(launchTarget).mockResolvedValueOnce({
       folder: data.screenshots,
@@ -1495,7 +1536,7 @@ describe("all photos", () => {
   const trips = `${data.pictures}/2024/Japan`;
 
   /** Answer `open_tree` with one finished listing: `root` gets the photos, others are empty. */
-  function mockTree(dirs: string[], rows: TreeRow[]) {
+  function mockTree(dirs: string[], rows: TreeRow[], skippedDirs = 0) {
     let session = 0;
     vi.mocked(openTree).mockImplementation(async (path, _sort, _grouped, send) => {
       session += 1;
@@ -1504,7 +1545,7 @@ describe("all photos", () => {
       const messages: TreeMessage[] = [
         { type: "begin", ...base, root: path, total: found.length },
         { type: "chunk", ...base, dirs: path === data.pictures ? dirs : [""], rows: found },
-        { type: "done", ...base, truncated: false, skippedDirs: 0 },
+        { type: "done", ...base, truncated: false, skippedDirs },
       ];
       messages.forEach(send);
       return { root: path, session };
@@ -1542,6 +1583,21 @@ describe("all photos", () => {
     );
     expect(localStorage.getItem("folio-ui")).toContain('"viewMode":"allPhotos"');
     await waitFor(() => expect(loadMetadata).toHaveBeenCalledWith(expect.any(Array), true));
+  });
+
+  it("says how many folders or files could not be read", async () => {
+    mockTree([""], [[0, "kyoto.jpg", 20, 2_000, "jpeg"]], 2);
+    await openAllPhotos();
+
+    expect(
+      screen.getByText("2 folders or files couldn't be read, so they aren't shown"),
+    ).toBeInTheDocument();
+  });
+
+  it("says nothing about unreadable folders when everything was read", async () => {
+    await openAllPhotos();
+
+    expect(screen.queryByText(/couldn't be read/)).not.toBeInTheDocument();
   });
 
   // `list_folder` closes the tree session in Rust, so one sent while switching kills the search.

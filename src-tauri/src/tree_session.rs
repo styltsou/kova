@@ -229,6 +229,9 @@ impl TreeSession {
         {
             *slot = Some(watcher);
         }
+        // The tree was read before it was watched: read it once more, so that changes made in
+        // between are not missed. Nothing is sent if nothing changed.
+        self.apply_live(std::slice::from_ref(&self.root));
     }
 
     /// Update the listing for changed paths and tell the frontend.
@@ -882,6 +885,45 @@ mod tests {
         session.cancel();
         session.run();
         assert!(messages.lock().expect("messages").is_empty());
+    }
+
+    #[test]
+    fn changes_made_before_watching_starts_are_not_missed() {
+        let tree = TempTree::new("gap");
+        fs::write(tree.0.join("sub/a.jpg"), b"x").expect("file");
+        let messages = Arc::new(Mutex::new(Vec::<Value>::new()));
+        let sink = Arc::clone(&messages);
+        let root = tree.0.clone();
+        // "done" is sent after the search and before the watch: change the tree right then.
+        let channel = Channel::new(move |body| {
+            if let InvokeResponseBody::Json(json) = body {
+                let value: Value = serde_json::from_str(&json).expect("json");
+                if value["type"] == "done" {
+                    fs::write(root.join("sub/b.jpg"), b"x").expect("file");
+                    fs::remove_file(root.join("sub/a.jpg")).expect("remove");
+                }
+                sink.lock().expect("sink").push(value);
+            }
+            Ok(())
+        });
+        let session = TreeSession::new(
+            5,
+            tree.0.clone(),
+            by_name(SortDirection::Ascending),
+            channel,
+        );
+
+        session.run();
+        session.cancel();
+
+        let messages = messages.lock().expect("messages");
+        let changed = messages
+            .iter()
+            .find(|message| message["type"] == "changed")
+            .expect("changed");
+        let gone = tree.0.join("sub/a.jpg");
+        assert_eq!(changed["removed"][0], gone.to_str().expect("utf-8"));
+        assert_eq!(changed["inserted"][0]["rows"][0][1], "b.jpg");
     }
 
     #[test]

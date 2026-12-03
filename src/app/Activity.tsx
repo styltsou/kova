@@ -1,4 +1,4 @@
-import { Loader2, TriangleAlert, X } from "lucide-react";
+import { FolderX, Loader2, TriangleAlert, X } from "lucide-react";
 import { Tip } from "@/components/ui/tooltip";
 import { formatCount } from "@/lib/format";
 import { useUIStore } from "@/stores/ui-store";
@@ -13,6 +13,8 @@ interface ActivityProps {
   findingCount?: number | null;
   /** All photos: the tree is not being watched for changes. */
   liveOff?: boolean;
+  /** All photos: folders and files the search could not read. */
+  skippedCount?: number;
 }
 
 /**
@@ -26,6 +28,7 @@ export function Activity({
   editProgress,
   findingCount = null,
   liveOff = false,
+  skippedCount = 0,
 }: ActivityProps) {
   const selectedCount = useUIStore((state) => state.selectedPaths.length);
   const clearSelection = useUIStore((state) => state.clearSelection);
@@ -41,6 +44,11 @@ export function Activity({
     );
   }
   if (thumbPending > 0) work.push(`${formatCount(thumbPending, "thumbnail")} queued`);
+
+  const skipped =
+    skippedCount === 1
+      ? "1 folder or file couldn't be read, so it isn't shown"
+      : `${skippedCount.toLocaleString()} folders or files couldn't be read, so they aren't shown`;
 
   return (
     <div className="flex items-center gap-2" data-no-drag>
@@ -63,6 +71,15 @@ export function Activity({
           >
             <TriangleAlert className="size-3.5" aria-hidden="true" />
             <span className="sr-only">Live updates are off for this folder</span>
+          </span>
+        </Tip>
+      ) : null}
+
+      {skippedCount > 0 ? (
+        <Tip label={`${skipped}.`}>
+          <span role="status" className="flex size-6 items-center justify-center">
+            <FolderX className="size-3.5 text-muted-foreground" aria-hidden="true" />
+            <span className="sr-only">{skipped}</span>
           </span>
         </Tip>
       ) : null}
