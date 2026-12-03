@@ -115,6 +115,9 @@ pub struct CachedMeta {
     pub orientation: u8,
 }
 
+/// Bumped whenever the `image_meta` columns change. Version 2 added `duration_ms` and `codec`.
+const SCHEMA_VERSION: i64 = 2;
+
 /// SQLite-backed metadata cache keyed by canonical path and validated by size + mtime.
 pub struct MetadataCache {
     connection: Mutex<Connection>,
@@ -130,15 +133,37 @@ impl MetadataCache {
         connection
             .execute_batch(
                 "PRAGMA journal_mode = WAL;
-                 PRAGMA synchronous = NORMAL;
-                 CREATE TABLE IF NOT EXISTS image_meta (
+                 PRAGMA synchronous = NORMAL;",
+            )
+            .map_err(cache_error)?;
+
+        // The cache is disposable: a different schema version drops the table and starts over
+        // instead of migrating rows.
+        let version: i64 = connection
+            .query_row("PRAGMA user_version", [], |row| row.get(0))
+            .map_err(cache_error)?;
+        if version != SCHEMA_VERSION {
+            connection
+                .execute_batch(&format!(
+                    "BEGIN;
+                     DROP TABLE IF EXISTS image_meta;
+                     PRAGMA user_version = {SCHEMA_VERSION};
+                     COMMIT;"
+                ))
+                .map_err(cache_error)?;
+        }
+        connection
+            .execute_batch(
+                "CREATE TABLE IF NOT EXISTS image_meta (
                      path TEXT PRIMARY KEY,
                      size INTEGER NOT NULL,
                      mtime_ms INTEGER NOT NULL,
                      width INTEGER NOT NULL,
                      height INTEGER NOT NULL,
                      orientation INTEGER NOT NULL,
-                     date_taken_ms INTEGER
+                     date_taken_ms INTEGER,
+                     duration_ms INTEGER,
+                     codec TEXT
                  );",
             )
             .map_err(cache_error)?;
@@ -168,7 +193,7 @@ impl MetadataCache {
 
         let row = connection
             .query_row(
-                "SELECT width, height, orientation, date_taken_ms
+                "SELECT width, height, orientation, date_taken_ms, duration_ms, codec
                  FROM image_meta
                  WHERE path = ?1 AND size = ?2 AND mtime_ms = ?3",
                 params![cache_key(path), size as i64, modified_at_ms as i64],
@@ -179,8 +204,10 @@ impl MetadataCache {
                         height: row.get::<_, u32>(1)?,
                         orientation: row.get::<_, u8>(2)?,
                         date_taken_ms: row.get::<_, Option<i64>>(3)?,
-                        duration_ms: None,
-                        codec: None,
+                        duration_ms: row
+                            .get::<_, Option<i64>>(4)?
+                            .and_then(|value| u64::try_from(value).ok()),
+                        codec: row.get::<_, Option<String>>(5)?,
                     })
                 },
             )
@@ -203,15 +230,18 @@ impl MetadataCache {
         connection
             .execute(
                 "INSERT INTO image_meta
-                     (path, size, mtime_ms, width, height, orientation, date_taken_ms)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+                     (path, size, mtime_ms, width, height, orientation, date_taken_ms,
+                      duration_ms, codec)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
                  ON CONFLICT(path) DO UPDATE SET
                      size = excluded.size,
                      mtime_ms = excluded.mtime_ms,
                      width = excluded.width,
                      height = excluded.height,
                      orientation = excluded.orientation,
-                     date_taken_ms = excluded.date_taken_ms",
+                     date_taken_ms = excluded.date_taken_ms,
+                     duration_ms = excluded.duration_ms,
+                     codec = excluded.codec",
                 params![
                     cache_key(&meta.path),
                     size as i64,
@@ -220,6 +250,8 @@ impl MetadataCache {
                     meta.height,
                     meta.orientation,
                     meta.date_taken_ms,
+                    meta.duration_ms.and_then(|value| i64::try_from(value).ok()),
+                    meta.codec,
                 ],
             )
             .map_err(cache_error)?;
@@ -524,6 +556,116 @@ mod tests {
             .get(&image_path, metadata.len() + 1, modified_at_ms(&metadata))
             .expect("get");
         assert_eq!(miss, None);
+    }
+
+    fn write_video(path: &Path) {
+        use crate::video::testgen::Mp4Spec;
+        fs::write(
+            path,
+            Mp4Spec {
+                rotation: 90,
+                tag: *b"hvc1",
+                ..Mp4Spec::default()
+            }
+            .build(),
+        )
+        .expect("video fixture");
+    }
+
+    #[test]
+    fn read_meta_fills_video_fields() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let path = temp.path().join("clip.MP4");
+        write_video(&path);
+
+        let meta = read_meta(&path).expect("video meta");
+        assert_eq!((meta.width, meta.height), (1080, 1920));
+        assert_eq!(meta.orientation, 1);
+        assert_eq!(meta.duration_ms, Some(5000));
+        assert_eq!(meta.codec.as_deref(), Some("hevc"));
+        assert_eq!(meta.date_taken_ms, Some(1_704_067_200_000));
+
+        let broken = temp.path().join("broken.mov");
+        fs::write(&broken, b"not a movie at all").expect("write");
+        assert!(read_meta(&broken).is_err());
+    }
+
+    #[test]
+    fn video_meta_round_trips_through_the_cache() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let path = temp.path().join("clip.mp4");
+        write_video(&path);
+        let cache = MetadataCache::open(&temp.path().join("cache.sqlite3")).expect("cache");
+
+        let meta = read_meta(&path).expect("meta");
+        cache.put(&meta).expect("put");
+        let stat = fs::metadata(&path).expect("stat");
+        let hit = cache
+            .get(&path, stat.len(), modified_at_ms(&stat))
+            .expect("get")
+            .expect("hit");
+        assert_eq!(hit, meta);
+        assert_eq!(hit.duration_ms, Some(5000));
+        assert_eq!(hit.codec.as_deref(), Some("hevc"));
+
+        // Through the loaders too, twice: the second call is served from the cache.
+        for _ in 0..2 {
+            let loaded = load_metadata(std::slice::from_ref(&path), Some(&cache)).expect("load");
+            assert_eq!(loaded, vec![meta.clone()]);
+        }
+    }
+
+    #[test]
+    fn an_old_cache_schema_is_recreated() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let db = temp.path().join("cache.sqlite3");
+        {
+            let connection = Connection::open(&db).expect("old db");
+            connection
+                .execute_batch(
+                    "CREATE TABLE image_meta (
+                         path TEXT PRIMARY KEY,
+                         size INTEGER NOT NULL,
+                         mtime_ms INTEGER NOT NULL,
+                         width INTEGER NOT NULL,
+                         height INTEGER NOT NULL,
+                         orientation INTEGER NOT NULL,
+                         date_taken_ms INTEGER
+                     );
+                     INSERT INTO image_meta VALUES ('/old.jpg', 1, 2, 3, 4, 1, NULL);",
+                )
+                .expect("old schema");
+        }
+
+        let cache = MetadataCache::open(&db).expect("open");
+        {
+            let connection = cache.connection.lock().unwrap();
+            let rows: i64 = connection
+                .query_row("SELECT COUNT(*) FROM image_meta", [], |row| row.get(0))
+                .expect("count");
+            assert_eq!(rows, 0, "old rows are dropped");
+            connection
+                .execute(
+                    "INSERT INTO image_meta (path, size, mtime_ms, width, height, orientation,
+                                             duration_ms, codec)
+                     VALUES ('/new.mp4', 1, 2, 3, 4, 1, 5, 'vp9')",
+                    [],
+                )
+                .expect("new columns exist");
+            let version: i64 = connection
+                .query_row("PRAGMA user_version", [], |row| row.get(0))
+                .expect("version");
+            assert_eq!(version, SCHEMA_VERSION);
+        }
+        drop(cache);
+
+        // Reopening a current database keeps its rows.
+        let cache = MetadataCache::open(&db).expect("reopen");
+        let connection = cache.connection.lock().unwrap();
+        let rows: i64 = connection
+            .query_row("SELECT COUNT(*) FROM image_meta", [], |row| row.get(0))
+            .expect("count");
+        assert_eq!(rows, 1);
     }
 
     #[test]
