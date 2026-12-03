@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { GalleryView } from "@/features/grid/GalleryView";
+import { GalleryView, HOVER_PRELOAD_DELAY_MS } from "@/features/grid/GalleryView";
 import { computeGridLayout, GRID_GAP, GRID_PADDING } from "@/features/grid/layout";
 import type { GalleryItem } from "@/features/grid/items";
 import { SECTION_HEADER_HEIGHT } from "@/features/grid/SectionHeader";
@@ -500,6 +500,8 @@ describe("hover to play", () => {
     );
   }
 
+  let play: ReturnType<typeof vi.spyOn>;
+
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
     resetUnplayablePreviews();
@@ -509,7 +511,7 @@ describe("hover to play", () => {
     stubSize("clientHeight", () => 700);
     stubSize("offsetWidth", () => 1200);
     stubSize("offsetHeight", () => 700);
-    vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
+    play = vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
     vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => undefined);
     vi.spyOn(HTMLMediaElement.prototype, "load").mockImplementation(() => undefined);
   });
@@ -570,10 +572,27 @@ describe("hover to play", () => {
     const { container } = renderGrid();
     move(tile(container, 0));
     await wait(399);
+    expect(play).not.toHaveBeenCalled();
+    await wait(1);
+    expect(play).toHaveBeenCalled();
+    expect(previews(container)).toHaveLength(1);
+    expect(tile(container, 0).querySelector("video")).not.toBeNull();
+  });
+
+  it("loads the preview, hidden and paused, 100 ms after the pointer reaches the tile", async () => {
+    const { container } = renderGrid();
+    move(tile(container, 0));
+    await wait(HOVER_PRELOAD_DELAY_MS - 1);
     expect(previews(container)).toHaveLength(0);
     await wait(1);
     expect(previews(container)).toHaveLength(1);
-    expect(tile(container, 0).querySelector("video")).not.toBeNull();
+    expect(previews(container)[0]).toHaveClass("opacity-0");
+    expect(play).not.toHaveBeenCalled();
+
+    // Leaving the tile unloads it.
+    fireEvent.pointerLeave(region(container));
+    await wait(0);
+    expect(previews(container)).toHaveLength(0);
   });
 
   it("restarts the wait while the pointer keeps moving, and ignores pointerenter alone", async () => {
@@ -586,9 +605,9 @@ describe("hover to play", () => {
     await wait(300);
     move(tile(container, 0), 14);
     await wait(300);
-    expect(previews(container)).toHaveLength(0);
+    expect(play).not.toHaveBeenCalled();
     await wait(100);
-    expect(previews(container)).toHaveLength(1);
+    expect(play).toHaveBeenCalled();
   });
 
   it("never plays a photo, and plays one tile at a time", async () => {

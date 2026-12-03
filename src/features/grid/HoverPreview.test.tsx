@@ -16,12 +16,13 @@ vi.mock("@/lib/video-server", () => ({
 
 const PATH = "/v/clip.mp4";
 
-function setup(props: { durationMs?: number } = {}) {
+function setup(props: { durationMs?: number; active?: boolean } = {}) {
   const onRemaining = vi.fn();
   const onReader = vi.fn();
   const onGiveUp = vi.fn();
   const view = render(
     <HoverPreview
+      active={props.active}
       path={PATH}
       modifiedAtMs={7}
       durationMs={props.durationMs}
@@ -90,6 +91,29 @@ describe("HoverPreview", () => {
     fireEvent.timeUpdate(element);
     expect(element).toHaveClass("opacity-100");
     expect(screen.getByTestId("hover-progress")).toBeInTheDocument();
+  });
+
+  it("only loads while inactive: no play, no give-up, then plays when it becomes active", async () => {
+    const view = setup({ active: false });
+    await settle();
+    expect(video().hasAttribute("src")).toBe(true);
+    expect(play).not.toHaveBeenCalled();
+    act(() => {
+      vi.advanceTimersByTime(PREVIEW_START_TIMEOUT_MS * 2);
+    });
+    expect(view.onGiveUp).not.toHaveBeenCalled();
+
+    view.rerender(
+      <HoverPreview
+        active
+        path={PATH}
+        modifiedAtMs={7}
+        onRemaining={view.onRemaining}
+        onReader={view.onReader}
+        onGiveUp={view.onGiveUp}
+      />,
+    );
+    expect(play).toHaveBeenCalledTimes(1);
   });
 
   it("gives up quietly if nothing plays in time, and remembers the path", async () => {

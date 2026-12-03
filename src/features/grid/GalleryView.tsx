@@ -47,6 +47,12 @@ const scrollPositions = new Map<string, number>();
 
 /** How long the pointer must rest on a video tile before it plays. */
 export const HOVER_PLAY_DELAY_MS = 400;
+/**
+ * After this long on a video tile its preview starts loading, hidden, so it can play the moment
+ * the rest delay ends. Short enough to be ready in time, long enough that sweeping the pointer
+ * across the grid does not load every tile it crosses.
+ */
+export const HOVER_PRELOAD_DELAY_MS = 100;
 /** Hover never starts this soon after the grid last scrolled. */
 export const HOVER_SCROLL_QUIET_MS = 200;
 
@@ -157,17 +163,31 @@ export function GalleryView({
   const settingsOpen = useUIStore((state) => state.settingsOpen);
   const hoverEnabled = playVideosOnHover && !viewerOpen && !settingsOpen;
   const [previewPath, setPreviewPath] = useState<string | null>(null);
+  // The tile whose preview is loading, hidden, ahead of the rest delay.
+  const [preloadPath, setPreloadPath] = useState<string | null>(null);
   const previewReader = useRef<PreviewPositionReader | null>(null);
   const hover = useRef<{
     timer: number;
+    preloadTimer: number;
+    /** The video tile the preload timer belongs to. */
+    preloadFor: string | null;
     lastScrollAt: number;
     pointer: { x: number; y: number } | null;
-  }>({ timer: 0, lastScrollAt: Number.NEGATIVE_INFINITY, pointer: null });
+  }>({
+    timer: 0,
+    preloadTimer: 0,
+    preloadFor: null,
+    lastScrollAt: Number.NEGATIVE_INFINITY,
+    pointer: null,
+  });
 
-  /** Cancels a pending start and stops the preview. */
+  /** Cancels a pending start and stops (and unloads) the preview. */
   const stopHover = useCallback(() => {
     window.clearTimeout(hover.current.timer);
+    window.clearTimeout(hover.current.preloadTimer);
+    hover.current.preloadFor = null;
     setPreviewPath(null);
+    setPreloadPath(null);
   }, []);
   const setPreviewReader = useCallback((reader: PreviewPositionReader | null) => {
     previewReader.current = reader;
@@ -413,6 +433,8 @@ export function GalleryView({
 
   const previewing =
     hoverEnabled && previewPath !== null && indexByPath.has(previewPath) ? previewPath : null;
+  const preloading =
+    hoverEnabled && preloadPath !== null && indexByPath.has(preloadPath) ? preloadPath : null;
 
   const handlePointerMove = (event: PointerEvent<HTMLDivElement>) => {
     const state = hover.current;
@@ -446,7 +468,18 @@ export function GalleryView({
     if (Date.now() - state.lastScrollAt < HOVER_SCROLL_QUIET_MS) return;
     if (isPreviewUnplayable(path)) return;
     if (!canPlayVideo(item.entry.kind, metadata?.get(path)?.codec)) return;
-    state.timer = window.setTimeout(() => setPreviewPath(path), HOVER_PLAY_DELAY_MS);
+    // The first real move on a new video tile starts the preload timer; moving within the tile
+    // only restarts the rest delay.
+    if (state.preloadFor !== path) {
+      state.preloadFor = path;
+      window.clearTimeout(state.preloadTimer);
+      setPreloadPath(null);
+      state.preloadTimer = window.setTimeout(() => setPreloadPath(path), HOVER_PRELOAD_DELAY_MS);
+    }
+    state.timer = window.setTimeout(() => {
+      setPreloadPath(path);
+      setPreviewPath(path);
+    }, HOVER_PLAY_DELAY_MS);
   };
 
   const handlePointerLeave = () => {
@@ -718,6 +751,7 @@ export function GalleryView({
             focused={focusedPath === itemPath(item)}
             folderCaption={folderCaptions}
             previewing={previewing === itemPath(item)}
+            preloading={preloading === itemPath(item)}
             onPreviewReader={setPreviewReader}
             onPreviewEnd={stopHover}
             onSelect={selectItem}
@@ -783,6 +817,7 @@ export function GalleryView({
                 focused={focusedPath === itemPath(item)}
                 folderCaption={folderCaptions}
                 previewing={previewing === itemPath(item)}
+                preloading={preloading === itemPath(item)}
                 onPreviewReader={setPreviewReader}
                 onPreviewEnd={stopHover}
                 onSelect={selectItem}
@@ -1036,6 +1071,7 @@ interface TileProps {
   /** Name each photo's folder in its hover caption. */
   folderCaption: boolean;
   previewing: boolean;
+  preloading: boolean;
   onPreviewReader: (reader: PreviewPositionReader | null) => void;
   onPreviewEnd: () => void;
   onSelect: (event: MouseEvent<HTMLButtonElement>, item: GalleryItem) => void;
@@ -1052,6 +1088,7 @@ function Tile({
   focused,
   folderCaption,
   previewing,
+  preloading,
   onPreviewReader,
   onPreviewEnd,
   onSelect,
@@ -1084,6 +1121,7 @@ function Tile({
       captionFolder={folderCaption ? item.folder : undefined}
       onClick={handleClick}
       previewing={previewing}
+      preloading={preloading}
       onPreviewReader={onPreviewReader}
       onPreviewEnd={onPreviewEnd}
     />

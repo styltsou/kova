@@ -58,16 +58,20 @@ Masonry and All photos.
 - **Start:** 400ms after the pointer last *moved* over a video tile (`pointermove`, never
   `pointerenter`, never keyboard focus). Further movement restarts the wait; a move to the same
   spot (the browser reporting a scroll) does not count. Only one tile plays at a time.
+- **Preload:** 100ms after the pointer reaches a video tile, its preview starts loading, hidden
+  and paused at the first frame, so it plays at once when the 400ms rest ends (about 80–130ms
+  later instead of 200–500ms). Leaving the tile unloads it.
 - **Cancelled by:** the pointer leaving the tile or the grid, any scroll (and no start within
   200ms of the last scroll), any key press (a modifier alone does not), a drag, a held or
   non-primary button, the viewer or Settings opening, or **Settings → Play videos on hover** being
   turned off. It does not resume by itself.
 - **Looks:** a muted looping `<video>` over the thumbnail with the same `object-cover` crop. It
-  stays invisible until the first frame is playing, then fades in over 120ms (`ease-out`). No
+  stays invisible until its frames are moving (from the start of the clip), then fades in over
+  120ms (`ease-out`). No
   spinner, no black flash. The duration pill counts down the time left (whole seconds, rounded
   up) and a 2px white line grows along the tile's bottom edge (driven by `requestAnimationFrame`
   only while mounted).
-- **Gives up quietly** if nothing plays within 1.5s of mounting, or on a load error: the tile keeps
+- **Gives up quietly** if nothing plays within 1.5s of the rest ending, or on a load error: the tile keeps
   its thumbnail and the path is not tried again this session. Videos whose codec `canPlayVideo`
   rejects never start.
 - **Click:** a plain click on a *playing* tile stores `videoResume { path, timeMs }` and opens the

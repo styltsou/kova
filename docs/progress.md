@@ -112,6 +112,9 @@ Spec `docs/proposals/video.md`, tasks `docs/proposals/video-plan.md`. Linux, Win
       `WEBKIT_GST_ALLOW_PLAYBACK_OF_INVISIBLE_VIDEOS=1` on Linux and reveals a preview once its
       frames move (the 300 ms restart workaround is removed). Checked natively: sixteen previews
       in a row, every format, all in real time, no main-thread stalls.
+- [x] Previews preload 100 ms after the pointer reaches a tile and play the moment the 400 ms
+      rest ends: measured in the native window, 76–133 ms from the end of the rest to a moving
+      picture (was 205–505 ms), starting about 0.07 s into the clip.
 - [ ] Windows and macOS: check whether WebView2 / WKWebView pause muted previews the same way.
 - [ ] T9 Windows and T10 macOS frame backends, T11 measurements.
 - Seen while testing: launched from a terminal into the All photos view, the tree listing did

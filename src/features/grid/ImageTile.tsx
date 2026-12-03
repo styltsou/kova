@@ -32,6 +32,8 @@ interface ImageTileProps {
   onClick: (event: MouseEvent<HTMLButtonElement>) => void;
   /** A video tile the grid has chosen to play. Only one tile is previewing at a time. */
   previewing?: boolean;
+  /** The grid is loading this tile's preview, hidden, so it can start the moment it plays. */
+  preloading?: boolean;
   /** Hands the grid a way to read the preview's position (null when it goes away). */
   onPreviewReader?: (reader: PreviewPositionReader | null) => void;
   /** The preview gave up; the grid stops previewing this tile. */
@@ -50,6 +52,7 @@ export function ImageTile({
   captionFolder,
   onClick,
   previewing = false,
+  preloading = false,
   onPreviewReader,
   onPreviewEnd,
 }: ImageTileProps) {
@@ -71,6 +74,8 @@ export function ImageTile({
   // Time left while the preview plays; the duration pill counts down to it.
   const [remainingMs, setRemainingMs] = useState<number | null>(null);
   const previewOn = video && previewing && !failed;
+  // Mounted while loading too; it plays and shows only once the grid says so.
+  const previewMounted = video && (previewing || preloading) && !failed;
 
   const imgRef = useCallback(
     (img: HTMLImageElement | null) => {
@@ -138,8 +143,9 @@ export function ImageTile({
         />
       )}
 
-      {previewOn ? (
+      {previewMounted ? (
         <HoverPreview
+          active={previewOn}
           path={entry.path}
           modifiedAtMs={entry.modifiedAtMs}
           durationMs={meta?.durationMs}

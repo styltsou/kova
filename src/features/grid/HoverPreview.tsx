@@ -21,6 +21,8 @@ export function resetUnplayablePreviews(): void {
 export type PreviewPositionReader = () => number | null;
 
 interface HoverPreviewProps {
+  /** Play now. Until then the preview only loads, hidden, so it can start at once. */
+  active?: boolean;
   path: string;
   modifiedAtMs: number;
   /** From the tile's metadata; it keeps the countdown consistent with the resting duration. */
@@ -39,6 +41,7 @@ interface HoverPreviewProps {
  * Unmounting pauses it and drops its source so the decoder is freed at once.
  */
 export function HoverPreview({
+  active = true,
   path,
   modifiedAtMs,
   durationMs,
@@ -95,10 +98,10 @@ export function HoverPreview({
 
   useEffect(() => {
     const video = videoRef.current;
-    if (!video || src === null) return;
+    if (!video || src === null || !active) return;
     video.muted = true;
     void Promise.resolve(video.play()).catch(() => undefined);
-  }, [src]);
+  }, [src, active]);
 
   // Reveal the preview only once its frames are moving, not at `playing`: WebKit reports
   // `playing` as soon as `play()` is called with data buffered, before the first frame advances.
@@ -137,13 +140,14 @@ export function HoverPreview({
   }, [src]);
 
   useEffect(() => {
+    if (!active) return;
     const timer = window.setTimeout(() => {
       if (playingRef.current) return;
       unplayable.add(path);
       onGiveUpRef.current();
     }, PREVIEW_START_TIMEOUT_MS);
     return () => window.clearTimeout(timer);
-  }, [path]);
+  }, [path, active]);
 
   // The progress line and the countdown follow the video frame by frame, without rendering.
   useEffect(() => {
