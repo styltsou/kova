@@ -2,7 +2,12 @@
 
 Status: **approved** (2026-12-03), with the recommendations in section 8 and hover playback
 (section 2), which the human asked for. It targets Linux, Windows and macOS, with speed as the
-main goal. Nothing is built yet. The task plan for agents is in [`video-plan.md`](video-plan.md).
+main goal. The task plan for agents is in [`video-plan.md`](video-plan.md).
+
+**Revised 2026-12-03 after the Linux playback gate failed** (section 4.3): video now reaches the
+webview over a private local HTTP server instead of `media://`, and the viewer gets Kova's own
+player controls, ported from the human's mnemee app, instead of the webview's built-in ones.
+Approved by the human the same day.
 
 ## 1. Summary
 
@@ -76,11 +81,17 @@ Like YouTube's grid, resting the pointer on a video tile plays it in the tile.
 
 - Opening a video first shows its thumbnail at full size (as photos do), then the video in its
   place, **playing, with sound**, at the volume and mute state used last time.
-- Controls: the webview's built-in video controls (play/pause, scrubber, time, volume,
-  fullscreen). They appear and hide along with the viewer toolbar.
-- Keys: **Space** plays or pauses, **Shift+←/→** jumps 5 s, **M** mutes. **←/→**, Page Up/Down,
-  Delete, `I`, Esc and Backspace keep their current meaning, so stepping through a folder works
-  the same with videos in it.
+- Controls: **Kova's own player bar**, the same on every OS (the webview's built-in controls look
+  different on WebKitGTK, WebView2 and WKWebView). It is ported from the mnemee app's player
+  (section 4.3): a centre play button, a scrubber showing what is buffered, elapsed and total
+  time, volume with a slider, fullscreen, a buffering spinner that appears only after 180 ms of
+  waiting, and brief feedback when seeking or changing volume. It appears and hides with the
+  viewer toolbar.
+- Keys: **Space** or **K** plays or pauses, **Shift+←/→** jumps 5 s, **J / L** jump 10 s,
+  **↑/↓** change the volume, **M** mutes, **F** toggles fullscreen, **Home** goes to the start.
+  **←/→**, Page Up/Down, Delete, `I`, Esc and Backspace keep their current meaning, so stepping
+  through a folder works the same with videos in it.
+- Playback pauses when the window is hidden or minimized, and carries on when it comes back.
 - Zoom and pan do not apply to video. Wheel, pinch, `+`/`-`, `0` and double-click do nothing.
 - Stepping away stops the video and frees its decoder at once. Neighbouring videos are not
   preloaded, only their thumbnails (preloading two videos each way would read hundreds of MB).
@@ -88,7 +99,8 @@ Like YouTube's grid, resting the pointer on a video tile plays it in the tile.
   known, video codec, folder (in All photos), and Show in Files. No camera block.
 - **If the video cannot be played** (a codec this computer lacks, or a damaged file): the
   thumbnail stays up with "This video can't be played here" and an **Open in default app**
-  button.
+  button. When the codec read from the file is one the webview says it cannot play
+  (`canPlayType` returns nothing), this shows **at once**, without trying to load the video.
 
 ### Opening from outside
 
@@ -100,7 +112,8 @@ Like YouTube's grid, resting the pointer on a video tile plays it in the tile.
 ## 3. What does not change
 
 - Photos, editing, quick rotate, save safety and the Trash flow.
-- No bytes over IPC: thumbnails still come through `thumb://` and video through `media://`.
+- No bytes over IPC: thumbnails still come through `thumb://`, photos through `media://`, and
+  video through the private local server (section 4.3).
 - The metadata cache stays disposable. It only gains video duration, dimensions, codec and dates.
 - The view keeps the name **All photos** (Google Photos and Apple Photos also say "photos" and
   include videos). Empty states change to "No photos or videos…".
@@ -114,7 +127,7 @@ works on all three systems.
 | --- | --- | --- |
 | Duration, size, rotation, date, codec | ~1 ms, reads a few KB | Our own Rust header readers, the same on every OS (4.1) |
 | Thumbnail | 30–200 ms the first time, ~1 ms after | The OS's own video framework, in-process, hardware-assisted where available (4.2) |
-| Playback | Streaming | The webview's `<video>` over `media://` with Range requests (4.3) |
+| Playback | Streaming | The webview's `<video>`, fed by a private local HTTP server, with Kova's own controls (4.3) |
 
 ### 4.1 Metadata: header readers in Rust, no decoder
 
@@ -210,17 +223,70 @@ first-time thumbnail under 60 ms for 1080p H.264 and under 150 ms for 4K HEVC wi
 decoding; cached under 5 ms; scrolling a folder of 500 clips stays at the same frame rate as a
 folder of 500 photos.
 
-### 4.3 Playback: `media://` learns HTTP Range
+### 4.3 Playback: the webview's `<video>`, a private local server, and Kova's own controls
 
-Today `media://` reads the whole original into memory, with a 512 MB cap. That is fine for
-photos and wrong for video: webviews stream video by asking for byte ranges, and seeking depends
-on it. For video files, `media://` will:
+**Why not `media://`.** The Linux playback gate (2026-12-03) showed that WebKitGTK cannot play
+video from any custom URL scheme. Its GStreamer logs say `isProtocolAllowed: media (allowed:
+no)`. Setting `WEBKIT_GST_ALLOWED_URI_PROTOCOLS=media` passes that check, but then `uridecodebin`
+reports `No URI handler implemented for "media"`, because WebKit's media source element only
+loads `http(s)` and `blob`. Tauri's asset protocol is also a custom scheme, so it fails the same
+way. A Tauri custom-protocol response is also fully buffered, so it could never stream.
 
-- answer `Range: bytes=a-b` with `206 Partial Content`, `Content-Range` and `Accept-Ranges`,
-  reading only that slice from disk, in chunks of at most a few MB (the size is tuned per OS in
-  the spike);
-- never read a whole video into memory, and have no size cap for video;
-- keep the same path validation as today (canonical, regular file, supported extension).
+**Is the webview the right player at all?** VLC reads the file directly and decodes it with its
+own bundled libraries onto a native surface, which is why it plays almost anything. Embedding
+that (libVLC or libmpv) in Kova would mean a native video surface that the web UI's toolbar,
+panel and menus have to be composited over differently on each OS, no hover-to-play in a
+scrolling web grid, and shipping FFmpeg after all. The webview's `<video>` is decoded by the
+OS's media stack (with hardware decoding where available), composites with the UI for free, and
+is what the mnemee app uses. It stays. VLC, or whatever the user's default app is, is the
+fallback through **Open in default app**.
+
+**Transport: a private local HTTP server for video**, the way mnemee serves video from S3:
+
+- **Address.** Bound to `127.0.0.1` only (`::1` is not used), so nothing on the network can
+  reach it, and a loopback-only listener does not trigger the Windows firewall prompt.
+- **Port: chosen by the OS, never fixed.** It binds port 0 and the OS hands out a port that is
+  free at that moment, from its ephemeral range (32768–60999 on Linux, 49152–65535 on Windows
+  and macOS). It cannot take a port that is already in use, and the ephemeral range is separate
+  from the fixed ports dev servers ask for (3000, 5173, 8080, Kova's own 1420 and so on). A tool
+  started later that insists on that exact ephemeral port is the only possible clash, which is
+  very unlikely, and it only lasts while the server runs.
+- **Only while needed.** The server starts when a video is first opened or previewed, not at
+  launch, and stops after 5 minutes without a request, and on exit. A session spent on photos
+  never opens a port. When it restarts, it gets a new port and token, and the UI asks for the
+  new address.
+- **Secret per start.** A random 256-bit token is the first path segment of every URL:
+  `http://127.0.0.1:{port}/{token}/{key}?v={mtime}`. A request without it, or with a `Host`
+  header other than `127.0.0.1:{port}` (DNS rebinding), gets an empty `404`. The token reaches
+  the UI through one command and is never logged.
+- **What it serves.** `GET` and `HEAD` only. Only canonical regular files with a video
+  extension, through the same validation as `media://`, which keeps serving photos. No
+  directory listings, no paths in error bodies.
+- **Real streaming.** `200` with the whole body, or `206` for a single `Range`, `416` when
+  unsatisfiable, `Accept-Ranges` and `Content-Length` on everything. Bodies are streamed from
+  the file in 256 KiB reads, so memory stays flat for any file size. T2's range parser and
+  positioned reads are reused.
+- **Built with what Kova already compiles.** `hyper` 1.x, `hyper-util`, `http-body-util` and
+  `getrandom` are already in the dependency tree through Tauri, and it runs on Tauri's tokio
+  runtime. No new crates are built.
+- **Same code on all three OSes.** WebView2 and WKWebView play `http` video natively, which also
+  removes the uncertainty about custom-scheme video there. A sandboxed Mac App Store build would
+  need the `network.server` entitlement; a Developer ID build does not.
+- **CSP.** `media-src 'self' http://127.0.0.1:*`. The port is not known at build time; the
+  token protects the server, not the policy.
+
+The listener lives in `src-tauri` (it adapts files to a protocol, like `media://`); the path
+validation, range parsing and file reads stay in `gallery-core`.
+
+**Player controls: ported from mnemee.** mnemee's `native-video-player.tsx` (plain `<video>`, its
+own controls built with `motion`, no player library) is copied into Kova and adapted: Kova's
+tokens and motion curves, Kova's keys (←/→ stay with stepping between files), and no storyboard
+yet. Its `video-visibility-playback.ts` pauses playback while the window is hidden. Kova already
+depends on `motion`, so this adds nothing.
+
+**Knowing early that a file won't play.** T3 reads each file's codec. Before loading anything,
+the viewer and hover preview ask `video.canPlayType('<mime>; codecs="<codec>"')`. An empty answer
+means "no" on this system, and the fallback shows at once instead of after a timeout.
 
 Each OS's webview decides what it can play:
 
@@ -234,11 +300,8 @@ Each OS's webview decides what it can play:
 That is why "can't be played here" with **Open in default app** is part of the first version and
 not polish. Kova will not transcode.
 
-**This is the main risk.** Whether each webview streams video smoothly from a custom URI scheme
-with Range responses, including seeking, has to be proven in the real window **on each OS**
-before anything else is built. The first task is that test (section 6). If it fails on one OS,
-the fallback there is serving videos through Tauri's asset protocol, limited to the open folder.
-That changes the app's capabilities, so I would come back to you before using it.
+Playing and seeking over the local server is checked again in the real window on Linux before
+the UI work continues, and later on Windows and macOS (section 5).
 
 ### 4.4 Model changes
 
@@ -267,10 +330,11 @@ The human tests on Ubuntu. Windows and macOS need more than that to be called su
 
 ## 6. Order of work
 
-1. **Playback test on all three OSes (gate):** Range support in `media://` and a bare `<video>`
-   in the viewer, checked in the native window with H.264 MP4, HEVC MOV and VP9 WebM: plays,
-   seeks, and memory stays flat on a 2 GB file. Linux first (human), then Windows and macOS.
-   Stop and report if one fails.
+1. **Playback test (gate):** the local video server and a bare `<video>` in the viewer,
+   checked in the native window with H.264 MP4, HEVC MOV and VP9 WebM and a long real
+   recording: plays, seeks, and memory stays flat on a 2 GB file. Linux first (human), then
+   Windows and macOS. Stop and report if one fails. (The first attempt, over `media://`, failed
+   on Linux; see 4.3.)
 2. Model: `MediaKind`, scan/tree/watcher/trash/launch accept videos, Show videos setting.
 3. MP4/MOV and WebM/MKV header readers, and the metadata cache fields.
 4. `VideoFrames` interface, the video queue, caching, timeouts and failure memory, with the
@@ -278,7 +342,8 @@ The human tests on Ubuntu. Windows and macOS need more than that to be called su
 5. **Windows** (Media Foundation) and **macOS** (AVFoundation) backends, built and tested on CI
    runners or real machines.
 6. Grid: duration badge, placeholder, masonry aspect, rotate/edit skipping.
-7. Viewer: playback, keys, can't-play state, info panel rows, freeing the decoder on step.
+7. Viewer: playback, Kova's player controls ported from mnemee, keys, the early and late
+   can't-play states, info panel rows, freeing the decoder on step.
 8. Hover to play in the grid.
 9. Docs and contract updates (section 7), measurements in `docs/perf.md`, then a hands-on check
    on each OS.
@@ -295,7 +360,11 @@ The exact waves, file ownership and contracts are in [`video-plan.md`](video-pla
 - §5.2 / §6.1: GStreamer (Linux), `windows` (Windows) and `objc2` AVFoundation bindings (macOS)
   as platform dependencies, and the GStreamer development packages.
 - §9.2 / §9.5: `MediaKind`, and `durationMs` and `codec` in metadata.
-- §11.2: Range requests for video, with no whole-file read.
+- §11.2 and a new §11.4: video is served by the private local server (loopback only, port from
+  the OS, started on demand, token per start, streaming Range), not `media://`; the CSP gains
+  `media-src`.
+- §4 architecture note and AGENTS.md: "image bytes never travel through IPC" also holds for
+  video, which uses the local server.
 - §12: the video queue, the per-OS frame backends and cache fast paths, and their limits.
 - §29 Roadmap: replace "Video thumbnails/playback" with "Video: a custom player bar".
 
@@ -318,8 +387,9 @@ in-house header readers, Range in `media://`, and the committed test clips.
 | Shown by default | Yes, with Settings → Show videos to hide them |
 | Opening a video in the viewer | Plays immediately, with sound, remembering volume and mute |
 | Hover to play (requested by the human) | 400 ms rest, muted, loops, one at a time, a Settings switch, on by default |
-| Player controls | The webview's built-in controls for now; a custom bar later if they look out of place across the three OSes |
-| Seek keys | Shift+←/→ (5 s), keeping ←/→ for stepping |
+| Video transport (decided 2026-12-03 after the gate) | Private local HTTP server: loopback only, OS-chosen port, started on demand, token per start |
+| Player controls (decided 2026-12-03) | Kova's own, ported from mnemee's player |
+| Seek keys | Shift+←/→ (5 s), J/L (10 s), keeping ←/→ for stepping |
 | Register Kova for video types in "Open with" | No |
 | View name | Keep "All photos" |
 
@@ -328,5 +398,6 @@ in-house header readers, Range in `media://`, and the committed test clips.
 - Trimming, rotating, muting or any other video edit, and frame export.
 - Transcoding, or playing codecs the computer cannot play.
 - Sound in hover previews, a filmstrip of frames, subtitles, audio-only files.
+- Scrub previews (mnemee's storyboard). A later follow-up can build them on the frame backends.
 - Live Photos / motion photos pairing (a photo and a short clip shown as one item). Worth its own
   proposal later.

@@ -80,7 +80,8 @@ Spec `docs/proposals/video.md`, tasks `docs/proposals/video-plan.md`. Linux, Win
       `uridecodebin` reports `No URI handler implemented for "media"`: WebKit's media source
       element only loads http(s)/blob. Tauri's asset protocol is also a custom scheme on Linux,
       so the proposal's fallback fails the same way. Also fixed: the CSP had no `media-src`.
-      Video playback needs a different transport; decision pending with the human.
+      Decided with the human the same day: a private local HTTP server for video (proposal
+      §4.3), and Kova's own player controls ported from mnemee. Plan revised (T12, T13).
 - [ ] Wave 3: T6 video thumbnails, T7 grid tiles + settings, T9 Windows backend, T10 macOS backend.
 - [ ] Wave 4: T8 hover to play.
 - [ ] Wave 5: T11 measurements and the per-OS checks (Platform follow-ups above).

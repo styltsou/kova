@@ -4,9 +4,16 @@ Product spec: [`video.md`](video.md). Read it first. This file splits the work i
 one agent each can finish, fixes the contract between them, and says which tasks can run at the
 same time.
 
-**Approved by the human on 2026-12-03.** T0 (the doc changes) is done. The gate after wave 2 still
-applies: nothing in wave 3 starts until the human has watched videos play and seek in the native
-window on Linux.
+**Approved by the human on 2026-12-03.** T0 (the doc changes) is done.
+
+**Revised 2026-12-03 after the first gate failed.** WebKitGTK cannot play video from a custom
+scheme (proposal §4.3). Video now goes through a private local HTTP server (**T12**), and the
+viewer gets Kova's own player controls ported from mnemee (**T13**). T1, T2, T3 and T5 are built
+and committed; T2's range parser and positioned reads are reused by T12, and T12 removes the
+video branch from `media://`. The human then asked for the whole implementation in one go, so the
+orchestrator verifies playback itself in the native window (WebKit's GStreamer logs plus the
+server's request log) instead of stopping at the gate; the human's hands-on check comes at the
+end.
 
 ## How to run this with subagents
 
@@ -31,18 +38,16 @@ window on Linux.
 ## Order and parallelism
 
 ```text
-Wave 1:             T1 media kinds and shared contract (alone: it renames a type used everywhere)
-Wave 2 (parallel):  T2 Range in media://   T3 header readers + metadata   T4 Linux frame backend   T5 viewer playback
-GATE:               the human plays and seeks H.264 MP4, HEVC MOV and VP9 WebM on Linux (see below)
-Wave 3 (parallel):  T6 video thumbnails (needs T4)   T7 grid tiles + settings (needs T3)
-                    T9 Windows backend (needs T4)    T10 macOS backend (needs T4)
-Wave 4:             T8 hover to play (needs T2, T5, T7)
+Wave 1 (done):      T1 media kinds and shared contract
+Wave 2 (done):      T2 Range in media://   T3 header readers + metadata   T5 viewer playback
+Wave 2b (parallel): T12 local video server (needs T2, T5)   T7 grid tiles + settings (needs T3)
+                    T4 Linux frame backend (needs the GStreamer development headers)
+Check:              the orchestrator plays and seeks real and synthetic clips in the native window
+Wave 3 (parallel):  T13 player controls (needs T12)   T6 video thumbnails (needs T4)
+Wave 4:             T8 hover to play (needs T7, T12, T13)
+Later:              T9 Windows backend, T10 macOS backend (need T4; block only those releases)
 Wave 5:             T11 measure, document, platform checklist (needs everything)
 ```
-
-T5 builds against T2's protocol and T3's metadata through the contract; the gate needs all of
-wave 2 in place. T9 and T10 can also run later, alongside wave 4; they block only the Windows and
-macOS releases, not Linux.
 
 ## Shared contract
 
@@ -173,7 +178,43 @@ Backends by OS, each behind `#[cfg(target_os = …)]` in its own file:
 | `src/mf.rs` | Windows | Media Foundation and the Shell thumbnail cache through `windows` |
 | `src/avf.rs` | macOS | AVFoundation through `objc2-av-foundation` and friends |
 
-### `media://` for video (T2)
+### Local video server (T12)
+
+```rust
+// src-tauri/src/video_server.rs
+pub struct VideoServer { /* lazily started; see below */ }
+impl VideoServer {
+    /// Start if stopped (bind 127.0.0.1:0), and return "http://127.0.0.1:{port}/{token}".
+    pub async fn base_url(&self) -> Result<String, ApiError>;
+}
+// command: `video_base_url() -> String`
+```
+
+```ts
+// src/lib/video-server.ts
+/** Cached base URL; re-asked after a request fails, since the server may have restarted. */
+export function videoBaseUrl(): Promise<string>;
+export function invalidateVideoBaseUrl(): void;
+// src/lib/urls.ts
+export function videoUrl(base: string, path: string, modifiedAtMs: number): string; // `${base}/${encodePathBase64Url(path)}?v=${modifiedAtMs}`
+// src/lib/video.ts
+/** "" from canPlayType for this kind + codec means "no"; unknown codec means "try". */
+export function canPlayVideo(kind: VideoKind, codec: string | undefined): boolean;
+```
+
+- Bound to `127.0.0.1`, port 0 (the OS picks a free ephemeral port), never a fixed port. Started
+  on the first `video_base_url` call; stopped after 5 minutes with no request and on exit; a new
+  start gets a new port and token.
+- Token: 32 bytes from `getrandom`, hex, the first path segment. Wrong token, or a `Host` other
+  than `127.0.0.1:{port}`: `404`, empty body. Only `GET` and `HEAD` (`405` otherwise).
+- The rest of the path is the same base64 key as `media://`; validation in `gallery-core`
+  (canonical regular file, video extension). Photos are refused (`404`).
+- `200` (no Range) or `206` (single Range) with `Content-Length`, `Content-Type`,
+  `Accept-Ranges: bytes`, `Cache-Control: no-store`; `416` with `Content-Range: bytes */total`.
+  Bodies are streamed in 256 KiB positioned reads; a whole file is never held in memory.
+- CSP: `media-src 'self' http://127.0.0.1:*`.
+
+### `media://` for video (T2; superseded for playback by T12)
 
 - Same URL as today: `media://localhost/{key}?v={mtime}`.
 - Video responses: `Accept-Ranges: bytes`, the right `Content-Type`, and for `Range: bytes=a-b`,
@@ -381,7 +422,7 @@ E on a video shows the toast; settings persist.
 
 ### T8. Hover to play — hard
 
-Wave 4, needs T2, T5, T7. Owns: `src/features/grid/HoverPreview.tsx` (new),
+Wave 4, needs T7, T12, T13. The preview gets its `src` from `videoBaseUrl()` + `videoUrl()` and skips files where `canPlayVideo` is false. Owns: `src/features/grid/HoverPreview.tsx` (new),
 `src/features/grid/HoverPreview.test.tsx` (new), `src/features/grid/ImageTile.tsx`,
 `src/features/grid/GalleryView.tsx`, `src/features/grid/GalleryView.test.tsx`, `docs/interaction.md`
 (the hover section).
@@ -443,6 +484,66 @@ before starting either, and neither agent edits it.
 3. Verification: `cargo check -p video-frames --target aarch64-apple-darwin` on Linux. Tests that
    need macOS are `#[cfg(target_os = "macos")]`. Until they have run on a Mac, `docs/progress.md`
    says "built, not run on macOS".
+
+### T12. Local video server — hard
+
+Wave 2b, needs T2 and T5. Owns: `src-tauri/src/video_server.rs` (new), `src-tauri/src/lib.rs`,
+`src-tauri/src/commands.rs`, `src-tauri/src/state.rs`, `src-tauri/src/protocols.rs` (remove the
+video branch), `src-tauri/Cargo.toml` (direct dependencies on crates already in the lock file:
+`hyper` with `server`/`http1`, `hyper-util`, `http-body-util`, `getrandom`; tokio features only as
+needed), `src-tauri/tauri.conf.json` (CSP), `crates/gallery-core/src/media.rs` (a public
+`validate_video` and a reader suitable for streaming; drop the video path from the protocol
+helpers), `src/lib/video-server.ts` (new), `src/lib/urls.ts`, `src/lib/video.ts` (new) and its
+test, `src/lib/bindings.ts`, `src/features/viewer/VideoView.tsx` (the `src` only, plus the early
+`canPlayVideo` check).
+
+1. The contract above. Use hyper's HTTP/1 server on Tauri's tokio runtime; one task per
+   connection; read the file with positioned reads in `spawn_blocking` chunks of 256 KiB fed to
+   a streaming body (a channel-backed `StreamBody`), so a slow client never makes it buffer the
+   file.
+2. Idle shutdown: a watchdog stops the listener 5 minutes after the last request and clears the
+   port and token; the next `base_url` starts a new one. Connections in progress finish.
+3. The viewer asks for the base URL once per video load; on a media `error` it calls
+   `invalidateVideoBaseUrl()` and retries once before showing the fallback.
+4. `canPlayVideo`: map `h264` → `avc1.640028`, `hevc` → `hvc1.1.6.L120.90`, `vp9` →
+   `vp09.00.10.08`, `vp8` → `vp8`, `av1` → `av01.0.08M.08`; MIME from the kind (`mov` asks as
+   `video/mp4`, which is what WebKit and Chromium accept for QuickTime H.264/HEVC); an unknown
+   codec returns true.
+
+Tests: Rust integration tests that start the server on an ephemeral port and talk to it with a
+plain `TcpStream`: wrong token, wrong Host, `POST`, a photo, a missing file, a traversal attempt
+(all `404`/`405`, empty bodies); `200` length and bytes; `206` for start, middle, suffix and
+open-ended ranges; `416`; `HEAD`; two servers in one process get different ports; idle stop and
+restart give a new port and token (use a short idle timeout in the test). Vitest for `videoUrl`
+and `canPlayVideo`.
+
+Then, in the native window, the orchestrator checks the server: `GST_DEBUG=2,webkit*:4` shows no
+loading failure, and the request log shows ranges being served, for a synthetic H.264 MP4, a VP9
+WebM, an HEVC MOV and a long real recording with `moov` at the end.
+
+### T13. Player controls ported from mnemee — standard
+
+Wave 3, needs T12. Owns: `src/features/viewer/VideoPlayer.tsx` (new),
+`src/features/viewer/VideoPlayer.test.tsx` (new), `src/features/viewer/video-visibility.ts` (new)
+and its test, `src/features/viewer/VideoView.tsx`, `src/features/viewer/Viewer.tsx` (keys only),
+`docs/interaction.md` (the video part of the Viewer section).
+
+Source to port (read-only, in the human's other repo):
+`~/Documents/code/mnemee/apps/web/src/components/board/video-asset-viewer/native-video-player.tsx`
+and `video-visibility-playback.ts`.
+
+1. Copy and adapt: Kova's tokens and motion curves (`src/lib/motion.ts`, `theme.css`), Kova's
+   `Tip`/tooltip and button primitives, `lucide-react` icons as there. Drop the storyboard and
+   everything mnemee-specific (asset types, upload previews).
+2. Keys as in the proposal: Space/K, Shift+←/→ 5 s, J/L 10 s, ↑/↓ volume, M, F, Home. Plain ←/→
+   are left to the viewer for stepping. Keys are ignored while Settings is open, as today.
+3. Controls show and hide with the viewer toolbar; fullscreen fullscreens the player, not the
+   window chrome; volume and mute persist through the store as in T5.
+4. Keep T5's behaviour: thumbnail first, reveal on the first frame, resume time, teardown that
+   frees the decoder, the fallback with Open in default app.
+
+Tests: play/pause, every key, seek clamping, volume persistence, buffering spinner delay,
+visibility pause and resume, controls hidden with the toolbar, teardown on step.
 
 ### T11. Measure and document — standard
 

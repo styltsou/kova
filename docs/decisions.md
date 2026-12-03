@@ -390,3 +390,35 @@ default app** (a new Rust-side `open_default` command; no new webview capability
 behaviour for Range requests is proven in the native window before UI work starts (the gate in
 the plan); if a webview cannot stream from a custom scheme, using Tauri's asset protocol needs the
 human's approval first.
+
+## 2026-12-03 — Video over a private local HTTP server, and Kova's own player
+
+**Decision:** Video reaches the webview from a small HTTP server inside `src-tauri`, not from
+`media://`. It binds `127.0.0.1` on a port the OS chooses (never a fixed port), starts when a
+video is first needed, stops after 5 minutes idle and on exit, and requires a random 256-bit
+token per start in every URL. It serves only validated video files, `GET`/`HEAD`, streaming
+`200`/`206` bodies. It is built on `hyper`, `hyper-util`, `http-body-util` and `getrandom`, all
+already in the dependency tree through Tauri. The viewer's controls are Kova's own, ported from
+the human's mnemee app (`native-video-player.tsx`, plain `<video>` plus `motion`), not the
+webview's built-in controls. A `canPlayType` check on the codec read from the file shows the
+"can't be played here" fallback at once.
+
+**Context:** The Linux playback gate failed. WebKitGTK's media player refuses custom schemes
+(`isProtocolAllowed: media (allowed: no)`); `WEBKIT_GST_ALLOWED_URI_PROTOCOLS=media` passes that
+check but `uridecodebin` then has no handler for `media`: WebKit's source element only loads
+http(s)/blob. Tauri's asset protocol is also a custom scheme. Tauri custom-protocol responses are
+fully buffered, so they could not stream large files anyway. The human asked whether the
+approach itself was right (comparing VLC) and pointed at mnemee's player, and raised port
+conflicts with developer tools.
+
+**Alternatives considered:** A native engine (libVLC/libmpv) on a native surface (rejected: UI
+compositing differs per OS, no hover previews in a web grid, ships FFmpeg). Blob or MediaSource
+fed from JavaScript (rejected: whole files in memory, remuxing). A fixed port (rejected: can
+collide with dev servers). Starting the server at launch (rejected: holds a port in sessions
+with no video). Built-in `<video controls>` (rejected: different on each OS's webview).
+
+**Consequences:** Blueprint §11.2 and a new §11.4, AGENTS.md's architecture rules, and the CSP
+change. `media://` keeps serving photos only; T2's range parser and positioned reads are reused.
+A local process that learns the token could read video files the user can read; the token is
+never logged and changes on every start. A sandboxed Mac App Store build would need the
+`network.server` entitlement.

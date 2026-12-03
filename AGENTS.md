@@ -49,7 +49,9 @@ React UI
 
 - The React frontend must never read or write arbitrary filesystem paths.
 - Image bytes must never travel through Tauri IPC. Thumbnails use the custom `thumb://`
-  protocol; the viewer uses `media://` the same way.
+  protocol; the viewer uses `media://` the same way. Video bytes go through the private local
+  video server (`src-tauri/src/video_server.rs`: loopback only, OS-chosen port, started on
+  demand, token per start), because WebKitGTK cannot play video from a custom scheme.
 - Put scanning, metadata, thumbnail, edit, save, trash, cache, and watch logic in `gallery-core`,
   not in Tauri command handlers or React.
 - `src-tauri` owns only Tauri startup, commands, events, protocol adaptation, plugins, state,

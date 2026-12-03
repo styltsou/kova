@@ -1377,11 +1377,8 @@ media://localhost/{key}?v={mtime}
 -   A future P1 path may load full resolution when zoom exceeds 100%.
 -   Do not decode a 100MP image synchronously on the protocol handler's
     main execution path.
--   Video: answer HTTP Range requests with `206 Partial Content`,
-    `Content-Range` and `Accept-Ranges: bytes`, reading only the
-    requested slice in bounded chunks (`416` for an unsatisfiable range).
-    Never read a whole video into memory; the image size cap does not
-    apply to video.
+-   Video is not played through `media://`: WebKitGTK cannot play video
+    from a custom URL scheme. See §11.4.
 
 ## 11.3 Security requirements
 
@@ -1395,6 +1392,25 @@ media://localhost/{key}?v={mtime}
 -   Return correct MIME types.
 -   Bound memory usage.
 -   Handle cancellation and client disconnects.
+
+## 11.4 Local video server
+
+WebKitGTK's media player only loads `http(s)` and `blob` URLs, so video
+reaches the webview over a private HTTP server in `src-tauri`
+(`docs/proposals/video.md` §4.3):
+
+-   Bound to `127.0.0.1` only, on a port the OS chooses (port 0). Never a
+    fixed port, so it cannot collide with ports already in use, such as
+    dev servers.
+-   Started when a video is first opened or previewed, stopped after 5
+    minutes without requests and on exit. Each start has a new port and
+    a new random 256-bit token, which is the first path segment of every
+    URL. Wrong token or `Host`: empty `404`.
+-   `GET`/`HEAD` only; only canonical regular video files, validated in
+    `gallery-core` like `media://`; no listings; no paths in errors.
+-   Streams `200`/`206` bodies in 256 KiB positioned reads; `416` for an
+    unsatisfiable range; never holds a whole file in memory.
+-   CSP: `media-src 'self' http://127.0.0.1:*`.
 
 ------------------------------------------------------------------------
 
