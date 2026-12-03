@@ -67,6 +67,7 @@ pub fn run() {
             commands::load_metadata,
             commands::set_visible,
             commands::reveal,
+            commands::open_default,
         ])
         .register_asynchronous_uri_scheme_protocol("thumb", protocols::thumb)
         .register_asynchronous_uri_scheme_protocol("media", protocols::media)

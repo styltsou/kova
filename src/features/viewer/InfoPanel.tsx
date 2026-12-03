@@ -8,12 +8,22 @@ import {
   formatBytes,
   formatCamera,
   formatDateTime,
+  formatDuration,
   formatFocalLength,
   formatShutter,
 } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { useUIStore } from "@/stores/ui-store";
+import { isVideoKind } from "@/types/gallery";
 import type { ExifDetails, FileEntry, ImageMeta } from "@/types/gallery";
+
+const CODEC_LABELS: Record<string, string> = {
+  h264: "H.264",
+  hevc: "HEVC (H.265)",
+  vp8: "VP8",
+  vp9: "VP9",
+  av1: "AV1",
+};
 
 interface InfoPanelProps {
   open: boolean;
@@ -57,12 +67,22 @@ export function InfoPanel({
     else store.navigateTo(directory);
   };
 
+  const video = entry !== undefined && isVideoKind(entry.kind);
   const rows: Array<[string, ReactNode]> = entry
     ? [
         ["Name", entry.name],
         ["Dimensions", meta ? `${meta.width} × ${meta.height}` : "—"],
+        ...(video
+          ? ([
+              ["Duration", meta?.durationMs != null ? formatDuration(meta.durationMs) : "—"],
+              ...(meta?.codec ? [["Codec", CODEC_LABELS[meta.codec] ?? meta.codec]] : []),
+            ] as Array<[string, ReactNode]>)
+          : []),
         ["Size", formatBytes(entry.size)],
-        ["Date taken", meta?.dateTakenMs != null ? formatDateTime(meta.dateTakenMs) : "—"],
+        [
+          video ? "Recorded" : "Date taken",
+          meta?.dateTakenMs != null ? formatDateTime(meta.dateTakenMs) : "—",
+        ],
         ["Modified", formatDateTime(entry.modifiedAtMs)],
         [
           "Folder",
@@ -81,21 +101,22 @@ export function InfoPanel({
       ]
     : [];
 
-  const camera = details ? formatCamera(details.make, details.model) : null;
-  const exposure: Array<[string, string]> = details
-    ? [
-        ["Camera", camera],
-        ["Lens", details.lens],
-        ["Focal length", details.focalLengthMm ? formatFocalLength(details.focalLengthMm) : null],
-        ["Aperture", details.aperture ? formatAperture(details.aperture) : null],
-        ["Shutter", details.exposureTime ? formatShutter(details.exposureTime) : null],
-        ["ISO", details.iso ? `ISO ${details.iso}` : null],
-      ].flatMap(([label, value]) => (value && label ? [[label, value] as [string, string]] : []))
-    : [];
+  const camera = details && !video ? formatCamera(details.make, details.model) : null;
+  const exposure: Array<[string, string]> =
+    details && !video
+      ? [
+          ["Camera", camera],
+          ["Lens", details.lens],
+          ["Focal length", details.focalLengthMm ? formatFocalLength(details.focalLengthMm) : null],
+          ["Aperture", details.aperture ? formatAperture(details.aperture) : null],
+          ["Shutter", details.exposureTime ? formatShutter(details.exposureTime) : null],
+          ["ISO", details.iso ? `ISO ${details.iso}` : null],
+        ].flatMap(([label, value]) => (value && label ? [[label, value] as [string, string]] : []))
+      : [];
 
   return (
     <aside
-      aria-label="Image info"
+      aria-label={video ? "Video info" : "Image info"}
       inert={!open}
       onPointerDown={(event) => event.stopPropagation()}
       onDoubleClick={(event) => event.stopPropagation()}

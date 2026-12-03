@@ -355,6 +355,33 @@ pub async fn reveal(path: String) -> ApiResult<()> {
     .map_err(ApiError::from)
 }
 
+/// Open a photo or video in the system's default application. Only supported media files are
+/// accepted, so the webview cannot use this to launch arbitrary files.
+#[tauri::command]
+pub async fn open_default(path: String) -> ApiResult<()> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let file = gallery_core::scan::canonicalize_file(&PathBuf::from(path))?;
+        let supported = file
+            .extension()
+            .and_then(|extension| extension.to_str())
+            .and_then(gallery_core::MediaKind::from_extension)
+            .is_some();
+        if !supported {
+            return Err(gallery_core::CoreError::UnsupportedFormat(
+                "not a supported media file".into(),
+            ));
+        }
+        let target = file
+            .to_str()
+            .ok_or_else(|| gallery_core::CoreError::InvalidPath("path is not valid text".into()))?;
+        tauri_plugin_opener::open_path(target, None::<&str>)
+            .map_err(|_| gallery_core::CoreError::Internal("could not open the default app".into()))
+    })
+    .await
+    .map_err(|_| internal("open task failed"))?
+    .map_err(ApiError::from)
+}
+
 /// The file or folder Kova was launched with ("Open with", `kova photo.jpg`), if any. Returned
 /// once per run.
 #[tauri::command]

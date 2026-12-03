@@ -203,7 +203,7 @@ fn videos_are_refused_by_save_and_rotate() {
         assert!(error.to_string().contains("videos can't be edited"));
     }
 
-    let results = rotate_images(&[clip.clone()], true, |_, _| {});
+    let results = rotate_images(std::slice::from_ref(&clip), true, |_, _| {});
     assert_eq!(results.len(), 1);
     assert_eq!(
         results[0].1.as_ref().expect_err("refused").code(),

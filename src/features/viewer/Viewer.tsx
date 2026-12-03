@@ -25,6 +25,7 @@ import { useEditStore } from "@/features/edit/edit-store";
 import { rotatePhotos, trashPhotos } from "@/features/trash/actions";
 import { useToastStore } from "@/features/trash/toast-store";
 import { InfoPanel } from "@/features/viewer/InfoPanel";
+import { VideoView } from "@/features/viewer/VideoView";
 import { ZOOM_STEP, clampOffset, fitScale, formatZoom, zoomAt } from "@/features/viewer/transform";
 import type { Point, Size, ViewTransform } from "@/features/viewer/transform";
 import { Tip } from "@/components/ui/tooltip";
@@ -34,10 +35,13 @@ import type { MetadataMap } from "@/hooks/use-metadata";
 import { mediaUrl, thumbnailBucket, thumbnailUrl } from "@/lib/urls";
 import { cn } from "@/lib/utils";
 import { useUIStore } from "@/stores/ui-store";
+import { isVideoKind } from "@/types/gallery";
 import type { FileEntry } from "@/types/gallery";
 
 const CHROME_HIDE_MS = 2_000;
 const PRELOAD_DISTANCE = 2;
+const VIDEO_SEEK_SECONDS = 5;
+const VIDEOS_LOCKED_MESSAGE = "Videos can't be rotated or edited";
 
 interface ViewerProps {
   path: string;
@@ -53,9 +57,12 @@ export function Viewer({ path, images, metadata }: ViewerProps) {
   const entry = index >= 0 ? images[index] : undefined;
   const meta = entry ? metadata?.get(entry.path) : undefined;
 
+  const isVideo = entry !== undefined && isVideoKind(entry.kind);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+
   const editing = useEditStore((state) => state.session?.path === path);
   const [infoOpen, setInfoOpen] = useState(false);
-  const details = useImageDetails(entry?.path, entry?.modifiedAtMs ?? 0, infoOpen).data;
+  const details = useImageDetails(entry?.path, entry?.modifiedAtMs ?? 0, infoOpen && !isVideo).data;
   const [chromeVisible, setChromeVisible] = useState(true);
   const [view, setView] = useState<ViewTransform | null>(null);
   const [natural, setNatural] = useState<Size | null>(null);
@@ -126,6 +133,10 @@ export function Viewer({ path, images, metadata }: ViewerProps) {
   // Editing needs the upright size: the metadata's if it has loaded, else the decoded image's.
   const startEditing = useCallback(() => {
     if (!entry) return;
+    if (isVideoKind(entry.kind)) {
+      useToastStore.getState().show({ kind: "info", message: VIDEOS_LOCKED_MESSAGE });
+      return;
+    }
     if (entry.kind === "gif") {
       useToastStore.getState().show({ kind: "info", message: "GIF images can't be edited yet" });
       return;
@@ -145,6 +156,10 @@ export function Viewer({ path, images, metadata }: ViewerProps) {
   const rotateCurrent = useCallback(
     (clockwise: boolean) => {
       if (!entry) return;
+      if (isVideoKind(entry.kind)) {
+        useToastStore.getState().show({ kind: "info", message: VIDEOS_LOCKED_MESSAGE });
+        return;
+      }
       if (entry.kind === "gif") {
         useToastStore.getState().show({ kind: "info", message: "GIF images can't be edited yet" });
         return;
@@ -200,6 +215,38 @@ export function Viewer({ path, images, metadata }: ViewerProps) {
       if (useUIStore.getState().settingsOpen) return;
       if (event.ctrlKey || event.metaKey || event.altKey) return;
       showChrome();
+
+      // Video keys. Everything else (stepping, Delete, I, Esc) keeps its meaning.
+      const video = videoRef.current;
+      if (video) {
+        const handled = (action: () => void) => {
+          event.preventDefault();
+          event.stopPropagation();
+          if (!event.repeat || event.key !== " ") action();
+        };
+        if (event.key === " ") {
+          handled(() => {
+            if (video.paused) void video.play().catch(() => undefined);
+            else video.pause();
+          });
+          return;
+        }
+        if (event.shiftKey && (event.key === "ArrowLeft" || event.key === "ArrowRight")) {
+          handled(() => {
+            const delta = event.key === "ArrowLeft" ? -VIDEO_SEEK_SECONDS : VIDEO_SEEK_SECONDS;
+            const end = Number.isFinite(video.duration) ? video.duration : Infinity;
+            video.currentTime = Math.min(end, Math.max(0, video.currentTime + delta));
+          });
+          return;
+        }
+        if (event.key === "m" || event.key === "M") {
+          handled(() => {
+            video.muted = !video.muted;
+            useUIStore.getState().setVideoMuted(video.muted);
+          });
+          return;
+        }
+      }
 
       switch (event.key) {
         case "Escape":
@@ -298,7 +345,8 @@ export function Viewer({ path, images, metadata }: ViewerProps) {
     for (let offset = -PRELOAD_DISTANCE; offset <= PRELOAD_DISTANCE; offset += 1) {
       if (offset === 0) continue;
       const neighbour = images[index + offset];
-      if (neighbour) wanted.set(neighbour.path, mediaUrl(neighbour.path, neighbour.modifiedAtMs));
+      if (neighbour && !isVideoKind(neighbour.kind))
+        wanted.set(neighbour.path, mediaUrl(neighbour.path, neighbour.modifiedAtMs));
     }
 
     for (const key of [...preloaded.current.keys()]) {
@@ -443,6 +491,15 @@ export function Viewer({ path, images, metadata }: ViewerProps) {
             body="It was moved or deleted while it was open."
             onClose={closeViewer}
           />
+        ) : isVideo ? (
+          <VideoView
+            key={entry.path}
+            entry={entry}
+            src={src ?? ""}
+            placeholderSrc={placeholderSrc ?? ""}
+            controls={chromeVisible}
+            videoRef={videoRef}
+          />
         ) : failed ? (
           <ViewerMessage
             title="This image can't be displayed"
@@ -496,7 +553,7 @@ export function Viewer({ path, images, metadata }: ViewerProps) {
           </>
         )}
 
-        {entry && !failed && !natural && !placeholderShown ? (
+        {entry && !isVideo && !failed && !natural && !placeholderShown ? (
           <span
             role="status"
             className="pointer-events-none absolute inset-0 flex items-center justify-center text-xs text-muted-foreground"
@@ -524,45 +581,53 @@ export function Viewer({ path, images, metadata }: ViewerProps) {
               {index + 1} / {images.length}
             </span>
           ) : null}
-          <ToolbarButton label="Zoom out" onClick={() => zoomBy(1 / ZOOM_STEP)} disabled={!natural}>
-            <ZoomOut />
-          </ToolbarButton>
-          <span
-            className="w-11 text-center text-xs tabular-nums text-muted-foreground"
-            aria-label="Zoom level"
-          >
-            {formatZoom(current.scale)}
-          </span>
-          <ToolbarButton label="Zoom in" onClick={() => zoomBy(ZOOM_STEP)} disabled={!natural}>
-            <ZoomIn />
-          </ToolbarButton>
-          <ToolbarButton label="Fit to window" onClick={resetFit} disabled={!natural}>
-            <Maximize />
-          </ToolbarButton>
-          <ToolbarButton
-            label="Rotate left"
-            shortcut="Shift R"
-            onClick={() => rotateCurrent(false)}
-            disabled={!entry}
-          >
-            <RotateCcw />
-          </ToolbarButton>
-          <ToolbarButton
-            label="Rotate right"
-            shortcut="R"
-            onClick={() => rotateCurrent(true)}
-            disabled={!entry}
-          >
-            <RotateCw />
-          </ToolbarButton>
-          <ToolbarButton
-            label="Edit"
-            shortcut="E"
-            onClick={startEditing}
-            disabled={!entry || (!meta && !natural)}
-          >
-            <Crop />
-          </ToolbarButton>
+          {isVideo ? null : (
+            <>
+              <ToolbarButton
+                label="Zoom out"
+                onClick={() => zoomBy(1 / ZOOM_STEP)}
+                disabled={!natural}
+              >
+                <ZoomOut />
+              </ToolbarButton>
+              <span
+                className="w-11 text-center text-xs tabular-nums text-muted-foreground"
+                aria-label="Zoom level"
+              >
+                {formatZoom(current.scale)}
+              </span>
+              <ToolbarButton label="Zoom in" onClick={() => zoomBy(ZOOM_STEP)} disabled={!natural}>
+                <ZoomIn />
+              </ToolbarButton>
+              <ToolbarButton label="Fit to window" onClick={resetFit} disabled={!natural}>
+                <Maximize />
+              </ToolbarButton>
+              <ToolbarButton
+                label="Rotate left"
+                shortcut="Shift R"
+                onClick={() => rotateCurrent(false)}
+                disabled={!entry}
+              >
+                <RotateCcw />
+              </ToolbarButton>
+              <ToolbarButton
+                label="Rotate right"
+                shortcut="R"
+                onClick={() => rotateCurrent(true)}
+                disabled={!entry}
+              >
+                <RotateCw />
+              </ToolbarButton>
+              <ToolbarButton
+                label="Edit"
+                shortcut="E"
+                onClick={startEditing}
+                disabled={!entry || (!meta && !natural)}
+              >
+                <Crop />
+              </ToolbarButton>
+            </>
+          )}
           <ToolbarButton
             label="Move to Trash"
             shortcut="Delete"

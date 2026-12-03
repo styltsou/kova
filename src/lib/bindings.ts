@@ -28,6 +28,11 @@ export function reveal(path: string): Promise<void> {
   return invoke("reveal", { path });
 }
 
+/** Open a photo or video in the system's default application. */
+export function openDefault(path: string): Promise<void> {
+  return invoke("open_default", { path });
+}
+
 export function launchTarget(): Promise<LaunchTarget | null> {
   return invoke<LaunchTarget | null>("launch_target");
 }

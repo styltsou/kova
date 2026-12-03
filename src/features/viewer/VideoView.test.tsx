@@ -1,0 +1,235 @@
+import { QueryClientProvider } from "@tanstack/react-query";
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { TooltipProvider } from "@/components/ui/tooltip";
+import { useToastStore } from "@/features/trash/toast-store";
+import { Viewer } from "@/features/viewer/Viewer";
+import { VIDEO_START_TIMEOUT_MS } from "@/features/viewer/VideoView";
+import { openDefault } from "@/lib/bindings";
+import { queryClient } from "@/lib/query-client";
+import { mediaUrl } from "@/lib/urls";
+import { useUIStore } from "@/stores/ui-store";
+import type { FileEntry } from "@/types/gallery";
+
+vi.mock("@/lib/bindings", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/bindings")>()),
+  openDefault: vi.fn(async () => undefined),
+  imageDetails: vi.fn(async () => ({})),
+}));
+
+const entries: FileEntry[] = [
+  { path: "/clips/a.jpg", name: "a.jpg", size: 10, modifiedAtMs: 1, kind: "jpeg" },
+  { path: "/clips/b.mp4", name: "b.mp4", size: 20, modifiedAtMs: 2, kind: "mp4" },
+  { path: "/clips/c.mp4", name: "c.mp4", size: 30, modifiedAtMs: 3, kind: "mp4" },
+];
+
+const play = vi.fn(async () => undefined);
+const pause = vi.fn();
+const load = vi.fn();
+
+function renderViewer(path: string) {
+  const view = render(
+    <QueryClientProvider client={queryClient}>
+      <TooltipProvider>
+        <Viewer path={path} images={entries} metadata={undefined} />
+      </TooltipProvider>
+    </QueryClientProvider>,
+  );
+  return {
+    ...view,
+    open: (next: string) =>
+      view.rerender(
+        <QueryClientProvider client={queryClient}>
+          <TooltipProvider>
+            <Viewer path={next} images={entries} metadata={undefined} />
+          </TooltipProvider>
+        </QueryClientProvider>,
+      ),
+  };
+}
+
+function video(): HTMLVideoElement {
+  const element = document.querySelector("video");
+  if (!element) throw new Error("no video element");
+  return element;
+}
+
+beforeEach(() => {
+  play.mockClear();
+  pause.mockClear();
+  load.mockClear();
+  vi.mocked(openDefault).mockClear();
+  vi.spyOn(HTMLMediaElement.prototype, "play").mockImplementation(play);
+  vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(pause);
+  vi.spyOn(HTMLMediaElement.prototype, "load").mockImplementation(load);
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+afterAll(() => {
+  vi.restoreAllMocks();
+});
+
+describe("video viewer", () => {
+  it("renders a video from the media URL with the thumbnail underneath", () => {
+    renderViewer("/clips/b.mp4");
+    const element = video();
+    expect(element.getAttribute("src")).toBe(mediaUrl("/clips/b.mp4", 2));
+    expect(element.autoplay).toBe(true);
+    expect(element.controls).toBe(true);
+    expect(screen.getByTestId("viewer-placeholder")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Edit" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Rotate left" })).not.toBeInTheDocument();
+  });
+
+  it("applies the stored volume and mute state, and stores changes", () => {
+    useUIStore.setState({ videoVolume: 0.4, videoMuted: true });
+    renderViewer("/clips/b.mp4");
+    const element = video();
+    expect(element.volume).toBeCloseTo(0.4);
+    expect(element.muted).toBe(true);
+    element.volume = 0.7;
+    element.muted = false;
+    fireEvent(element, new Event("volumechange"));
+    expect(useUIStore.getState().videoVolume).toBeCloseTo(0.7);
+    expect(useUIStore.getState().videoMuted).toBe(false);
+  });
+
+  it("toggles playback with Space and mute with M", async () => {
+    const user = userEvent.setup();
+    renderViewer("/clips/b.mp4");
+    const element = video();
+    Object.defineProperty(element, "paused", { value: true, configurable: true });
+    await user.keyboard(" ");
+    expect(play).toHaveBeenCalledTimes(1);
+    Object.defineProperty(element, "paused", { value: false, configurable: true });
+    await user.keyboard(" ");
+    expect(pause).toHaveBeenCalledTimes(1);
+
+    element.muted = false;
+    await user.keyboard("m");
+    expect(element.muted).toBe(true);
+    expect(useUIStore.getState().videoMuted).toBe(true);
+  });
+
+  it("seeks 5 seconds with Shift+arrows and steps with plain arrows", async () => {
+    const user = userEvent.setup();
+    const openViewer = vi.spyOn(useUIStore.getState(), "openViewer");
+    useUIStore.setState({ openViewer });
+    renderViewer("/clips/b.mp4");
+    const element = video();
+    Object.defineProperty(element, "duration", { value: 60, configurable: true });
+    element.currentTime = 20;
+    await user.keyboard("{Shift>}{ArrowRight}{/Shift}");
+    expect(element.currentTime).toBe(25);
+    await user.keyboard("{Shift>}{ArrowLeft}{ArrowLeft}{/Shift}");
+    expect(element.currentTime).toBe(15);
+    expect(openViewer).not.toHaveBeenCalled();
+
+    await user.keyboard("{ArrowRight}");
+    expect(openViewer).toHaveBeenCalledWith("/clips/c.mp4");
+  });
+
+  it("ignores zoom keys and double-click on a video", async () => {
+    const user = userEvent.setup();
+    renderViewer("/clips/b.mp4");
+    await user.keyboard("+");
+    await user.keyboard("0");
+    await user.dblClick(video());
+    expect(screen.queryByLabelText("Zoom level")).not.toBeInTheDocument();
+    expect(video().style.transform).toBe("");
+  });
+
+  it("explains that videos cannot be edited or rotated", async () => {
+    const user = userEvent.setup();
+    renderViewer("/clips/b.mp4");
+    await user.keyboard("e");
+    expect(useToastStore.getState().toast?.message).toBe("Videos can't be rotated or edited");
+    useToastStore.getState().dismiss();
+    await user.keyboard("r");
+    expect(useToastStore.getState().toast?.message).toBe("Videos can't be rotated or edited");
+  });
+
+  it("clears the source when stepping away", () => {
+    const view = renderViewer("/clips/b.mp4");
+    const first = video();
+    view.open("/clips/a.jpg");
+    expect(first.getAttribute("src")).toBeNull();
+    expect(pause).toHaveBeenCalled();
+    expect(load).toHaveBeenCalled();
+    expect(document.querySelector("video")).toBeNull();
+  });
+
+  it("does not preload neighbouring videos", () => {
+    const created: string[] = [];
+    const original = window.Image;
+    class SpyImage extends original {
+      constructor() {
+        super();
+        Object.defineProperty(this, "src", {
+          set: (value: string) => created.push(value),
+          get: () => "",
+        });
+      }
+    }
+    vi.stubGlobal("Image", SpyImage);
+    renderViewer("/clips/a.jpg");
+    vi.unstubAllGlobals();
+    expect(created).toEqual([]);
+  });
+
+  it("shows the fallback with Open in default app after an error", async () => {
+    const user = userEvent.setup();
+    renderViewer("/clips/b.mp4");
+    fireEvent.error(video());
+    expect(screen.getByText("This video can't be played here")).toBeInTheDocument();
+    expect(screen.getByTestId("viewer-placeholder")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Open in default app" }));
+    expect(openDefault).toHaveBeenCalledWith("/clips/b.mp4");
+  });
+
+  it("falls back when nothing plays within the timeout, but not once playing", () => {
+    vi.useFakeTimers();
+    renderViewer("/clips/b.mp4");
+    act(() => {
+      fireEvent(video(), new Event("playing"));
+    });
+    act(() => {
+      vi.advanceTimersByTime(VIDEO_START_TIMEOUT_MS + 100);
+    });
+    expect(screen.queryByText("This video can't be played here")).not.toBeInTheDocument();
+  });
+
+  it("falls back after the timeout when it never plays", () => {
+    vi.useFakeTimers();
+    renderViewer("/clips/b.mp4");
+    act(() => {
+      vi.advanceTimersByTime(VIDEO_START_TIMEOUT_MS + 100);
+    });
+    expect(screen.getByText("This video can't be played here")).toBeInTheDocument();
+  });
+
+  it("applies the resume time once and clears it", () => {
+    useUIStore.setState({ videoResume: { path: "/clips/b.mp4", timeMs: 12_500 } });
+    renderViewer("/clips/b.mp4");
+    const element = video();
+    fireEvent(element, new Event("loadedmetadata"));
+    expect(element.currentTime).toBe(12.5);
+    expect(useUIStore.getState().videoResume).toBeNull();
+
+    element.currentTime = 0;
+    fireEvent(element, new Event("loadedmetadata"));
+    expect(element.currentTime).toBe(0);
+  });
+
+  it("ignores a resume for another video", () => {
+    useUIStore.setState({ videoResume: { path: "/clips/c.mp4", timeMs: 5_000 } });
+    renderViewer("/clips/b.mp4");
+    fireEvent(video(), new Event("loadedmetadata"));
+    expect(video().currentTime).toBe(0);
+    expect(useUIStore.getState().videoResume).not.toBeNull();
+  });
+});

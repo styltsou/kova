@@ -124,6 +124,23 @@ is not verified to cover native pinch on those platforms.
   else the previous, else returns to the grid. If the move fails the photo stays open. The toolbar hides after 2 s without pointer movement.
 - A double-click that opened the viewer must not also zoom it (first 500 ms ignored).
 
+### Videos in the viewer
+
+- Opening a video shows its thumbnail at full size, then the video fades in, **playing, with
+  sound**, at the volume and mute state used last time (stored as `videoVolume` / `videoMuted`).
+  The webview's built-in controls show and hide with the toolbar.
+- **Space** plays or pauses, **Shift+←/→** jumps 5 s, **M** mutes. ←/→, Page Up/Down, Delete, `I`,
+  Esc and Backspace keep their meaning.
+- Zoom and pan do not apply: wheel, pinch, `+`/`-`, `0` and double-click do nothing, and the zoom
+  buttons are hidden. Edit and Rotate are hidden; **E** and **R** show the toast "Videos can't be
+  rotated or edited".
+- Stepping away or closing pauses the video, removes its source and reloads the element so the
+  decoder is freed at once. Neighbouring videos are never preloaded.
+- A hover preview that was clicked leaves `videoResume`; the viewer seeks to it once and clears it.
+- If the video errors, or nothing plays within 5 s, the thumbnail stays with "This video can't be
+  played here" and an **Open in default app** button (`open_default`, supported media files only).
+- The info panel shows duration, dimensions, codec and recording date, and no camera block.
+
 ## Speed and loading
 
 - Opening a photo shows the grid's cached thumbnail at full size immediately; the full image
