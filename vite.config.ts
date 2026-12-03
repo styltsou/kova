@@ -15,6 +15,18 @@ export default defineConfig(() => ({
     },
   },
 
+  build: {
+    rolldownOptions: {
+      output: {
+        // React changes rarely and is a third of the startup code; its own chunk keeps every
+        // chunk under Vite's size warning. It is still loaded before the first screen.
+        codeSplitting: {
+          groups: [{ name: "react", test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/ }],
+        },
+      },
+    },
+  },
+
   // Vite options tailored for Tauri development and only applied in `tauri dev` or `tauri build`
   //
   // 1. prevent Vite from obscuring rust errors

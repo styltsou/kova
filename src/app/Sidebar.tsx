@@ -1,4 +1,4 @@
-import { motion } from "motion/react";
+import * as m from "motion/react-m";
 import type { ReactNode } from "react";
 import { Download, FolderOpen, House, Image, Monitor, Pin, Scan, X } from "lucide-react";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -127,7 +127,7 @@ export function Sidebar({ dirs, currentFolder, onNavigate, onOpenFolder }: Sideb
   const showRecent = recent.length > 0;
 
   return (
-    <motion.aside
+    <m.aside
       id="app-sidebar"
       aria-label="Sidebar"
       aria-hidden={collapsed || undefined}
@@ -210,6 +210,6 @@ export function Sidebar({ dirs, currentFolder, onNavigate, onOpenFolder }: Sideb
           </div>
         </div>
       )}
-    </motion.aside>
+    </m.aside>
   );
 }

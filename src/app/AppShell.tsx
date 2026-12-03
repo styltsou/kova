@@ -1,8 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { FolderOpen, Images } from "lucide-react";
 import { Activity } from "@/app/Activity";
-import { SettingsDialog } from "@/app/SettingsDialog";
 import { Sidebar } from "@/app/Sidebar";
 import { TitleBar } from "@/app/TitleBar";
 import { Toaster } from "@/components/shared/toaster";
@@ -10,7 +9,6 @@ import { useToastStore } from "@/features/trash/toast-store";
 import { WindowResizeHandles } from "@/components/shared/window-resize-handles";
 import { GalleryView } from "@/features/grid/GalleryView";
 import { buildGalleryItems, buildTreeItems, imagePaths, itemPath } from "@/features/grid/items";
-import { Viewer } from "@/features/viewer/Viewer";
 import { useAppShortcuts } from "@/hooks/use-app-shortcuts";
 import { useEditProgressEvents } from "@/hooks/use-edit-progress";
 import { useLaunchTarget } from "@/hooks/use-launch-target";
@@ -30,8 +28,18 @@ import { cn } from "@/lib/utils";
 import { useUIStore } from "@/stores/ui-store";
 import type { FileEntry, SortOptions } from "@/types/gallery";
 
+// Not needed for the first screen: parsed after it, so startup does less work.
+const loadViewer = () =>
+  import("@/features/viewer/Viewer").then((module) => ({ default: module.Viewer }));
+const Viewer = lazy(loadViewer);
+const SettingsDialog = lazy(() =>
+  import("@/app/SettingsDialog").then((module) => ({ default: module.SettingsDialog })),
+);
+
 export function AppShell() {
   useThemeSync();
+  // Fetch the viewer right after the first screen, so opening a photo does not wait for it.
+  useEffect(() => void loadViewer(), []);
   const windowState = useWindowState();
 
   const currentFolder = useUIStore((state) => state.currentFolder);
@@ -260,11 +268,17 @@ export function AppShell() {
           </main>
         </div>
 
-        {viewerPath ? <Viewer path={viewerPath} images={viewerImages} metadata={metadata} /> : null}
+        {viewerPath ? (
+          <Suspense fallback={null}>
+            <Viewer path={viewerPath} images={viewerImages} metadata={metadata} />
+          </Suspense>
+        ) : null}
       </div>
 
       <Toaster />
-      <SettingsDialog />
+      <Suspense fallback={null}>
+        <SettingsDialog />
+      </Suspense>
 
       <WindowResizeHandles
         enabled={windowState.resizable && !windowState.maximized && !windowState.fullscreen}

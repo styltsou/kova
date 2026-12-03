@@ -1,8 +1,10 @@
 import type { ReactNode } from "react";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { MotionConfig } from "motion/react";
+import { LazyMotion, MotionConfig } from "motion/react";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { queryClient } from "@/lib/query-client";
+
+const loadMotionFeatures = () => import("@/lib/motion-features").then((module) => module.default);
 
 interface AppProvidersProps {
   children: ReactNode;
@@ -11,9 +13,12 @@ interface AppProvidersProps {
 export function AppProviders({ children }: AppProvidersProps) {
   return (
     <QueryClientProvider client={queryClient}>
-      <MotionConfig reducedMotion="user">
-        <TooltipProvider delayDuration={350}>{children}</TooltipProvider>
-      </MotionConfig>
+      {/* `strict`: components must use `m.*`, so the full `motion.*` bundle cannot creep back. */}
+      <LazyMotion features={loadMotionFeatures} strict>
+        <MotionConfig reducedMotion="user">
+          <TooltipProvider delayDuration={350}>{children}</TooltipProvider>
+        </MotionConfig>
+      </LazyMotion>
     </QueryClientProvider>
   );
 }
