@@ -115,6 +115,9 @@ Spec `docs/proposals/video.md`, tasks `docs/proposals/video-plan.md`. Linux, Win
 - [x] Previews preload 100 ms after the pointer reaches a tile and play the moment the 400 ms
       rest ends: measured in the native window, 76–133 ms from the end of the rest to a moving
       picture (was 205–505 ms), starting about 0.07 s into the clip.
+- [ ] The human asked for a 300 ms rest instead of 400 ms. That leaves the preload 200 ms instead
+      of 300 ms; the timings above have not been measured again, so check the first hover on heavy
+      clips (4K HEVC).
 - [ ] Windows and macOS: check whether WebView2 / WKWebView pause muted previews the same way.
 - [ ] T9 Windows and T10 macOS frame backends, T11 measurements.
 - Seen while testing: launched from a terminal into the All photos view, the tree listing did

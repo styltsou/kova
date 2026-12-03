@@ -1,7 +1,11 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { GalleryView, HOVER_PRELOAD_DELAY_MS } from "@/features/grid/GalleryView";
+import {
+  GalleryView,
+  HOVER_PLAY_DELAY_MS,
+  HOVER_PRELOAD_DELAY_MS,
+} from "@/features/grid/GalleryView";
 import { computeGridLayout, GRID_GAP, GRID_PADDING } from "@/features/grid/layout";
 import type { GalleryItem } from "@/features/grid/items";
 import { SECTION_HEADER_HEIGHT } from "@/features/grid/SectionHeader";
@@ -557,7 +561,7 @@ describe("hover to play", () => {
   /** Rests on tile `index` long enough to start, and lets the video element mount. */
   async function startOn(container: HTMLElement, index: number, x = 10) {
     move(tile(container, index), x);
-    await wait(400);
+    await wait(HOVER_PLAY_DELAY_MS);
   }
 
   function makePlaying(container: HTMLElement, seconds: number) {
@@ -568,10 +572,11 @@ describe("hover to play", () => {
     fireEvent.timeUpdate(element);
   }
 
-  it("starts after 400 ms of the pointer resting on a video tile, and not before", async () => {
+  it("starts after 300 ms of the pointer resting on a video tile, and not before", async () => {
+    expect(HOVER_PLAY_DELAY_MS).toBe(300);
     const { container } = renderGrid();
     move(tile(container, 0));
-    await wait(399);
+    await wait(HOVER_PLAY_DELAY_MS - 1);
     expect(play).not.toHaveBeenCalled();
     await wait(1);
     expect(play).toHaveBeenCalled();
@@ -602,9 +607,9 @@ describe("hover to play", () => {
     expect(previews(container)).toHaveLength(0);
 
     move(tile(container, 0), 10);
-    await wait(300);
+    await wait(200);
     move(tile(container, 0), 14);
-    await wait(300);
+    await wait(200);
     expect(play).not.toHaveBeenCalled();
     await wait(100);
     expect(play).toHaveBeenCalled();
@@ -620,7 +625,7 @@ describe("hover to play", () => {
 
     move(tile(container, 2), 400);
     expect(previews(container)).toHaveLength(0);
-    await wait(400);
+    await wait(HOVER_PLAY_DELAY_MS);
     expect(previews(container)).toHaveLength(1);
     expect(tile(container, 2).querySelector("video")).not.toBeNull();
   });

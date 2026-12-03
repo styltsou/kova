@@ -55,12 +55,12 @@ the user asks, and once something is checked a click means "select".
 Owned by `GalleryView` (one preview app-wide); drawn by `HoverPreview.tsx`. Works in Grid,
 Masonry and All photos.
 
-- **Start:** 400ms after the pointer last *moved* over a video tile (`pointermove`, never
+- **Start:** 300ms after the pointer last *moved* over a video tile (`pointermove`, never
   `pointerenter`, never keyboard focus). Further movement restarts the wait; a move to the same
   spot (the browser reporting a scroll) does not count. Only one tile plays at a time.
 - **Preload:** 100ms after the pointer reaches a video tile, its preview starts loading, hidden
-  and paused at the first frame, so it plays at once when the 400ms rest ends (about 80–130ms
-  later instead of 200–500ms). Leaving the tile unloads it.
+  and paused at the first frame, so it plays at once when the 300ms rest ends (without the preload
+  it took 200–500ms more). Leaving the tile unloads it.
 - **Cancelled by:** the pointer leaving the tile or the grid, any scroll (and no start within
   200ms of the last scroll), any key press (a modifier alone does not), a drag, a held or
   non-primary button, the viewer or Settings opening, or **Settings → Play videos on hover** being

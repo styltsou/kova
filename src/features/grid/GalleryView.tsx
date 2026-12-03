@@ -46,7 +46,7 @@ const MAX_PLACEHOLDER_TILES = 80;
 const scrollPositions = new Map<string, number>();
 
 /** How long the pointer must rest on a video tile before it plays. */
-export const HOVER_PLAY_DELAY_MS = 400;
+export const HOVER_PLAY_DELAY_MS = 300;
 /**
  * After this long on a video tile its preview starts loading, hidden, so it can play the moment
  * the rest delay ends. Short enough to be ready in time, long enough that sweeping the pointer
