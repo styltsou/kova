@@ -115,9 +115,8 @@ Spec `docs/proposals/video.md`, tasks `docs/proposals/video-plan.md`. Linux, Win
 - [x] Previews preload 100 ms after the pointer reaches a tile and play the moment the 400 ms
       rest ends: measured in the native window, 76–133 ms from the end of the rest to a moving
       picture (was 205–505 ms), starting about 0.07 s into the clip.
-- [ ] The human asked for a 300 ms rest instead of 400 ms. That leaves the preload 200 ms instead
-      of 300 ms; the timings above have not been measured again, so check the first hover on heavy
-      clips (4K HEVC).
+- [x] The human asked for a 300 ms rest instead of 400 ms. Measured again in T11: the shorter
+      preload head start is still enough (4K HEVC moves about 170 ms after the rest).
 - [ ] Windows and macOS: check whether WebView2 / WKWebView pause muted previews the same way.
 - [x] `.deb` and `.rpm` require the GStreamer base and good plugins and recommend the codec
       packages (2026-12-04). Not yet tried on a fresh Ubuntu or Fedora system.
@@ -133,7 +132,27 @@ Spec `docs/proposals/video.md`, tasks `docs/proposals/video-plan.md`. Linux, Win
       HDR colour, Intel Macs (target not checked).
 - [ ] Windows N editions without the Media Feature Pack lack `mfplat.dll`; the whole app would
       likely fail to start. Delay-load it or require the pack before a Windows release.
-- [ ] T11 measurements.
+- [x] T11 measurements on Linux (2026-12-04), numbers in `docs/perf.md`. Met: cached thumbnails
+      about 1 ms; 500 clips scroll as smoothly as 500 photos. Hover shows motion 60–170 ms after
+      the 300 ms rest; the viewer shows a first frame in 150–290 ms. Missed: first-time 4K HEVC
+      thumbnail 223 ms (target 150); 1080p H.264 62 ms (target 60).
+- [ ] The web process grew from 176 MB to 744 MB over 160 hover previews, with no plateau. Cause
+      unknown. Check on the real display too.
+- [ ] Making video thumbnails leaves the native process at 500–700 MB (about 90 MB without).
+      Bounded; mostly freed memory the allocator keeps.
+- [ ] 4K HEVC first-time thumbnail: the pipeline decodes the first frame to preroll, then the one
+      it seeks to. Avoiding the first decode is the candidate fix.
+- [ ] Not measured on the real display (the screen was locked): hover, viewer, scrolling, memory.
+
+Checks by hand, on each OS (Linux: not yet confirmed by the human; Windows and macOS: not run):
+
+- A folder of photos and clips: badges, thumbnails, Masonry shapes, portrait clips tall.
+- Rest the pointer on a clip: it plays muted; move away, it stops; scroll past clips, nothing
+  starts; click a playing clip, the viewer continues from that moment with sound.
+- Viewer: play, pause, seek with the scrubber and Shift+arrows, M, step to a photo and back.
+- An HEVC clip on a system without the codec: the fallback and Open in default app.
+- Delete a clip, undo. R on a mixed selection. Settings: Show videos, Play videos on hover.
+- All photos with videos, sorted by Date taken.
 - [x] Two Linux backend bugs found while writing T9, reproduced and fixed (2026-12-04): a 1 px
       black edge on some scaled thumbnails, and a panic for an absurd seek target. Thumbnails
       already in the cache keep the line until their file changes or the cache is cleared.

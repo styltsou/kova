@@ -548,7 +548,7 @@ and `video-visibility-playback.ts`.
 Tests: play/pause, every key, seek clamping, volume persistence, buffering spinner delay,
 visibility pause and resume, controls hidden with the toolbar, teardown on step.
 
-### T11. Measure and document — standard
+### T11. Measure and document — standard — done on Linux
 
 Wave 5, needs everything. Owns: `docs/perf.md`, `docs/progress.md`, `scripts/make-stress-folder.ts`.
 

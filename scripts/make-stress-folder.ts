@@ -1,25 +1,42 @@
 /**
- * Generate a throwaway folder of PNGs for scanning and thumbnail performance work.
+ * Generate a throwaway folder of PNGs (and optionally videos) for scanning and thumbnail
+ * performance work.
  *
  *   bun scripts/make-stress-folder.ts /tmp/opencode/kova-stress 5000
+ *   bun scripts/make-stress-folder.ts /tmp/opencode/kova-mixed 500 --videos 500
+ *
+ * Videos are copies of the committed synthetic clips under new names.
  *
  * The folder must be new or empty: this script never overwrites user data.
  */
-import { mkdirSync, readdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { copyFileSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
+import { extname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { deflateSync } from "node:zlib";
 
-const [, , targetArg, countArg = "5000"] = process.argv;
+const usage = "usage: bun scripts/make-stress-folder.ts <empty-dir> [count] [--videos <n>]";
+const args = process.argv.slice(2);
+let videos = 0;
+const videosAt = args.indexOf("--videos");
+if (videosAt !== -1) {
+  videos = Number(args[videosAt + 1]);
+  args.splice(videosAt, 2);
+}
+const [targetArg, countArg = "5000", ...extra] = args;
 
-if (!targetArg) {
-  console.error("usage: bun scripts/make-stress-folder.ts <empty-dir> [count]");
+if (!targetArg || extra.length > 0) {
+  console.error(usage);
   process.exit(1);
 }
 
 const target = targetArg;
-const count = Number.parseInt(countArg, 10);
-if (!Number.isFinite(count) || count <= 0) {
-  console.error("count must be a positive integer");
+const count = Number(countArg);
+if (!Number.isInteger(count) || !Number.isInteger(videos) || count < 0 || videos < 0) {
+  console.error("count and --videos must be whole numbers of 0 or more");
+  process.exit(1);
+}
+if (count + videos === 0) {
+  console.error("nothing to write");
   process.exit(1);
 }
 
@@ -112,6 +129,20 @@ for (let index = 0; index < count; index += 1) {
   writeFileSync(join(target, name), bytes);
   if ((index + 1) % 500 === 0) {
     console.log(`  ${index + 1}/${count}`);
+  }
+}
+
+if (videos > 0) {
+  const fixtures = fileURLToPath(new URL("../crates/video-frames/tests/fixtures", import.meta.url));
+  // The truncated clip is left out: it is there to fail.
+  const clips = readdirSync(fixtures)
+    .filter((name) => name !== "truncated.mp4")
+    .sort();
+  console.log(`copying ${videos} videos (${clips.length} variants)`);
+  for (let index = 0; index < videos; index += 1) {
+    const clip = clips[index % clips.length];
+    const name = `stress_${String(index + 1).padStart(5, "0")}${extname(clip)}`;
+    copyFileSync(join(fixtures, clip), join(target, name));
   }
 }
 
