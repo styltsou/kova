@@ -514,3 +514,76 @@ macOS (rejected for now: the allowed window can then hold no frame).
 **Consequences:** Expect fixes after the first real run. New dependencies, for their own target
 only: `windows` on Windows; the `objc2` family and `block2` on macOS.
 
+
+## 2026-12-04 — Linux: preload a library into WebKit to stop a GStreamer video leak
+
+**Decision:** When the system GStreamer is 1.28.0, 1.28.1 or 1.28.2, Kova preloads a few lines of C
+(`src-tauri/native/udmabuf_off.c`) into WebKit's web process. It reports that there is no udmabuf
+allocator, so GStreamer's udmabuf upload path is skipped. `build.rs` compiles the library, the
+binary embeds it, and `webkit_env.rs` writes it to `$XDG_RUNTIME_DIR` and adds it to
+`LD_PRELOAD` before Tauri starts. If it cannot do that, it sets `WEBKIT_GST_DISABLE_GL_SINK=1`
+instead. Other GStreamer versions get nothing.
+
+**Context:** The web process grew with every hover preview. Each video decoded on the processor
+left behind a buffer pool, its thread and its file descriptors: in those releases the pool's
+thread holds a reference to the pool, so it is never freed. GStreamer 1.28.3 removed that
+reference. Ubuntu 26.04 ships 1.28.2. The human asked that machines without hardware decoding,
+which are the ones affected, work as well as possible.
+
+**Alternatives considered:** `WEBKIT_GST_DISABLE_GL_SINK=1` for everyone (rejected as the main fix:
+it also stops the leak and uses less memory, but 4K HEVC playback took 126 % of a core instead of
+75 %). `GST_DISABLE_UDMABUF` (only exists from GStreamer 1.28.9). Reusing one video element
+(still leaks). Hardware decoding (the human's choice: do not depend on it). Waiting for the
+distribution to update GStreamer.
+
+**Consequences:** Programs started by Kova ("Open in default app") inherit `LD_PRELOAD`; the
+library answers only inside `WebKitWebProcess` and passes every other program to the real
+function. A distribution that backports the fix without changing the version number keeps the
+workaround, which costs nothing measurable. Building on Linux needs a C compiler, which GStreamer
+already requires. Remove the workaround once no supported distribution ships 1.28.0 to 1.28.2.
+
+## 2026-12-04 — Lower memory: decoder threading, and freed memory goes back to the system
+
+**Decision:** Three changes, none of which alters a thumbnail's pixels.
+
+1. Thumbnail pipelines set libav video decoders to `thread-type=slice` (threads inside a frame).
+2. At startup on glibc, `gallery_core::tune_allocator` fixes `M_MMAP_THRESHOLD` at 4 MiB, so large
+   buffers are returned as soon as they are freed. A threshold set by the user through the
+   environment wins.
+3. Two seconds after the last thumbnail job, the service calls `malloc_trim(0)` once.
+
+**Context:** The human wants Kova as light to run as possible. After a folder of videos the native
+process held about 1 GB, nearly all of it freed memory. libav's default threads across frames: one
+picture per core in flight, all decoded before the first comes out, which a one-frame thumbnail
+never needs. glibc also raises its own threshold up to 32 MiB as such buffers are freed, then keeps
+them in a pool per thread.
+
+**Alternatives considered:** `MALLOC_ARENA_MAX=2` (little gain once the threshold is fixed, and
+threads would contend). A 1 MiB threshold (settles lower without the trim, but video thumbnails
+were 9 % slower against 2 to 4 % at 4 MiB, beside the same decoder change). Raising
+`M_TRIM_THRESHOLD` as well (more memory kept, no clear gain in speed). The trim alone (full speed, but the peak stays, and in the
+photo test it freed almost nothing). The environment variables instead of `mallopt` (WebKit and
+programs started from Kova would inherit them). Another allocator (a new dependency, and GStreamer
+would still use glibc's). One decoder thread (slower for 4K HEVC than slice threading).
+
+**Consequences:** Cold photo thumbnails with every worker busy measured 0 to 6 % slower across
+runs, because pages are faulted in again; video thumbnails are faster. The thumbnail memory cache (about 150 MB,
+blueprint §12.1) is unchanged. `libc` becomes a direct dependency of `gallery-core` on glibc
+systems; it was already in `Cargo.lock`. Windows and macOS keep their allocator defaults.
+
+## 2026-12-04 — The thumbnail memory cache holds 48 MB, not 150 MB
+
+**Decision:** The in-memory LRU of encoded thumbnails is capped at 48 MB. Blueprint §12.1 is
+updated to match.
+
+**Context:** After long browsing it was the largest cost left in the native process that Kova
+chooses itself. The disk cache holds the same bytes, and the operating system usually keeps those
+files in memory anyway. The human approved the change as part of making Kova light.
+
+**Alternatives considered:** Keeping 150 MB. A cap that depends on the machine's memory (more
+code and a second case to test, for little gain).
+
+**Consequences:** Scrolling back past about a thousand large thumbnails reads them from disk again,
+about 0.2 ms each from an SSD. After browsing 5,000 photos the native process is about 95 MB
+smaller, but the web process measured 30 to 60 MB larger, for a reason not yet known, so the whole
+app saves 50 to 70 MB once settled (`docs/perf.md`).

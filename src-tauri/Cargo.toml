@@ -16,6 +16,8 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
+# Linux: compiles native/udmabuf_off.c. Already in Cargo.lock.
+cc = "1"
 
 [dependencies]
 tauri = { version = "2", features = [] }
@@ -37,6 +39,8 @@ tokio = { version = "1.54", features = ["net", "rt", "sync", "time"] }
 [target.'cfg(target_os = "linux")'.dependencies]
 # Tauri already uses GTK 3; access its native touchpad events before WebKit handles them.
 gtk = "0.19"
+# The system GStreamer version decides a workaround in webkit_env.rs.
+video-frames = { path = "../crates/video-frames" }
 
 [dev-dependencies]
 tempfile = "3"

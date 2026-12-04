@@ -137,11 +137,113 @@ The target (videos scroll like photos) is met.
 
 Two open problems:
 
-1. **Making video thumbnails leaves the native process large.** It reached 740 MB at most over
+1. **Making video thumbnails leaves the native process large** (fixed the same day, "Memory
+   after thumbnails" below). It reached 740 MB at most over
    150 clips and did not keep growing, but it does not give the memory back. With
    `MALLOC_ARENA_MAX=2` and `MALLOC_MMAP_THRESHOLD_=131072` it ended at 196 MB instead of 641 MB
    (peak 589 MB), with first-time thumbnails about 10–20 % slower. So most of it is freed memory
    the allocator keeps. Releasing it after the video queue empties is the likely fix (not tried).
-2. **The web process keeps growing with repeated hover previews.** Idle, 15 s after each block of
-   40 previews over the five clips: 176 MB at the start, then 343, 399, 596 and 744 MB. No plateau
-   within 160 previews. The cause is not known; seen only in the headless session.
+2. **The web process kept growing with repeated hover previews** (fixed the same day, below).
+   Idle, 15 s after each block of 40 previews over the five clips: 176 MB at the start, then 343,
+   399, 596 and 744 MB. No plateau within 160 previews.
+
+### Hover preview memory, fixed (2026-12-04)
+
+Cause: GStreamer 1.28.0–1.28.2 never frees the buffer pool made for each video decoded on the
+processor; one `video-dmabuf-pool` thread was left per preview. This machine has no hardware
+video decoding in GStreamer, so every preview was affected. Kova now preloads a small library
+that switches off that upload path (`docs/decisions.md`). Headless session, same clips.
+
+| Web process after | 0 | 40 | 80 | 120 | 160 previews |
+| --- | --- | --- | --- | --- | --- |
+| Kova before | 176 | 343 | 399 | 596 | 744 MB |
+| Kova with the workaround | 169 | 285 | 340 | 385 | 378 MB |
+
+No pool threads were left over. A longer run in a bare WebKitGTK test page with the same library
+read 86, 198, 251, 268 and 274 MB after 0, 80, 160, 240 and 320 previews: growth slows to almost
+nothing.
+
+What it costs, against no workaround:
+
+- Playback in the test page: the same frame rates and dropped frames, processor use within the
+  run-to-run spread. Colours and rotation look the same in screenshots.
+- Kova, hover to moving picture: 359–490 ms (before 358–472).
+- Kova, viewer first frame, 20 opens per clip, on and off in turn: 1 to 14 ms slower with it.
+
+The rejected alternative, `WEBKIT_GST_DISABLE_GL_SINK=1`, ended lower (194 MB after 160 previews
+in the test page, against 290) but used 126 % of a core for 4K HEVC playback instead of 75 %.
+
+### Memory after thumbnails (2026-12-04)
+
+Causes: libav's video decoders threaded across frames, holding one picture per core; glibc then
+kept the freed buffers. Changes in `docs/decisions.md`. Headless session, 1920×1080 at scale 1
+(256 px bucket), same machine, both builds measured one after the other. PSS.
+
+| App state | Before: total / native | After: total / native |
+| --- | --- | --- |
+| Idle on 3 photos | 274 / 84 MB | 262 / 72 MB |
+| Browsing a folder of 150 clips, peak | 1,486 / 1,192 MB | **619 / 319 MB** |
+| 20 s after that | 1,265 / 985 MB | **393 / 113 MB** |
+| 5 clips, thumbnails just made | 694 / 498 MB | **305 / 109 MB** |
+| Previewing the 4K clip | 864 / 487 MB | 477 / 98 MB |
+| Viewer on the 4K clip | 970 / 486 MB | 578 / 98 MB |
+| Browsing 5,000 photos (1600×1200), peak | 551 / 164 MB | 536 / 148 MB |
+| 20 s after that | 482 / 162 MB | 447 / 130 MB |
+
+Speed:
+
+| | Before | After |
+| --- | --- | --- |
+| 4K HEVC first thumbnail, in the app, one at a time, median of 30 | 340 ms | 242 ms |
+| 1080p H.264 MP4 / MKV / rotated | 120 / 119 / 115 ms | 106 / 107 / 104 ms |
+| 1080p VP9 (not a libav decoder) | 80 ms | 86 ms |
+| Scrolling through the 150 clips until all are shown | 10.8 s | 7.9 s |
+| Scrolling through the 5,000 photos until all are shown | 36.2 s | 38.2 s |
+
+The absolute thumbnail times are higher than T11's, which ran in the desktop session with a
+512 px bucket and no memory sampling; compare only within this table.
+
+A probe of `ThumbnailService` alone, with every worker busy:
+
+| | Time | Peak | Settled |
+| --- | --- | --- | --- |
+| 150 clips, before | 15.6 s | 1,495 MB | 1,320 MB |
+| 150 clips, after | 10.6 s | 280 MB | 53 MB |
+| 120 photos of 24 MP, before | 4.5 s | 159 MB | 159 MB |
+| 120 photos of 24 MP, after | 4.5–4.9 s | 87 MB | 13 MB |
+
+Single thumbnails for the five synthetic clips were byte-identical before and after. Handing
+memory back took under 1 ms. Hover and viewer timings were not re-measured, and nothing here was
+measured on the real display.
+
+Still large: the web process, about 170 MB idle, 300 MB after browsing 5,000 photos and 370 MB
+after playing 4K video.
+
+### Thumbnail memory cache, 150 MB against 48 MB (2026-12-04)
+
+Headless session, 5,000 photos of 1600×1200, large thumbnails (512 px bucket, median 39 KB, 198 MB
+for all), scrolled down and then back up. Three runs of each size, order changed between runs.
+PSS, all of Kova's processes.
+
+| | 150 MB | 48 MB |
+| --- | --- | --- |
+| Peak while generating (down) | 687–697 MB | 593–605 MB |
+| Peak scrolling back up | 723–755 MB | 664–679 MB |
+| 20 s after | 600–603 MB | 532–552 MB |
+| of which the native process | 269 MB | 171–181 MB |
+| of which the web process | 312–316 MB | 342–360 MB |
+
+The web process ended 30–60 MB higher with the smaller cache in all three runs; the difference is
+in its anonymous memory and the cause is not known. Scrolling back up showed no waiting in either
+(46 s of scripted steps, median wait 0 ms). The time to generate on the way down varied from 62 to
+117 s between runs and says nothing about the cache.
+
+One lookup in `ThumbnailService`, median / 99th percentile, 500 files:
+
+| | Time |
+| --- | --- |
+| From the memory cache | 7–8 / 11–18 µs |
+| Dropped from memory, file still cached by the system | 14–23 / 24–43 µs |
+| Dropped, file read from the SSD (ext4) | 0.19–0.20 / 0.43–0.44 ms |
+
+Spinning and network disks were not measured.

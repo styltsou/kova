@@ -26,5 +26,9 @@ time = "0.3.55"
 trash = "5"
 video-frames = { path = "../video-frames" }
 
+[target.'cfg(all(target_os = "linux", target_env = "gnu"))'.dependencies]
+# memory.rs: allocator settings. Already in Cargo.lock.
+libc = "0.2"
+
 [dev-dependencies]
 tempfile = "3"

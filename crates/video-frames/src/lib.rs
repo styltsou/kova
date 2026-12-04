@@ -72,6 +72,14 @@ pub trait FrameBackend: Send + Sync {
     ) -> Result<Frame, FrameError>;
 }
 
+/// The version of the system GStreamer (major, minor, micro). Needs no initialization, so it can
+/// be asked before anything else runs.
+#[cfg(target_os = "linux")]
+pub fn gstreamer_version() -> (u32, u32, u32) {
+    let (major, minor, micro, _) = gstreamer::version();
+    (major, minor, micro)
+}
+
 /// The backend for this OS, or None when the framework is missing or fails to start (for
 /// example GStreamer not installed). Cheap to call more than once; initializes once.
 pub fn platform_backend() -> Option<Arc<dyn FrameBackend>> {

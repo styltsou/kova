@@ -19,6 +19,8 @@ use crate::state::AppState;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // Before the first thumbnail: large buffers go back to the system when freed.
+    gallery_core::tune_allocator();
     // Before Tauri starts any thread: WebKit's processes inherit the environment.
     #[cfg(target_os = "linux")]
     webkit_env::configure();

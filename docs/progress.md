@@ -136,12 +136,24 @@ Spec `docs/proposals/video.md`, tasks `docs/proposals/video-plan.md`. Linux, Win
       about 1 ms; 500 clips scroll as smoothly as 500 photos. Hover shows motion 60–170 ms after
       the 300 ms rest; the viewer shows a first frame in 150–290 ms. Missed: first-time 4K HEVC
       thumbnail 223 ms (target 150); 1080p H.264 62 ms (target 60).
-- [ ] The web process grew from 176 MB to 744 MB over 160 hover previews, with no plateau. Cause
-      unknown. Check on the real display too.
-- [ ] Making video thumbnails leaves the native process at 500–700 MB (about 90 MB without).
-      Bounded; mostly freed memory the allocator keeps.
-- [ ] 4K HEVC first-time thumbnail: the pipeline decodes the first frame to preroll, then the one
-      it seeks to. Avoiding the first decode is the candidate fix.
+- [x] The web process grew from 176 MB to 744 MB over 160 hover previews. Cause: a leak in
+      GStreamer 1.28.0–1.28.2; worked around (2026-12-04, `docs/decisions.md`). It now levels off
+      near 380 MB. Not yet checked: the real display, and an installed `.deb` or AppImage.
+- [x] A thumbnail test could hang the whole test run under load: its helper joined the video
+      worker without waking it. Fixed (2026-12-04).
+- [x] `generates_distinct_images_with_a_progress_callback` could fail: a caller got its result
+      before the job stopped counting as pending. Fixed (2026-12-04) by removing it first.
+- [x] Making video thumbnails left the native process at about 1 GB after 150 clips. Fixed
+      (2026-12-04): decoders thread inside a frame and freed memory goes back to the system. It
+      now settles near 110 MB; numbers in `docs/perf.md`. Not yet checked: the real display.
+- [ ] 4K HEVC first-time thumbnail: faster since the decoder threading change, not re-measured
+      under T11's conditions. The pipeline still decodes the first frame to preroll, then the one
+      it seeks to; avoiding the first decode is the candidate fix.
+- [x] Thumbnail memory cache lowered from 150 MB to 48 MB with approval (2026-12-04): 50–70 MB
+      less for the whole app after browsing 5,000 photos.
+- [ ] The web process is now the largest cost: about 170 MB idle, 340–360 MB after browsing 5,000
+      photos at the large size. Not investigated, including why it ends 30–60 MB higher with the
+      smaller native cache.
 - [ ] Not measured on the real display (the screen was locked): hover, viewer, scrolling, memory.
 
 Checks by hand, on each OS (Linux: not yet confirmed by the human; Windows and macOS: not run):

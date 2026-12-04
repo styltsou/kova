@@ -1435,7 +1435,8 @@ Pipeline order:
 
 ## 12.1 Cache
 
--   In-memory encoded image LRU target: approximately 150MB.
+-   In-memory encoded image LRU target: approximately 48MB (lowered from
+    150MB with approval, 2026-12-04; see `docs/decisions.md`).
 -   Reuse freedesktop thumbnail cache where valid.
 -   Cache entries are disposable.
 -   Deleting the cache must never lose user data.

@@ -9,6 +9,7 @@ pub mod fastdecode;
 pub mod launch;
 pub mod ledger;
 pub mod media;
+mod memory;
 pub mod meta;
 pub mod model;
 pub mod save;
@@ -28,6 +29,7 @@ pub use ledger::RecoveryLedger;
 pub use media::{
     MAX_MEDIA_BYTES, MAX_NATIVE_EDGE, MediaFile, MediaService, decode_key, read_media,
 };
+pub use memory::tune_allocator;
 pub use meta::{MetadataCache, load_metadata, load_metadata_with_progress, read_meta};
 pub use model::{
     FileEntry, FolderEntry, FolderListing, FolderSummary, ImageMeta, MediaKind, SortDirection,

@@ -23,8 +23,13 @@ use crate::scan::canonicalize_file;
 use crate::video_thumbs::{self, FailureKey, FailureMemory, VideoControl};
 
 pub const THUMB_BUCKETS: [u32; 2] = [256, 512];
-const MEMORY_TARGET_BYTES: usize = 150 * 1024 * 1024;
+/// Encoded thumbnails kept in memory: a thousand or more at the larger size, many screens' worth.
+/// Anything older comes back from the disk cache.
+const MEMORY_TARGET_BYTES: usize = 48 * 1024 * 1024;
 const DEFAULT_VIDEO_WORKERS: usize = 2;
+/// With no thumbnail work for this long, freed memory is handed back to the system. Long enough
+/// that scrolling, which empties the queues again and again, does not pay for it.
+const IDLE_RELEASE_AFTER: Duration = Duration::from_millis(if cfg!(test) { 200 } else { 2_000 });
 /// Version 2: thumbnails keep the aspect ratio (shorter side = bucket) instead of a square crop.
 const CACHE_FORMAT_VERSION: u8 = 2;
 /// `set_visible` only drops stale work when more than this many jobs are queued.
@@ -208,6 +213,10 @@ struct Inner {
     /// One deadline per video job, retry included.
     video_deadline: Duration,
     failures: FailureMemory,
+    /// A job has finished since freed memory was last handed back.
+    unreleased: AtomicBool,
+    #[cfg(test)]
+    releases: std::sync::atomic::AtomicUsize,
 }
 
 /// Bounded worker pools, disk cache, memory LRU, and in-flight deduplication.
@@ -278,6 +287,9 @@ impl ThumbnailService {
             backend,
             video_deadline,
             failures: FailureMemory::new(video_thumbs::FAILURE_MEMORY_ENTRIES),
+            unreleased: AtomicBool::new(false),
+            #[cfg(test)]
+            releases: Default::default(),
         });
 
         let spawn = |lane: Lane, name: &str| {
@@ -427,6 +439,13 @@ enum Lane {
     Video,
 }
 
+/// What a worker gets from its queue.
+enum Next {
+    Job(Arc<Job>),
+    Idle,
+    Shutdown,
+}
+
 /// A visible-first queue of jobs. Photos and videos each have one; the ordering and the stale
 /// dropping are this code for both.
 struct JobQueue {
@@ -464,15 +483,35 @@ impl JobQueue {
         self.ready.notify_all();
     }
 
-    /// Block until a job is queued and take the first visible one, else the oldest. `None` on
-    /// shutdown.
-    fn next(&self, shutdown: &AtomicBool, visible: &Mutex<HashSet<String>>) -> Option<Arc<Job>> {
-        let mut jobs = self.jobs.lock().ok()?;
-        while jobs.is_empty() && !shutdown.load(Ordering::SeqCst) {
-            jobs = self.ready.wait(jobs).ok()?;
-        }
+    /// Block until a job is queued and take the first visible one, else the oldest. With
+    /// `idle_after`, give up with `Idle` when nothing arrives for that long.
+    fn next(
+        &self,
+        shutdown: &AtomicBool,
+        visible: &Mutex<HashSet<String>>,
+        idle_after: Option<Duration>,
+    ) -> Next {
+        let Ok(jobs) = self.jobs.lock() else {
+            return Next::Shutdown;
+        };
+        let nothing_to_do =
+            |jobs: &mut VecDeque<Arc<Job>>| jobs.is_empty() && !shutdown.load(Ordering::SeqCst);
+        let waited = match idle_after {
+            Some(delay) => self
+                .ready
+                .wait_timeout_while(jobs, delay, nothing_to_do)
+                .map(|(jobs, _)| jobs)
+                .ok(),
+            None => self.ready.wait_while(jobs, nothing_to_do).ok(),
+        };
+        let Some(mut jobs) = waited else {
+            return Next::Shutdown;
+        };
         if shutdown.load(Ordering::SeqCst) {
-            return None;
+            return Next::Shutdown;
+        }
+        if jobs.is_empty() {
+            return Next::Idle;
         }
 
         let visible = visible
@@ -483,13 +522,15 @@ impl JobQueue {
             .iter()
             .position(|job| visible.contains(&job.path_key))
             .unwrap_or(0);
-        let job = jobs.remove(index)?;
+        let Some(job) = jobs.remove(index) else {
+            return Next::Idle;
+        };
         if let Some(running) = &self.running
             && let Ok(mut running) = running.lock()
         {
             running.push(Arc::clone(&job));
         }
-        Some(job)
+        Next::Job(job)
     }
 
     fn finished(&self, job: &Arc<Job>) {
@@ -603,10 +644,34 @@ impl Inner {
             .map(|pending| pending.len())
             .unwrap_or(0)
     }
+
+    /// Once per burst of work, and only when neither queue has any left.
+    fn release_memory_if_idle(&self) {
+        if self.pending_count() == 0 && self.unreleased.swap(false, Ordering::SeqCst) {
+            crate::memory::release_free_memory();
+            #[cfg(test)]
+            self.releases.fetch_add(1, Ordering::SeqCst);
+        }
+    }
 }
 
 fn worker_loop(inner: Arc<Inner>, lane: Lane) {
-    while let Some(job) = inner.queue(lane).next(&inner.shutdown, &inner.visible) {
+    loop {
+        let idle_after = inner
+            .unreleased
+            .load(Ordering::SeqCst)
+            .then_some(IDLE_RELEASE_AFTER);
+        let job = match inner
+            .queue(lane)
+            .next(&inner.shutdown, &inner.visible, idle_after)
+        {
+            Next::Job(job) => job,
+            Next::Idle => {
+                inner.release_memory_if_idle();
+                continue;
+            }
+            Next::Shutdown => break,
+        };
         let rendered = match lane {
             Lane::Photo => render_thumbnail(&job.path, job.bucket),
             Lane::Video => render_video_thumbnail(&inner, &job),
@@ -630,10 +695,13 @@ fn worker_loop(inner: Arc<Inner>, lane: Lane) {
             }
         }
 
-        job.complete(outcome.map_err(|error| JobError::from(&error)));
         inner.queue(lane).finished(&job);
         inner.remove_pending(&job);
+        // After the removal: whoever has its answer must no longer see the job as pending. A new
+        // request in between finds the thumbnail in the memory cache.
+        job.complete(outcome.map_err(|error| JobError::from(&error)));
         inner.notify_progress();
+        inner.unreleased.store(true, Ordering::SeqCst);
     }
 }
 
@@ -1119,9 +1187,11 @@ mod tests {
                 max_age: Duration::from_millis(500),
             },
         );
-        // Stop the worker so injected jobs stay queued.
+        // Stop the workers so injected jobs stay queued. Both queues are woken: all workers are
+        // joined, and a video worker already waiting would otherwise never return.
         service.inner.shutdown.store(true, Ordering::SeqCst);
         service.inner.photo.wake_all();
+        service.inner.video.wake_all();
         for worker in service.workers.drain(..) {
             let _ = worker.join();
         }
@@ -1193,6 +1263,35 @@ mod tests {
         service.inner.shutdown.store(false, Ordering::SeqCst);
         let thumbnail = service.get(&path, 256).expect("generated normally");
         assert_eq!(thumbnail.mime, "image/jpeg");
+    }
+
+    #[test]
+    fn freed_memory_is_handed_back_once_after_the_work_stops() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let path = temp.path().join("quiet.jpg");
+        write_photo(&path, 64, 48);
+        let service = test_service(&temp);
+        let releases = || service.inner.releases.load(Ordering::SeqCst);
+
+        thread::sleep(IDLE_RELEASE_AFTER * 2);
+        assert_eq!(releases(), 0, "nothing was done, so nothing to hand back");
+
+        service.get(&path, 256).expect("thumbnail");
+        let waiting_since = Instant::now();
+        while releases() == 0 {
+            assert!(
+                waiting_since.elapsed() < Duration::from_secs(10),
+                "never released"
+            );
+            thread::sleep(Duration::from_millis(20));
+        }
+        thread::sleep(IDLE_RELEASE_AFTER * 3);
+        assert_eq!(releases(), 1);
+
+        // A cached answer is not work.
+        service.get(&path, 256).expect("cached thumbnail");
+        thread::sleep(IDLE_RELEASE_AFTER * 2);
+        assert_eq!(releases(), 1);
     }
 
     #[test]

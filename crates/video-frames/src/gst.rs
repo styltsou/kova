@@ -15,6 +15,10 @@
 //! hardware decoder opens a GPU device per pipeline and hands back GPU memory that has to be
 //! copied out again. Playback in the webview still uses hardware decoding.
 //!
+//! libav decoders thread inside a frame, not across frames. Across frames, their default, they keep
+//! one picture per core in flight and decode all of them before the first comes out: for two 4K
+//! HEVC clips at once that was 1.7 GB on 16 cores, against 0.7 GB and half the time this way.
+//!
 //! Scaling comes first, so the colour conversion and the flip work on the small frame (about
 //! 30 ms less per 4K frame than converting first).
 //!
@@ -144,6 +148,7 @@ impl Pipeline {
             .build();
 
         let pipeline = gst::Pipeline::new();
+        pipeline.connect_deep_element_added(|_, _, element| thread_within_frames(element));
         // From here on the guard owns the pipeline, so every early return sets it to NULL.
         let this = Self {
             pipeline,
@@ -264,6 +269,16 @@ impl Pipeline {
     }
 }
 
+/// Called for every element the pipeline creates, before it opens its codec.
+fn thread_within_frames(element: &gst::Element) {
+    let is_libav = element
+        .factory()
+        .is_some_and(|factory| factory.name().starts_with("avdec_"));
+    if is_libav && element.find_property("thread-type").is_some() {
+        element.set_property_from_str("thread-type", "slice");
+    }
+}
+
 fn map_error(error: &gst::message::Error) -> FrameError {
     let err = error.error();
     let missing = err.matches(gst::CoreError::MissingPlugin)
@@ -306,4 +321,50 @@ fn frame_from_sample(sample: &gst::Sample) -> Result<Frame, FrameError> {
         height: height as u32,
         rgba,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn libav_decoders_do_not_thread_across_frames() {
+        gst::init().expect("GStreamer");
+        let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/h264.mp4");
+        let pipeline = Pipeline::new(&file_uri(&fixture).expect("uri"), 256).expect("pipeline");
+        let bus = pipeline.pipeline.bus().expect("bus");
+        pipeline
+            .pipeline
+            .set_state(gst::State::Paused)
+            .expect("preroll starts");
+        pipeline
+            .wait_async_done(&bus, &AtomicBool::new(false), Instant::now() + DEADLINE)
+            .expect("preroll");
+
+        let thread_types: Vec<String> = pipeline
+            .pipeline
+            .iterate_recurse()
+            .into_iter()
+            .filter_map(Result::ok)
+            .filter(|element| {
+                element
+                    .factory()
+                    .is_some_and(|factory| factory.name().starts_with("avdec_"))
+            })
+            // Audio decoders have no threading to choose.
+            .filter(|element| element.find_property("thread-type").is_some())
+            .map(|element| {
+                element
+                    .property_value("thread-type")
+                    .serialize()
+                    .expect("flags")
+            })
+            .map(|value| value.to_string())
+            .collect();
+
+        // Another H.264 decoder may outrank libav's on this machine; then there is nothing to set.
+        for thread_type in thread_types {
+            assert!(thread_type.eq_ignore_ascii_case("slice"), "{thread_type}");
+        }
+    }
 }

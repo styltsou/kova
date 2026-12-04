@@ -1226,6 +1226,7 @@ dependencies = [
  "imagesize",
  "jpeg-decoder",
  "kamadak-exif",
+ "libc",
  "little_exif",
  "lru",
  "md-5",
@@ -2307,6 +2308,7 @@ name = "kova"
 version = "0.1.0"
 dependencies = [
  "bytes",
+ "cc",
  "gallery-core",
  "getrandom 0.3.4",
  "gtk",
@@ -2322,6 +2324,7 @@ dependencies = [
  "tauri-plugin-single-instance",
  "tempfile",
  "tokio",
+ "video-frames",
 ]
 
 [[package]]
