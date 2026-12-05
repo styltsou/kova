@@ -151,9 +151,16 @@ Spec `docs/proposals/video.md`, tasks `docs/proposals/video-plan.md`. Linux, Win
       it seeks to; avoiding the first decode is the candidate fix.
 - [x] Thumbnail memory cache lowered from 150 MB to 48 MB with approval (2026-12-04): 50–70 MB
       less for the whole app after browsing 5,000 photos.
-- [ ] The web process is now the largest cost: about 170 MB idle, 340–360 MB after browsing 5,000
-      photos at the large size. Not investigated, including why it ends 30–60 MB higher with the
-      smaller native cache.
+- [x] The interface could freeze for good while stepping through large photos (a deadlock in Mesa
+      under WebKit's GPU painting threads). Fixed (2026-12-04) by using none. Not yet checked: the
+      real display, other graphics hardware.
+- [ ] The web process is now the largest cost: about 170 MB idle, 290 MB after browsing, about
+      1 GB at the peak of stepping through 24 MP photos, 300 MB after closing the viewer.
+      WebKit's "document viewer" cache model is rejected.
+- [ ] Viewer preloading barely helps: with two neighbours, unhurried stepping through 24 MP photos
+      is as slow as with none (about 310 ms), while one neighbour gives about 135-165 ms and peaks
+      about 100 MB lower (`docs/perf.md`). Changing the distance alters the blueprint and
+      `docs/interaction.md`: awaiting the human's decision.
 - [ ] Not measured on the real display (the screen was locked): hover, viewer, scrolling, memory.
 
 Checks by hand, on each OS (Linux: not yet confirmed by the human; Windows and macOS: not run):

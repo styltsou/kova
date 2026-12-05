@@ -247,3 +247,70 @@ One lookup in `ThumbnailService`, median / 99th percentile, 500 files:
 | Dropped, file read from the SSD (ext4) | 0.19–0.20 / 0.43–0.44 ms |
 
 Spinning and network disks were not measured.
+
+### Interface freeze with GPU painting threads (2026-12-04)
+
+Scenario, headless session: a folder of 40 photos of 24 MP and 1,500 smaller ones; large
+thumbnails; scroll to the end and back; then step forward 29 and back 19 photos in the viewer.
+
+| WebKit painting | Runs that froze |
+| --- | --- |
+| Default (two GPU threads) | 9 of 12, including the build from before today |
+| One GPU thread | 0 of 2 |
+| No GPU threads (Kova's setting now) | 0 of 7 |
+| Processor rendering | 0 of 3 |
+
+Cost of no GPU painting threads, against the default:
+
+- 500-photo folder, 3 runs each: 56.8 against 56.5 fps on the first pass down, 60 fps on the
+  others. Video opening, 4 runs each, medians per clip within 12 ms; the 90th percentile was higher
+  for the 4K clip (483 against 342 ms) and the rotated one, lower for 1080p H.264.
+- 1,540-item folder, 4 runs each: first pass down 32 against 35 fps, back up 46 against 52 fps,
+  fast pass down 48 fps both. The web process used less processor time (86–91 against 107–122 s for
+  the whole scroll run, 2 runs each with memory sampling).
+
+Not measured on the real display, and not on other graphics hardware.
+
+### Web process memory (2026-12-04)
+
+The same scenario with Kova's painting setting, PSS of the web process. "Base" is today's code;
+each variant was run twice.
+
+| | Idle | After browsing | Viewer, peak | Viewer, resting | 20 s and 70 s after closing |
+| --- | --- | --- | --- | --- | --- |
+| Base | 226–234 | 288–291 | 958–1,057 | 375–377 | 296–297 |
+| WebKit cache model "document viewer" | 206–234 | 225–229 | **2,062–2,320** | 984–1,292 | 789–1,290, then 315–335 |
+| One neighbour preloaded each way | 217–231 | 290–292 | 860 | 373–379 | 292–298 |
+| Both | 230–233 | 226 | 1,587–1,768 | 621 | 620–621 |
+
+The idle figure is for a first screen of 24 MP photos' thumbnails; with 3 small photos it is about
+170 MB, of which about 80 MB is shared libraries. The viewer's peak is mostly decoded pictures: a
+24 MP photo is about 96 MB decoded.
+
+| Viewer step, median ms | Two neighbours (now) | One neighbour |
+| --- | --- | --- |
+| After looking at a photo for a second | 115–229 | 44–46 |
+| Flicking, 120 ms apart | 24–33 | 69–77 |
+
+Rejected: the "document viewer" cache model saves about 60 MB after browsing and doubles the
+viewer's peak. Not changed: the preload distance, which the blueprint and `docs/interaction.md` set
+to two.
+
+### Viewer preload distance: none, one or two (2026-12-04)
+
+40 JPEGs in one folder, headless session, 2 runs per row. Milliseconds from the arrow key until the
+sharp photo is painted, median (90th percentile). "Flicking" steps back 15 photos, 120 ms apart.
+
+| Photos | Preloaded each way | After 3 s | After 1 s | Flicking | Web process peak, MB |
+| --- | --- | --- | --- | --- | --- |
+| 24 MP | none | 343 (375) | 311 (358) | 313 (345) | 606-610 |
+| 24 MP | one | 165 (197) | 135 (165) | 135 (177) | 789-791 |
+| 24 MP | two (now) | 311 (343) | 310 (327) | 146 (310) | 896-899 |
+| 12 MP | none | 164 (242) | 100 (182) | 88 (104) | 505-511 |
+| 12 MP | one | 66 (98) | 51 (54) | 56 (57) | 601-602 |
+| 12 MP | two (now) | 115 (131) | 100 (116) | 56 (90) | 646-648 |
+
+When stepping at an unhurried pace, two neighbours are about as slow as none (24 MP) or sit between
+none and one (12 MP). Likely, but not confirmed: WebKit does not keep five large photos decoded and
+decodes the next one again. These flicking figures are better for one neighbour than the earlier
+ones above, which were taken after browsing a large folder; that difference is not explained.

@@ -21,6 +21,15 @@ const ALLOW_INVISIBLE_VIDEOS: &str = "WEBKIT_GST_ALLOW_PLAYBACK_OF_INVISIBLE_VID
 /// below, at the price of more processor time for large videos, so it is only the fallback.
 const DISABLE_GL_SINK: &str = "WEBKIT_GST_DISABLE_GL_SINK";
 
+/// How many threads WebKitGTK's renderer (Skia) uses to paint with the graphics chip; two by
+/// default. With them, WebKitGTK 2.52 on Mesa can deadlock inside the graphics driver, and the
+/// interface never responds again. Reproduced by stepping through large photos after browsing a
+/// big folder. With none, painting stays off those threads and the deadlock did not occur.
+const GPU_PAINTING_THREADS: &str = "WEBKIT_SKIA_GPU_PAINTING_THREADS";
+
+/// Set unless the user or a launcher already chose a value.
+const DEFAULTS: [(&str, &str); 2] = [(ALLOW_INVISIBLE_VIDEOS, "1"), (GPU_PAINTING_THREADS, "0")];
+
 const LD_PRELOAD: &str = "LD_PRELOAD";
 
 /// `native/udmabuf_off.c`, built by `build.rs`. GStreamer 1.28.0 to 1.28.2 leak a buffer pool and
@@ -29,14 +38,14 @@ const LD_PRELOAD: &str = "LD_PRELOAD";
 const UDMABUF_SHIM: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/kova_udmabuf_off.so"));
 const SHIM_NAME: &str = "kova-udmabuf-off.so";
 
-/// The variable to set, unless the user or a launcher already set it.
-fn wanted(existing: Option<&OsStr>) -> Option<(&'static str, &'static str)> {
-    existing.is_none().then_some((ALLOW_INVISIBLE_VIDEOS, "1"))
+/// The defaults still to be set.
+fn wanted(is_set: impl Fn(&str) -> bool) -> impl Iterator<Item = (&'static str, &'static str)> {
+    DEFAULTS.into_iter().filter(move |(key, _)| !is_set(key))
 }
 
 /// Sets the variables. Call before anything else in `run()`, while the process has one thread.
 pub fn configure() {
-    if let Some((key, value)) = wanted(std::env::var_os(ALLOW_INVISIBLE_VIDEOS).as_deref()) {
+    for (key, value) in wanted(|key| std::env::var_os(key).is_some()) {
         set(key, OsStr::new(value));
     }
     // Someone who turned the GL sink off has no leak to work around.
@@ -131,9 +140,15 @@ mod tests {
     use super::*;
 
     #[test]
-    fn allows_invisible_videos_unless_already_set() {
-        assert_eq!(wanted(None), Some((ALLOW_INVISIBLE_VIDEOS, "1")));
-        assert_eq!(wanted(Some(OsStr::new("0"))), None);
+    fn sets_each_default_unless_already_set() {
+        let all: Vec<_> = wanted(|_| false).collect();
+        assert_eq!(
+            all,
+            [(ALLOW_INVISIBLE_VIDEOS, "1"), (GPU_PAINTING_THREADS, "0")]
+        );
+        let rest: Vec<_> = wanted(|key| key == GPU_PAINTING_THREADS).collect();
+        assert_eq!(rest, [(ALLOW_INVISIBLE_VIDEOS, "1")]);
+        assert_eq!(wanted(|_| true).count(), 0);
     }
 
     #[test]

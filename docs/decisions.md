@@ -587,3 +587,25 @@ code and a second case to test, for little gain).
 about 0.2 ms each from an SSD. After browsing 5,000 photos the native process is about 95 MB
 smaller, but the web process measured 30 to 60 MB larger, for a reason not yet known, so the whole
 app saves 50 to 70 MB once settled (`docs/perf.md`).
+
+## 2026-12-04 — Linux: no GPU painting threads in WebKit, because they can freeze the interface
+
+**Decision:** `webkit_env.rs` sets `WEBKIT_SKIA_GPU_PAINTING_THREADS=0` unless the variable is
+already set.
+
+**Context:** The web process froze for good while stepping through large photos after browsing a big
+folder: no JavaScript, no repaint, every thread asleep. The stacks showed the main thread waiting
+inside Mesa (`libgallium` 26.2.4) while two of WebKit's `SkiaGPUWorker` threads were stuck inside it,
+one on a mutex and one on a fence. WebKitGTK 2.52.6, Intel Alder Lake graphics. It happens without
+Kova's other changes of this day: the version before them froze too. Intermittent: 9 of 12 runs
+with the default of two threads froze, none of 7 with none.
+
+**Alternatives considered:** One painting thread (2 of 2 runs passed; scrolling a large folder was
+less smooth than with none). `WEBKIT_SKIA_ENABLE_CPU_RENDERING=1` (3 of 3 passed; the most
+processor time of the options). Preloading fewer neighbours in the viewer (would make the deadlock
+rarer at most). Waiting for a fix in Mesa or WebKit.
+
+**Consequences:** Applies to every Linux system, though only this one is known to be affected.
+Programs started from Kova inherit the variable. Scrolling a folder of 500 photos and opening videos
+measured the same as before in the median; see `docs/perf.md` for the passes that were slower.
+Remove it once the deadlock is fixed upstream.
