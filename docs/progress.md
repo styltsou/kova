@@ -157,10 +157,9 @@ Spec `docs/proposals/video.md`, tasks `docs/proposals/video-plan.md`. Linux, Win
 - [ ] The web process is now the largest cost: about 170 MB idle, 290 MB after browsing, about
       1 GB at the peak of stepping through 24 MP photos, 300 MB after closing the viewer.
       WebKit's "document viewer" cache model is rejected.
-- [ ] Viewer preloading barely helps: with two neighbours, unhurried stepping through 24 MP photos
-      is as slow as with none (about 310 ms), while one neighbour gives about 135-165 ms and peaks
-      about 100 MB lower (`docs/perf.md`). Changing the distance alters the blueprint and
-      `docs/interaction.md`: awaiting the human's decision.
+- [x] Viewer preload distance stays at two each way, decided by the human (2026-12-04). Known
+      cost: stepping unhurried through 24 MP photos takes about 310 ms, as with no preload, against
+      135-165 ms with one neighbour (`docs/perf.md`). Why two helps so little is not confirmed.
 - [ ] Not measured on the real display (the screen was locked): hover, viewer, scrolling, memory.
 
 Checks by hand, on each OS (Linux: not yet confirmed by the human; Windows and macOS: not run):
