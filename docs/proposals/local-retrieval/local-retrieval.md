@@ -9,7 +9,7 @@ Read in order:
 3. [Technical plan](technical-plan.md): contracts, risks, experiments, and delivery gates.
 
 This proposal does not authorize implementation, M4 polish, dependency changes, or a Windows/macOS
-release. The [blueprint](../../../Folio_Implementation_Blueprint_v2.md),
+release. The [blueprint](../../../Kova_Implementation_Blueprint_v2.md),
 [agent guide](../../../AGENTS.md), and [interaction contract](../../interaction.md) remain authoritative.
 Their AI-search exclusion and restrictions on recursive scans need explicit amendment before this
 feature is built. Existing unfinished work must be reviewed independently.

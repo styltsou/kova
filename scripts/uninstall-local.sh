@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Remove what scripts/install-local.sh installed. Your photos and Kova's caches
-# (~/.cache/folio) are left alone.
+# (~/.cache/kova) are left alone.
 set -euo pipefail
 
 PREFIX="${PREFIX:-$HOME/.local}"

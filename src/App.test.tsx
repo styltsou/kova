@@ -399,7 +399,7 @@ describe("application shell", () => {
     await user.click(screen.getByRole("menuitemradio", { name: "Masonry" }));
 
     await waitFor(() => expect(useUIStore.getState().layout).toBe("masonry"));
-    expect(localStorage.getItem("folio-ui")).toContain('"layout":"masonry"');
+    expect(localStorage.getItem("kova-ui")).toContain('"layout":"masonry"');
 
     await user.click(screen.getByRole("button", { name: "Main menu" }));
     expect(await screen.findByRole("menuitemradio", { name: "Masonry" })).toBeChecked();
@@ -1506,13 +1506,13 @@ describe("open with", () => {
 
     renderApp();
     expect(await screen.findByRole("dialog", { name: "Viewing shot.png" })).toBeInTheDocument();
-    const saved = JSON.parse(localStorage.getItem("folio-ui") ?? "{}");
+    const saved = JSON.parse(localStorage.getItem("kova-ui") ?? "{}");
     expect(saved.state.currentFolder).toBe(data.pictures);
 
     useUIStore.getState().navigateTo(data.screenshots);
     useUIStore.getState().navigateTo(data.pictures);
     useUIStore.getState().navigateTo(data.screenshots);
-    const afterBrowsing = JSON.parse(localStorage.getItem("folio-ui") ?? "{}");
+    const afterBrowsing = JSON.parse(localStorage.getItem("kova-ui") ?? "{}");
     expect(afterBrowsing.state.currentFolder).toBe(data.screenshots);
   });
 
@@ -1612,7 +1612,7 @@ describe("all photos", () => {
       "aria-pressed",
       "true",
     );
-    expect(localStorage.getItem("folio-ui")).toContain('"viewMode":"allPhotos"');
+    expect(localStorage.getItem("kova-ui")).toContain('"viewMode":"allPhotos"');
     await waitFor(() => expect(loadMetadata).toHaveBeenCalledWith(expect.any(Array), true));
   });
 

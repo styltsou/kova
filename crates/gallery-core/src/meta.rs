@@ -174,10 +174,8 @@ impl MetadataCache {
     }
 
     pub fn open_default() -> CoreResult<Self> {
-        let cache_dir = dirs::cache_dir()
-            .ok_or_else(|| CoreError::Internal("no cache directory".into()))?
-            .join("folio");
-        Self::open(&cache_dir.join("metadata.sqlite3"))
+        let path = default_metadata_cache_path(dirs::cache_dir())?;
+        Self::open(&path)
     }
 
     pub fn get(
@@ -315,6 +313,13 @@ impl MetadataCache {
             .map_err(cache_error)?;
         Ok(())
     }
+}
+
+fn default_metadata_cache_path(cache_dir: Option<PathBuf>) -> CoreResult<PathBuf> {
+    Ok(cache_dir
+        .ok_or_else(|| CoreError::Internal("no cache directory".into()))?
+        .join("kova")
+        .join("metadata.sqlite3"))
 }
 
 /// Load metadata for image paths, using and updating the cache when available.
@@ -483,6 +488,16 @@ mod tests {
     use super::*;
     use little_exif::exif_tag::ExifTag;
     use little_exif::metadata::Metadata;
+
+    #[test]
+    fn default_metadata_cache_path_uses_kova_and_requires_a_cache_directory() {
+        let root = PathBuf::from("/cache-root");
+        assert_eq!(
+            default_metadata_cache_path(Some(root.clone())).expect("cache path"),
+            root.join("kova/metadata.sqlite3")
+        );
+        assert!(default_metadata_cache_path(None).is_err());
+    }
 
     fn write_jpeg_with_exif(path: &Path, width: u32, height: u32, orientation: u16) {
         let image = image::RgbImage::from_fn(width, height, |x, y| {

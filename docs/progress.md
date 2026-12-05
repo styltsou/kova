@@ -344,7 +344,7 @@ Record new decisions in `docs/decisions.md`. Current M1-relevant decisions:
 - `thumb://localhost/{bucket}/{urlsafe-base64-path}?v={mtime}-{size}`; no image bytes in IPC.
 - Paths crossing the Tauri boundary are UTF-8 strings, canonicalized and re-validated in Rust.
 - Thumbnail buckets: 256 and 512, selected from tile CSS size × device pixel ratio.
-- Own thumbnail cache under `~/.cache/folio/thumbs`, with a validated freedesktop `large` cache
+- Own thumbnail cache under `~/.cache/kova/thumbs`, with a validated freedesktop `large` cache
   lookup as a secondary source.
 - Listing is non-recursive; name sort never waits for EXIF.
 - Metadata is loaded separately from listing (`list_folder` → `load_metadata`).
@@ -377,8 +377,8 @@ bun run tauri:build
 
 ## Known constraints / gotchas
 
-- The cache directory, settings key and application identifier keep the old `folio` name on
-  purpose (`docs/decisions.md`, rename to Kova).
+- Kova uses a new application identifier and settings key; previous preferences are not migrated.
+  The cache uses `~/.cache/kova`; the old cache is left alone.
 - Tauri capabilities must stay minimal; only add dialog permissions actually used.
 - Do not put scanning, metadata, thumbnail, watcher, or cache logic in `src-tauri`.
 - Avoid adding empty milestone directories.

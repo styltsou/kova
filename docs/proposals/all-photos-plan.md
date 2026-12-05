@@ -150,7 +150,7 @@ one, or whose `generation` is older than the current one, are ignored. A delta w
 
 ### T0. Apply the approved doc changes — standard, ~30 min
 
-Owns: `Folio_Implementation_Blueprint_v2.md`, `docs/decisions.md`, `AGENTS.md` (milestone note
+Owns: `Kova_Implementation_Blueprint_v2.md`, `docs/decisions.md`, `AGENTS.md` (milestone note
 only). Do exactly section 5 of the proposal, nothing more. `docs/interaction.md` is changed by
 T6 and T7 along with their tests.
 

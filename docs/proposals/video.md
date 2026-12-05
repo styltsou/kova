@@ -354,7 +354,7 @@ The exact waves, file ownership and contracts are in [`video-plan.md`](video-pla
 
 ## 7. Changes to the blueprint and interaction contract (apply on approval)
 
-`Folio_Implementation_Blueprint_v2.md`:
+`Kova_Implementation_Blueprint_v2.md`:
 
 - §2.2: remove "Video" from "Out of scope for v1" and add a **Video** entry: MP4, M4V, MOV,
   WebM, MKV; thumbnail, duration and playback on Linux, Windows and macOS; no editing.

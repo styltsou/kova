@@ -96,15 +96,19 @@ impl Default for ThumbnailConfig {
             .clamp(2, 8);
 
         Self {
-            cache_dir: dirs::cache_dir()
-                .map(|cache| cache.join("folio").join("thumbs"))
-                .unwrap_or_else(|| PathBuf::from("/tmp/folio-thumbs")),
+            cache_dir: default_thumbnail_cache_dir(dirs::cache_dir()),
             freedesktop_cache_dir: dirs::cache_dir().map(|cache| cache.join("thumbnails")),
             workers,
             video_workers: DEFAULT_VIDEO_WORKERS,
             memory_bytes: MEMORY_TARGET_BYTES,
         }
     }
+}
+
+fn default_thumbnail_cache_dir(cache_dir: Option<PathBuf>) -> PathBuf {
+    cache_dir
+        .map(|cache| cache.join("kova").join("thumbs"))
+        .unwrap_or_else(|| PathBuf::from("/tmp/kova-thumbs"))
 }
 
 type ProgressCallback = Arc<dyn Fn(usize) + Send + Sync>;
@@ -933,6 +937,19 @@ mod tests {
     use little_exif::exif_tag::ExifTag;
     use little_exif::metadata::Metadata;
     use std::sync::Arc;
+
+    #[test]
+    fn default_thumbnail_cache_path_uses_kova_including_fallback() {
+        let root = PathBuf::from("/cache-root");
+        assert_eq!(
+            default_thumbnail_cache_dir(Some(root.clone())),
+            root.join("kova/thumbs")
+        );
+        assert_eq!(
+            default_thumbnail_cache_dir(None),
+            PathBuf::from("/tmp/kova-thumbs")
+        );
+    }
 
     fn test_service(temp: &tempfile::TempDir) -> ThumbnailService {
         ThumbnailService::new(ThumbnailConfig {

@@ -1,7 +1,7 @@
 # Kova — Agent Guide
 
 Kova is a fast, folder-first image gallery for Linux. The filesystem is the library; Kova
-does not import photos into a database. Read `Folio_Implementation_Blueprint_v2.md` before
+does not import photos into a database. Read `Kova_Implementation_Blueprint_v2.md` before
 making product or architecture changes. The blueprint is the source of truth.
 
 ## Platform direction

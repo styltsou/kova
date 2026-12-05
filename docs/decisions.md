@@ -79,6 +79,18 @@ window size to 1280 × 820 with a 900 × 600 minimum. The scaffold used
 **Consequences:** The app is treated as a new application identity for Tauri data paths. No
 released data exists yet, so no migration is needed.
 
+## 2026-12-05 — Use Kova cache paths
+
+**Decision:** New metadata and thumbnail caches use the `kova` cache directory, and the
+thumbnail fallback uses `/tmp/kova-thumbs`. The old cache is not moved or deleted; caches rebuild
+on demand.
+
+## 2026-12-05 — Use the Kova application identity
+
+**Decision:** Use `com.kova.gallery` as the application identifier and `kova-ui` as the persisted
+settings key. At the human's direction, existing preferences are not migrated; Kova starts with
+fresh settings. Existing data under the previous identity is left untouched.
+
 ## 2026-12-03 — Rename the app to Kova
 
 **Decision:** Rename the product, executable, package, launcher and interface to Kova. Keep the

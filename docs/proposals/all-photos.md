@@ -139,7 +139,7 @@ Memory: about 250 bytes per photo in the UI (path strings dominate), so roughly 
 
 ## 5. Changes to the blueprint and interaction contract (apply on approval)
 
-`Folio_Implementation_Blueprint_v2.md`:
+`Kova_Implementation_Blueprint_v2.md`:
 
 - §2.4 P1 functionality: add "All photos view: every supported image under the open folder, at
   any depth, grouped by folder or continuous (see `docs/proposals/all-photos.md`)."

@@ -66,9 +66,10 @@ bun run uninstall:local                # remove it again
 
 Installs `~/.local/bin/kova`, a `kova.desktop` launcher, and the icon set (source of truth:
 `assets/icon/kova.svg`) under `~/.local/share`. No sudo. Set `PREFIX` to change the location.
-Kova's caches in `~/.cache/folio` are left alone on uninstall.
-The legacy application identifier and settings key are retained so existing preferences remain
-available. Installing Kova does not remove an existing Folio launcher or executable.
+Kova's caches in `~/.cache/kova` are left alone on uninstall. Existing caches from before the
+rename are also left alone; Kova rebuilds its cache in the new location.
+Kova uses a new application identifier and settings key; preferences from the previous identity
+are not migrated. Installing Kova does not remove an existing Folio launcher or executable.
 
 ## Structure
 
@@ -96,7 +97,7 @@ and all scanning, metadata, and thumbnail work lives in `gallery-core`.
 
 ## Documentation
 
-- `Folio_Implementation_Blueprint_v2.md` — product and architecture source of truth
+- `Kova_Implementation_Blueprint_v2.md` — product and architecture source of truth
 - `AGENTS.md` — working rules for agents
 - `docs/progress.md` — live milestone handoff and validation log
 - `docs/decisions.md` — decisions made during implementation

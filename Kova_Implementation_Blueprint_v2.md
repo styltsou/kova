@@ -836,7 +836,7 @@ Choose the following options in the interactive prompts:
 
 ``` text
 Project name: kova
-Identifier: com.folio.gallery
+Identifier: com.kova.gallery
 Frontend language: TypeScript / JavaScript
 Package manager: bun
 UI template: React
