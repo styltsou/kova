@@ -639,3 +639,24 @@ says).
 decodes only in part shows green where it used to show remains of the first frame. Draining a libav
 decoder in this pipeline needs great care; do not add it without cancel stress on a debugger. Linux
 only; the Windows and macOS backends are unchanged.
+
+## 2026-12-05 — Linux video thumbnails ignore the demuxer's gap markers
+
+**Decision:** `gst.rs` drops every gap event on a demuxer's video pads, so a thumbnail pipeline
+prerolls only on a picture (or on the end of the stream).
+
+**Context:** Where a file's picture starts seconds after its sound, qtdemux and matroskademux send
+gap markers until it does. The pipeline prerolled on the first one, had no picture to show, and
+failed after waiting 500 ms for it, during which a cancel went unnoticed. Matroska's markers also
+reached the VP9 parser before any data and ended in a failed negotiation, and a late HEVC MKV
+sought past a marker could decode to a mostly grey picture.
+
+**Alternatives considered:** Drop the markers just before the sink (rejected: it leaves the VP9
+failure, and took about 360 ms against 130 for a clip with ten minutes of sound first).
+Set matroskademux's `max-gap-time` to 0 (not tried: it says nothing about the markers qtdemux sends
+for an empty edit, so MP4 and MOV would still need the above).
+
+**Consequences:** The thumbnail of such a clip is its first picture. The demuxer reads through to
+it, within the usual 15 s deadline. A file that ends without any picture now reports a missing
+decoder instead of a decode failure; both show the same placeholder. Decoders are no longer told
+of gaps. Linux only; the Windows and macOS backends are not checked for such files.

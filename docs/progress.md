@@ -158,9 +158,16 @@ Spec `docs/proposals/video.md`, tasks `docs/proposals/video-plan.md`. Linux, Win
       such clips are decoded twice.
 - [x] Draining the decoder after the keyframe, to gain about 10 ms at 4K: tried and rejected, it
       crashed the same way (2026-12-05).
-- [ ] A clip whose picture starts after its sound by more than the thumbnail's seek target (10% of
-      the duration, at most 3 s) gets no thumbnail; trying takes about 500 ms, and a cancel is not
-      noticed during that wait. Older than the change above.
+- [x] A clip whose picture starts after its sound by more than the thumbnail's seek target (10% of
+      the duration, at most 3 s) got no thumbnail on Linux, and a late HEVC MKV could get a mostly
+      grey one. Fixed (2026-12-05): the thumbnail is made from the picture the demuxer gives first.
+      Checked on generated MP4, MOV, MKV and WebM clips with H.264, HEVC, VP8, VP9 and AV1: 8-70 ms
+      where a failure took about 500 ms (about 150 ms after ten minutes of sound alone), and cancel
+      stress on a debugger found no crash. Not yet checked: the real display, the human's own
+      videos.
+- [ ] An MP4 or MOV whose picture covers less than 20% of the file's length gets no thumbnail:
+      GStreamer takes such a track for a preview picture and skips it (seen on generated clips,
+      2026-12-05; playback not checked).
 - [ ] Intra-refresh H.264 clips get a mostly grey thumbnail, before and after the change above.
 - [x] Thumbnail memory cache lowered from 150 MB to 48 MB with approval (2026-12-04): 50–70 MB
       less for the whole app after browsing 5,000 photos.
@@ -400,3 +407,4 @@ Local photo retrieval (`docs/proposals/local-retrieval/`) is a draft, not approv
 | 2026-12-02 | All photos: full required checks | Pass (tree also held uncommitted UI polish) |
 | 2026-12-03 | Video T13 and T8: full required checks | Pass (280 frontend tests, all Rust tests) |
 | 2026-12-05 | Video thumbnail seek and crash fix, merged with main: full required checks | Pass (283 frontend, 295 Rust, 3 ignored) |
+| 2026-12-05 | Thumbnails for late-starting pictures: full required checks | Pass (283 frontend, 296 Rust, 3 ignored) |

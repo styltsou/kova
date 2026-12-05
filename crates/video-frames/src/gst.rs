@@ -20,6 +20,12 @@
 //! video tracks (which of them gets linked would then be down to timing), one the demuxer refuses
 //! to seek, and one that prerolls without its decoder being handed anything.
 //!
+//! Gap markers are removed where a demuxer hands out pictures. A demuxer sends one where a stream
+//! has nothing yet, as in a file whose picture starts seconds after its sound, and the pipeline
+//! would preroll on it with no picture to show. Matroska's also reach the parser before it has seen
+//! any data, which for VP9 ends in a failed negotiation. Without them the pipeline waits for the
+//! first picture there is.
+//!
 //! The end of the stream must not reach a decoder that was sought this way. It would make the
 //! decoder give up the pictures it holds, and in GStreamer's libav plugin (seen with 1.28.2) a
 //! pipeline closing during that, as on cancel, crashes the process. So where the stream ends before
@@ -273,6 +279,7 @@ impl Pipeline {
             .ok_or_else(|| FrameError::Decode("pipeline has no bus".into()))?;
         pipeline.connect_deep_element_added(move |_, _, element| {
             thread_within_frames(element);
+            skip_picture_gaps(element);
             if let Some(hold) = &watcher {
                 hold.watch(element, &bus);
             }
@@ -474,6 +481,28 @@ impl Pipeline {
             None => FrameError::Decode("the video pipeline failed to start".into()),
         }
     }
+}
+
+/// Called for every element the pipeline creates. Removes gap markers from a demuxer's picture
+/// streams, whose pads qtdemux and matroskademux both name `video_N`.
+fn skip_picture_gaps(element: &gst::Element) {
+    let is_demuxer = element
+        .factory()
+        .is_some_and(|factory| factory.klass().contains("Demux"));
+    if !is_demuxer {
+        return;
+    }
+    element.connect_pad_added(|_, pad| {
+        if !pad.name().starts_with("video") {
+            return;
+        }
+        pad.add_probe(gst::PadProbeType::EVENT_DOWNSTREAM, |_, info| {
+            match info.event().map(|event| event.type_()) {
+                Some(gst::EventType::Gap) => gst::PadProbeReturn::Drop,
+                _ => gst::PadProbeReturn::Ok,
+            }
+        });
+    });
 }
 
 /// Keeps the end of the stream from the decoder behind `sink`, and reports it. While the pipeline
@@ -740,6 +769,51 @@ mod tests {
             assert_eq!((frame.width, frame.height), (160, 90));
             // Which track an early seek would link is down to timing, so none is made.
             assert_eq!(decoded.first(), Some(&gst::ClockTime::ZERO), "{decoded:?}");
+        }
+    }
+
+    /// 7 s of sound, with 2 s of picture that starts 5 s into it. `encoder` turns raw video, and
+    /// `sound` raw audio, into what `muxer` takes.
+    fn late_picture(name: &str, encoder: &str, sound: &str, muxer: &str) -> TempClip {
+        TempClip::new(
+            name,
+            &format!(
+                "videotestsrc num-buffers=20 pattern=ball timestamp-offset=5000000000 ! \
+                 video/x-raw,format=I420,width=160,height=90,framerate=10/1 ! {encoder} ! mux. \
+                 audiotestsrc num-buffers=280 samplesperbuffer=800 ! \
+                 audio/x-raw,format=S16LE,rate=32000,channels=1 ! {sound} ! mux. \
+                 {muxer} name=mux"
+            ),
+        )
+    }
+
+    /// qtdemux, matroskademux, and the VP9 parser that matroskademux's gap markers upset. The
+    /// pipeline used to preroll on such a marker and then report that there was no picture.
+    #[test]
+    fn a_picture_that_starts_after_the_sound_is_still_found() {
+        gst::init().expect("GStreamer");
+        let vp8 = "vp8enc keyframe-max-dist=10 deadline=1";
+        let vp9 = "vp9enc keyframe-max-dist=10 deadline=1";
+        let vorbis = "audioconvert ! vorbisenc";
+        // The first picture's own timestamp: a MOV keeps the delay in its edit list instead.
+        let (five, zero) = (gst::ClockTime::from_seconds(5), gst::ClockTime::ZERO);
+        let clips = [
+            ("late.mkv", vp8, vorbis, "matroskamux", five),
+            ("late.webm", vp9, vorbis, "webmmux", five),
+            ("late.mov", "jpegenc", "audioconvert", "qtmux", zero),
+        ];
+        for (name, encoder, sound, muxer, first) in clips {
+            let clip = late_picture(name, encoder, sound, muxer);
+            // Before the picture starts, with and without a seek.
+            for at_ms in [0, 1_000] {
+                let (frame, decoded) = decode_watching(&clip.0, at_ms);
+                assert_eq!((frame.width, frame.height), (160, 90), "{name} at {at_ms}");
+                assert_eq!(
+                    decoded.first(),
+                    Some(&first),
+                    "{name} at {at_ms}: {decoded:?}"
+                );
+            }
         }
     }
 
