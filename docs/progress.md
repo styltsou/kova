@@ -99,8 +99,8 @@ Spec `docs/proposals/video.md`, tasks `docs/proposals/video-plan.md`. Linux, Win
       at a time, first visit: 1080p H.264 / VP9 / MKV 64–119 ms, the human's OBS recording
       133 ms, 4K HEVC 345 ms; a second visit 0.7–1.2 ms from the disk cache. In the native window
       the gate folder's seven clips got thumbnails at both buckets; the rotated clip is upright.
-      Over the 150 ms target: 4K HEVC, because the pipeline decodes the first frame to preroll
-      and then the keyframe it seeks to. Avoiding that first decode is the main T11 candidate.
+      Over the 150 ms target: 4K HEVC, because the pipeline then decoded the first frame to
+      preroll and then the keyframe it seeks to (changed 2026-12-05, below).
 - [x] Fixes from the human's first look (2026-12-03): hover previews froze on their first frame
       (a WebKitGTK race with muted video; see the next entry), the player layer covered the viewer's
       toolbar and previous / next buttons (`isolate` on the player), and a volume restored by the
@@ -146,9 +146,13 @@ Spec `docs/proposals/video.md`, tasks `docs/proposals/video-plan.md`. Linux, Win
 - [x] Making video thumbnails left the native process at about 1 GB after 150 clips. Fixed
       (2026-12-04): decoders thread inside a frame and freed memory goes back to the system. It
       now settles near 110 MB; numbers in `docs/perf.md`. Not yet checked: the real display.
-- [ ] 4K HEVC first-time thumbnail: faster since the decoder threading change, not re-measured
-      under T11's conditions. The pipeline still decodes the first frame to preroll, then the one
-      it seeks to; avoiding the first decode is the candidate fix.
+- [x] First-time video thumbnails on Linux no longer decode the first frame before the one they
+      seek to (2026-12-05). Release build in the app, headless, bucket 256, laptop on battery:
+      4K HEVC 317 → 235 ms, 1080p H.264 121 → 95 ms, VP9 94 → 79 ms (`docs/perf.md`). Not yet
+      checked: the real display, the human's own videos.
+- [ ] First-time thumbnail targets still missed (4K HEVC under 150 ms, 1080p H.264 under 60 ms).
+      The decoder takes in three compressed pictures before it puts out the first; draining it
+      after the keyframe is the candidate (not tried). Re-measure on mains power.
 - [x] Thumbnail memory cache lowered from 150 MB to 48 MB with approval (2026-12-04): 50–70 MB
       less for the whole app after browsing 5,000 photos.
 - [x] The interface could freeze for good while stepping through large photos (a deadlock in Mesa

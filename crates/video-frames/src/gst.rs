@@ -11,6 +11,15 @@
 //! Audio and subtitle streams never match the video-only `caps`, so decodebin exposes no pad for
 //! them and nothing is linked or decoded for them.
 //!
+//! Seeking happens before the pipeline prerolls. Prerolling needs a decoded picture, so seeking
+//! afterwards would decode the first frame of the file only to throw it away (tens of
+//! milliseconds at 4K). Instead the video decoder is held at its first compressed buffer, when the
+//! demuxer already knows the duration and can seek, and the seek is sent upstream from there. The
+//! flush releases the decoder, and the keyframe at the target is the first thing it decodes. A
+//! file that cannot be handled that way is prerolled first and sought afterwards: one with several
+//! video tracks (which of them gets linked would then be down to timing), one the demuxer refuses
+//! to seek, and one that prerolls without its decoder being handed anything.
+//!
 //! Software decoders only: one keyframe at thumbnail size decodes in tens of milliseconds, while a
 //! hardware decoder opens a GPU device per pipeline and hands back GPU memory that has to be
 //! copied out again. Playback in the webview still uses hardware decoding.
@@ -31,7 +40,7 @@
 
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use gstreamer as gst;
@@ -46,6 +55,8 @@ use crate::{Frame, FrameBackend, FrameError, FrameRequest};
 const POLL: Duration = Duration::from_millis(50);
 /// Give up on one request after this long (a stalled network mount, a broken demuxer).
 const DEADLINE: Duration = Duration::from_secs(15);
+/// Name of the bus message that says a video decoder is being held at its first buffer.
+const DECODER_HELD: &str = "kova-decoder-held";
 
 pub(crate) struct GstBackend;
 
@@ -74,8 +85,7 @@ impl FrameBackend for GstBackend {
             return Err(FrameError::Cancelled);
         }
         let uri = file_uri(path)?;
-        let pipeline = Pipeline::new(&uri, request.max_edge)?;
-        pipeline.run(request.at_ms, cancel)
+        Pipeline::new(&uri, request)?.run(cancel)
     }
 }
 
@@ -90,6 +100,81 @@ fn file_uri(path: &Path) -> Result<String, FrameError> {
 struct Pipeline {
     pipeline: gst::Pipeline,
     sink: gst_app::AppSink,
+    at_ms: u64,
+    /// Present when there is a seek to make.
+    hold: Option<Arc<DecoderHold>>,
+}
+
+/// Stops the first video decoder that is handed data, before it decodes any of it.
+#[derive(Default)]
+struct DecoderHold {
+    /// Set by the first decoder to reach its first buffer. Every other buffer passes.
+    taken: AtomicBool,
+    /// The blocking probe of each video decoder, so that a held one can be let go.
+    probes: Mutex<Vec<(gst::Pad, gst::PadProbeId)>>,
+}
+
+impl DecoderHold {
+    /// Called for every element the pipeline creates, before it is linked.
+    fn watch(self: &Arc<Self>, element: &gst::Element, bus: &gst::Bus) {
+        if !is_video_decoder(element) {
+            return;
+        }
+        let Some(pad) = element.static_pad("sink") else {
+            return;
+        };
+        // Weak: the pad owns the probe, and `probes` owns the pad.
+        let hold = Arc::downgrade(self);
+        let bus = bus.clone();
+        let probe = pad.add_probe(
+            gst::PadProbeType::BLOCK | gst::PadProbeType::BUFFER,
+            move |pad, _| {
+                let first = hold
+                    .upgrade()
+                    .is_some_and(|hold| !hold.taken.swap(true, Ordering::SeqCst));
+                if !first {
+                    return gst::PadProbeReturn::Remove;
+                }
+                let message =
+                    gst::message::Application::builder(gst::Structure::new_empty(DECODER_HELD))
+                        .src(pad)
+                        .build();
+                match bus.post(message) {
+                    // Stays blocked until the seek flushes the pad, or the probe is removed.
+                    Ok(()) => gst::PadProbeReturn::Ok,
+                    Err(_) => gst::PadProbeReturn::Remove,
+                }
+            },
+        );
+        if let (Some(probe), Ok(mut probes)) = (probe, self.probes.lock()) {
+            probes.push((pad, probe));
+        }
+    }
+
+    /// No decoder that is not already held will be.
+    fn disarm(&self) {
+        self.taken.store(true, Ordering::SeqCst);
+    }
+
+    /// Lets a held decoder carry on without a seek. Only a probe that is holding may be removed
+    /// here: the others remove themselves.
+    fn release(&self, held: &gst::Pad) {
+        let Ok(mut probes) = self.probes.lock() else {
+            return;
+        };
+        if let Some(index) = probes.iter().position(|(pad, _)| pad == held) {
+            let (pad, probe) = probes.swap_remove(index);
+            pad.remove_probe(probe);
+        }
+    }
+}
+
+/// What the pipeline did next.
+enum Progress {
+    /// ASYNC_DONE: a preroll finished, after a state change or a flushing seek.
+    Prerolled,
+    /// A video decoder is held at this sink pad, with nothing decoded yet.
+    DecoderHeld(gst::Pad),
 }
 
 impl Drop for Pipeline {
@@ -105,8 +190,8 @@ fn make(factory: &str) -> Result<gst::Element, FrameError> {
 }
 
 impl Pipeline {
-    fn new(uri: &str, max_edge: u32) -> Result<Self, FrameError> {
-        let edge = i32::try_from(max_edge.max(1)).unwrap_or(i32::MAX);
+    fn new(uri: &str, request: &FrameRequest) -> Result<Self, FrameError> {
+        let edge = i32::try_from(request.max_edge.max(1)).unwrap_or(i32::MAX);
 
         let source = gst::ElementFactory::make("uridecodebin")
             .property("uri", uri)
@@ -148,11 +233,23 @@ impl Pipeline {
             .build();
 
         let pipeline = gst::Pipeline::new();
-        pipeline.connect_deep_element_added(|_, _, element| thread_within_frames(element));
+        let hold = (request.at_ms > 0).then(Arc::<DecoderHold>::default);
+        let watcher = hold.clone();
+        let bus = pipeline
+            .bus()
+            .ok_or_else(|| FrameError::Decode("pipeline has no bus".into()))?;
+        pipeline.connect_deep_element_added(move |_, _, element| {
+            thread_within_frames(element);
+            if let Some(hold) = &watcher {
+                hold.watch(element, &bus);
+            }
+        });
         // From here on the guard owns the pipeline, so every early return sets it to NULL.
         let this = Self {
             pipeline,
             sink: sink.clone(),
+            at_ms: request.at_ms,
+            hold,
         };
         this.pipeline
             .add_many([&source, &scale, &fit, &flip, &convert, sink.upcast_ref()])
@@ -178,7 +275,7 @@ impl Pipeline {
         Ok(this)
     }
 
-    fn run(&self, at_ms: u64, cancel: &AtomicBool) -> Result<Frame, FrameError> {
+    fn run(&self, cancel: &AtomicBool) -> Result<Frame, FrameError> {
         let deadline = Instant::now() + DEADLINE;
         let bus = self
             .pipeline
@@ -188,22 +285,30 @@ impl Pipeline {
         if self.pipeline.set_state(gst::State::Paused).is_err() {
             return Err(self.bus_failure(&bus));
         }
-        self.wait_async_done(&bus, cancel, deadline)?;
 
-        if at_ms > 0 {
-            // Capped (at about 49 days) because ClockTime panics outside its nanosecond range.
-            let mut target = gst::ClockTime::from_mseconds(at_ms.min(u64::from(u32::MAX)));
-            if let Some(duration) = self.pipeline.query_duration::<gst::ClockTime>() {
-                // Past the end there is no frame to find; land on the last keyframe instead.
-                if target >= duration {
-                    target = duration.saturating_sub(gst::ClockTime::from_mseconds(1));
-                }
+        let mut sought = false;
+        while let Progress::DecoderHeld(pad) = self.wait(&bus, cancel, deadline)? {
+            if self.video_streams() <= 1 {
+                let duration = pad.peer_query_duration::<gst::ClockTime>();
+                sought = pad.push_event(seek_event(self.at_ms, duration));
             }
-            let flags =
-                gst::SeekFlags::FLUSH | gst::SeekFlags::KEY_UNIT | gst::SeekFlags::SNAP_BEFORE;
+            if !sought {
+                self.release(&pad);
+            }
+        }
+
+        // Not sought from a held decoder: seek the prerolled pipeline.
+        if self.at_ms > 0 && !sought {
+            if let Some(hold) = &self.hold {
+                hold.disarm();
+            }
+            let duration = self.pipeline.query_duration::<gst::ClockTime>();
             // A file that cannot seek still has its first frame prerolled; use that.
-            if self.pipeline.seek_simple(flags, target).is_ok() {
-                self.wait_async_done(&bus, cancel, deadline)?;
+            if self.pipeline.send_event(seek_event(self.at_ms, duration)) {
+                // A decoder may have been held just before `disarm`.
+                while let Progress::DecoderHeld(pad) = self.wait(&bus, cancel, deadline)? {
+                    self.release(&pad);
+                }
             }
         }
 
@@ -217,14 +322,37 @@ impl Pipeline {
         frame_from_sample(&sample)
     }
 
-    /// Waits for the pipeline's next ASYNC_DONE (preroll finished, after a state change or a
-    /// flushing seek), checking `cancel` every 50 ms.
-    fn wait_async_done(
+    fn release(&self, held: &gst::Pad) {
+        if let Some(hold) = &self.hold {
+            hold.release(held);
+        }
+    }
+
+    /// How many video streams the file's demuxers expose. A demuxer adds all its pads before it
+    /// hands out any data, so the count is complete once a decoder has been handed some.
+    fn video_streams(&self) -> usize {
+        self.pipeline
+            .iterate_recurse()
+            .into_iter()
+            .filter_map(Result::ok)
+            .filter(|element| {
+                element
+                    .factory()
+                    .is_some_and(|factory| factory.klass().contains("Demux"))
+            })
+            .flat_map(|demuxer| demuxer.src_pads())
+            .filter(|pad| pad.current_caps().is_some_and(|caps| is_picture(&caps)))
+            .count()
+    }
+
+    /// Waits for the pipeline to preroll or for a decoder to be held, checking `cancel` every
+    /// 50 ms.
+    fn wait(
         &self,
         bus: &gst::Bus,
         cancel: &AtomicBool,
         deadline: Instant,
-    ) -> Result<(), FrameError> {
+    ) -> Result<Progress, FrameError> {
         loop {
             if cancel.load(Ordering::Relaxed) {
                 return Err(FrameError::Cancelled);
@@ -236,6 +364,7 @@ impl Pipeline {
                 gst::ClockTime::from_mseconds(POLL.as_millis() as u64),
                 &[
                     gst::MessageType::AsyncDone,
+                    gst::MessageType::Application,
                     gst::MessageType::Error,
                     gst::MessageType::Eos,
                 ],
@@ -245,7 +374,16 @@ impl Pipeline {
             match message.view() {
                 gst::MessageView::AsyncDone(_) => {
                     if message.src() == Some(self.pipeline.upcast_ref::<gst::Object>()) {
-                        return Ok(());
+                        return Ok(Progress::Prerolled);
+                    }
+                }
+                gst::MessageView::Application(application) => {
+                    let held = application
+                        .structure()
+                        .is_some_and(|s| s.name() == DECODER_HELD);
+                    let pad = message.src().and_then(|src| src.downcast_ref::<gst::Pad>());
+                    if let (true, Some(pad)) = (held, pad) {
+                        return Ok(Progress::DecoderHeld(pad.clone()));
                     }
                 }
                 gst::MessageView::Error(error) => return Err(map_error(error)),
@@ -267,6 +405,39 @@ impl Pipeline {
             None => FrameError::Decode("the video pipeline failed to start".into()),
         }
     }
+}
+
+/// A flushing seek to the keyframe at or before `at_ms`, kept inside a known `duration`.
+fn seek_event(at_ms: u64, duration: Option<gst::ClockTime>) -> gst::Event {
+    // Capped (at about 49 days) because ClockTime panics outside its nanosecond range.
+    let mut target = gst::ClockTime::from_mseconds(at_ms.min(u64::from(u32::MAX)));
+    if let Some(duration) = duration {
+        // Past the end there is no frame to find; land on the last keyframe instead.
+        if target >= duration {
+            target = duration.saturating_sub(gst::ClockTime::from_mseconds(1));
+        }
+    }
+    gst::event::Seek::new(
+        1.0,
+        gst::SeekFlags::FLUSH | gst::SeekFlags::KEY_UNIT | gst::SeekFlags::SNAP_BEFORE,
+        gst::SeekType::Set,
+        target,
+        gst::SeekType::None,
+        gst::ClockTime::NONE,
+    )
+}
+
+/// Caps of a video or still-picture stream (MJPEG tracks are `image/jpeg`).
+fn is_picture(caps: &gst::Caps) -> bool {
+    caps.structure(0)
+        .is_some_and(|s| s.name().starts_with("video/") || s.name().starts_with("image/"))
+}
+
+fn is_video_decoder(element: &gst::Element) -> bool {
+    element.factory().is_some_and(|factory| {
+        let klass = factory.klass();
+        klass.contains("Decoder") && (klass.contains("Video") || klass.contains("Image"))
+    })
 }
 
 /// Called for every element the pipeline creates, before it opens its codec.
@@ -331,14 +502,19 @@ mod tests {
     fn libav_decoders_do_not_thread_across_frames() {
         gst::init().expect("GStreamer");
         let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/h264.mp4");
-        let pipeline = Pipeline::new(&file_uri(&fixture).expect("uri"), 256).expect("pipeline");
+        let request = FrameRequest {
+            at_ms: 0,
+            max_edge: 256,
+        };
+        let pipeline =
+            Pipeline::new(&file_uri(&fixture).expect("uri"), &request).expect("pipeline");
         let bus = pipeline.pipeline.bus().expect("bus");
         pipeline
             .pipeline
             .set_state(gst::State::Paused)
             .expect("preroll starts");
         pipeline
-            .wait_async_done(&bus, &AtomicBool::new(false), Instant::now() + DEADLINE)
+            .wait(&bus, &AtomicBool::new(false), Instant::now() + DEADLINE)
             .expect("preroll");
 
         let thread_types: Vec<String> = pipeline
@@ -365,6 +541,115 @@ mod tests {
         // Another H.264 decoder may outrank libav's on this machine; then there is nothing to set.
         for thread_type in thread_types {
             assert!(thread_type.eq_ignore_ascii_case("slice"), "{thread_type}");
+        }
+    }
+
+    /// A clip written to the temporary directory and removed again.
+    struct TempClip(std::path::PathBuf);
+
+    impl TempClip {
+        /// `launch` describes sources feeding a Matroska muxer called `mux`.
+        fn new(name: &str, launch: &str) -> Self {
+            gst::init().expect("GStreamer");
+            let path =
+                std::env::temp_dir().join(format!("kova-frames-{}-{name}.mkv", std::process::id()));
+            let clip = Self(path);
+            let description = format!(
+                "{launch} matroskamux name=mux ! filesink location=\"{}\"",
+                clip.0.display()
+            );
+            let pipeline = gst::parse::launch(&description).expect("a test pipeline");
+            pipeline
+                .set_state(gst::State::Playing)
+                .expect("encoding starts");
+            let message = pipeline.bus().expect("bus").timed_pop_filtered(
+                gst::ClockTime::from_seconds(30),
+                &[gst::MessageType::Eos, gst::MessageType::Error],
+            );
+            pipeline.set_state(gst::State::Null).expect("stops");
+            assert!(
+                matches!(
+                    message.as_ref().map(|m| m.type_()),
+                    Some(gst::MessageType::Eos)
+                ),
+                "{message:?}"
+            );
+            clip
+        }
+    }
+
+    impl Drop for TempClip {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_file(&self.0);
+        }
+    }
+
+    /// A 3 s VP8 stream at 10 pictures a second with a keyframe every second.
+    fn vp8(width: u32, height: u32) -> String {
+        format!(
+            "videotestsrc num-buffers=30 pattern=ball ! \
+             video/x-raw,width={width},height={height},framerate=10/1 ! \
+             vp8enc keyframe-max-dist=10 deadline=1 ! mux."
+        )
+    }
+
+    /// Decodes at `at_ms`, noting the time of every picture a video decoder puts out.
+    fn decode_watching(path: &Path, at_ms: u64) -> (Frame, Vec<gst::ClockTime>) {
+        let request = FrameRequest {
+            at_ms,
+            max_edge: 256,
+        };
+        let pipeline = Pipeline::new(&file_uri(path).expect("uri"), &request).expect("pipeline");
+        let decoded = Arc::new(Mutex::new(Vec::new()));
+        let seen = decoded.clone();
+        pipeline
+            .pipeline
+            .connect_deep_element_added(move |_, _, element| {
+                if !is_video_decoder(element) {
+                    return;
+                }
+                let seen = seen.clone();
+                element.static_pad("src").expect("src pad").add_probe(
+                    gst::PadProbeType::BUFFER,
+                    move |_, info| {
+                        if let Some(pts) = info.buffer().and_then(|buffer| buffer.pts()) {
+                            seen.lock().expect("pictures").push(pts);
+                        }
+                        gst::PadProbeReturn::Ok
+                    },
+                );
+            });
+        let frame = pipeline.run(&AtomicBool::new(false)).expect("a frame");
+        let decoded = decoded.lock().expect("pictures").clone();
+        (frame, decoded)
+    }
+
+    #[test]
+    fn a_seek_decodes_nothing_before_the_target_keyframe() {
+        let clip = TempClip::new("keyframes", &vp8(160, 90));
+
+        let (first, decoded) = decode_watching(&clip.0, 0);
+        assert_eq!(decoded.first(), Some(&gst::ClockTime::ZERO));
+
+        let (sought, decoded) = decode_watching(&clip.0, 1_500);
+        // Prerolling first would put the picture at 0 ahead of this one.
+        assert_eq!(
+            decoded.first(),
+            Some(&gst::ClockTime::from_seconds(1)),
+            "{decoded:?}"
+        );
+        assert_ne!(sought.rgba, first.rgba, "the ball has moved");
+    }
+
+    #[test]
+    fn two_video_tracks_are_prerolled_first_and_the_first_one_is_returned() {
+        let tracks = format!("{} {}", vp8(160, 90), vp8(64, 64));
+        let clip = TempClip::new("two-tracks", &tracks);
+        for _ in 0..10 {
+            let (frame, decoded) = decode_watching(&clip.0, 1_500);
+            assert_eq!((frame.width, frame.height), (160, 90));
+            // Which track an early seek would link is down to timing, so none is made.
+            assert_eq!(decoded.first(), Some(&gst::ClockTime::ZERO), "{decoded:?}");
         }
     }
 }

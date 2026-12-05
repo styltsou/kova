@@ -314,3 +314,60 @@ When stepping at an unhurried pace, two neighbours are about as slow as none (24
 none and one (12 MP). Likely, but not confirmed: WebKit does not keep five large photos decoded and
 decodes the next one again. These flicking figures are better for one neighbour than the earlier
 ones above, which were taken after browsing a large folder; that difference is not explained.
+
+## Video thumbnails: seeking before the preroll (2026-12-05)
+
+The Linux backend decoded the first frame of a file to preroll and only then sought. It now seeks
+while the video decoder still holds its first compressed picture (`docs/decisions.md`). Old and new
+release builds, alternated in the same minutes on the T11 machine, here **on battery** with the
+`powersave` governor and a load of 2–3. The old build is slower here than in the tables above, so
+compare only within this section. Synthetic clips without audio, made again to T11's description, on
+`tmpfs`. Bucket 256, one at a time, first visit, 30 files per clip (5 for the small fixtures); each
+figure is the median of three rounds' medians.
+
+In the app, from asking `thumb://` to a decoded image in the page (private headless GNOME Shell,
+1920×1080 at scale 1, temporary measurement script, not committed):
+
+| Clip | Before | After | Target |
+| --- | --- | --- | --- |
+| 4K HEVC MOV | 317 ms | 235 ms | under 150 ms: **still missed** |
+| 1080p H.264 MP4 | 121 ms | 95 ms | under 60 ms: **still missed** |
+| 1080p H.264 MKV / rotated MP4 | 120 / 120 ms | 96 / 98 ms | |
+| 1080p VP9 WebM | 94 ms | 79 ms | |
+| The small test fixtures (320×180 and below) | 50–55 ms | 50–53 ms | |
+
+The three 4K rounds read 313–319 ms before and 229–263 ms after. From cache: about 3 ms in both.
+
+`ThumbnailService` alone, same files and rounds:
+
+| Clip | Before | After |
+| --- | --- | --- |
+| 4K HEVC MOV | 288 ms | 209 ms |
+| 1080p H.264 MP4 / MKV / rotated | 101 / 96 / 98 ms | 77 / 73 / 75 ms |
+| 1080p VP9 WebM | 72 ms | 56 ms |
+| The small test fixtures | 29–37 ms | 27–33 ms |
+
+One earlier round, with less else running, read 259 → 183 ms for 4K HEVC, 89 → 63 ms for 1080p
+H.264 MP4 and 62 → 46 ms for VP9.
+
+**Where the rest of the time goes.** The H.264 and HEVC decoders put out their first picture only
+after taking in three compressed pictures (frame reordering; counted for the 4K HEVC and 1080p H.264
+clips). At 4K each took about 35 ms. Draining the decoder after the keyframe alone might save two of
+the three; **not tried**.
+
+**Same frames as before.** Old and new backend, ten seek targets and two sizes each, over the clips
+above, the committed fixtures and 77 awkward synthetic files (truncated, no index, fragmented, alpha,
+audio longer or shorter than the video, video starting late, two video tracks, subtitles, AV1, VP8,
+MPEG-2, MPEG-4, MJPEG, ProRes, open GOP, intra refresh, rotations, non-square pixels, randomly
+damaged bytes): 1,780 results. The same ones succeed and fail; 36 failures carry a different
+message. Pixels differ in 5 results, from 3 damaged files: where a damaged keyframe cannot be
+decoded whole, the old build filled the gap with what was left of the first frame, and the new one
+shows plain green there, not always byte for byte the same between runs.
+
+**Cancel and memory.** Cancelled at a random moment, 400 decodes per run: from cancel to return,
+99th percentile 69 → 83 ms on four mixed clips and 90 → 98 ms on 4K HEVC; longest 104 → 84 ms and
+94 → 105 ms. An earlier 600-decode run of the new code had one of 152 ms (old: 98 ms), not seen
+again. 3,200 decodes eight at a time took the same time and threads. 20,000 sequential seeking
+decodes left the process at about 66 MB, with no upward trend.
+
+Not measured: the real display, on mains power, and the 512 px bucket.

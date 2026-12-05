@@ -609,3 +609,27 @@ rarer at most). Waiting for a fix in Mesa or WebKit.
 Programs started from Kova inherit the variable. Scrolling a folder of 500 photos and opening videos
 measured the same as before in the median; see `docs/perf.md` for the passes that were slower.
 Remove it once the deadlock is fixed upstream.
+
+## 2026-12-05 — Linux video thumbnails seek before the pipeline prerolls
+
+**Decision:** When a thumbnail needs a seek, `gst.rs` puts a blocking probe on the video decoder's
+sink pad. At the first compressed buffer it asks the demuxer for the duration and sends the seek
+upstream from that pad; the flush releases the decoder, which then decodes the keyframe at the
+target first. The pipeline is prerolled first and sought afterwards, as before, when the file has
+more than one video stream, when the demuxer refuses the seek, and when the pipeline prerolls before
+its decoder is given any data.
+
+**Context:** A preroll needs a decoded picture, so seeking afterwards decoded the start of the file
+only to discard it. Not doing so takes more than a quarter off a first-time 4K HEVC thumbnail
+(`docs/perf.md`). With several video tracks, an early seek made which track got linked depend on
+timing.
+
+**Alternatives considered:** Seek the whole pipeline before ASYNC_DONE (rejected: that goes through
+the sink, which is not linked to the demuxer until the decoder has settled its output format).
+Key-unit trick mode (not tried: the decoder would still want several pictures before its first
+output, all of them keyframes).
+
+**Consequences:** One difference in output: a damaged keyframe that decodes only in part shows
+green where it used to show remains of the first frame. Linux only; the Windows and macOS backends
+are unchanged.
+

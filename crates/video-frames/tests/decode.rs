@@ -107,15 +107,18 @@ fn every_fixture_is_scaled_down_to_max_edge_keeping_its_aspect() {
 
 #[test]
 fn the_rotated_clip_comes_back_portrait() {
-    for max_edge in [512, 100, 64] {
-        let frame = decode("h264-rotated90.mp4", 0, max_edge).unwrap();
-        assert!(
-            frame.height > frame.width,
-            "{} x {}",
-            frame.width,
-            frame.height
-        );
-        assert!(frame.height <= max_edge && frame.width <= max_edge);
+    // With and without a seek: they take different paths through the pipeline.
+    for at_ms in [0, 500] {
+        for max_edge in [512, 100, 64] {
+            let frame = decode("h264-rotated90.mp4", at_ms, max_edge).unwrap();
+            assert!(
+                frame.height > frame.width,
+                "at {at_ms}: {} x {}",
+                frame.width,
+                frame.height
+            );
+            assert!(frame.height <= max_edge && frame.width <= max_edge);
+        }
     }
 }
 
@@ -260,8 +263,8 @@ fn many_decodes_in_parallel_all_succeed() {
 fn scaled_frames_have_no_black_border() {
     // Sizes where the scaled height is not a whole number, including the ones thumbnails ask for.
     for max_edge in [101, 150, 228, 301, 456] {
-        for &Clip { name, .. } in CLIPS {
-            let frame = decode(name, 0, max_edge).unwrap_or_else(|e| panic!("{name}: {e}"));
+        for (&Clip { name, .. }, at_ms) in CLIPS.iter().flat_map(|clip| [(clip, 0), (clip, 500)]) {
+            let frame = decode(name, at_ms, max_edge).unwrap_or_else(|e| panic!("{name}: {e}"));
             let (width, height) = (frame.width as usize, frame.height as usize);
             let black = |x: usize, y: usize| {
                 let at = (y * width + x) * 4;
