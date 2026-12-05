@@ -408,6 +408,9 @@ impl Pipeline {
                     gst::MessageType::Eos,
                 ],
             ) else {
+                if self.a_demuxer_gave_up() {
+                    return Err(FrameError::Decode("the file has no playable stream".into()));
+                }
                 continue;
             };
             match message.view() {
@@ -436,6 +439,29 @@ impl Pipeline {
                 _ => {}
             }
         }
+    }
+
+    /// True when a demuxer stopped reading before it exposed any stream, so nothing can ever
+    /// preroll.
+    ///
+    /// The demuxer posts an error when this happens, but decodebin drops errors an element posts
+    /// while decodebin is still setting that element to PAUSED. A pull-mode demuxer reads on its
+    /// own thread from the moment it is activated, so on a small broken file (a truncated MP4 with
+    /// no index) it can fail inside that window. The error is then lost and only the deadline
+    /// would end the wait. A demuxer that is still reading, even slowly, keeps its task started,
+    /// so this does not fire on a slow disk or a stalled network mount.
+    fn a_demuxer_gave_up(&self) -> bool {
+        self.pipeline
+            .iterate_recurse()
+            .into_iter()
+            .filter_map(Result::ok)
+            .any(|element| {
+                element.num_src_pads() == 0
+                    && element.sink_pads().iter().any(|pad| {
+                        pad.mode() == gst::PadMode::Pull
+                            && pad.task_state() == gst::TaskState::Paused
+                    })
+            })
     }
 
     /// The reason a state change failed outright: the error already posted on the bus, if any.

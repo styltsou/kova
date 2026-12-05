@@ -132,11 +132,15 @@ fn seeking_returns_a_frame_and_a_target_past_the_end_still_does() {
 
 #[test]
 fn the_truncated_file_is_an_error() {
-    let error = decode("truncated.mp4", 0, 512).expect_err("no index, nothing to decode");
-    assert!(
-        matches!(error, FrameError::Decode(_) | FrameError::Unsupported),
-        "{error:?}"
-    );
+    // Repeated because the demuxer's error can race decodebin and be dropped (see
+    // `a_demuxer_gave_up` in gst.rs); one run in twenty used to wait out the 15 s deadline.
+    for _ in 0..20 {
+        let error = decode("truncated.mp4", 0, 512).expect_err("no index, nothing to decode");
+        assert!(
+            matches!(error, FrameError::Decode(_) | FrameError::Unsupported),
+            "{error:?}"
+        );
+    }
 }
 
 #[test]

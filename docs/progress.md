@@ -4,13 +4,14 @@
 > Update it after every meaningful task. Do not mark a task complete unless its checks actually
 > ran and passed.
 
-Last updated: 2026-12-01 — start of M1
+Last updated: 2026-12-05
 
 ## Current milestone
 
-M1, M2 and **M3 — Editing are functionally complete** (the human approved M3 on 2026-12-02).
-**Do not begin M4 (polish) without approval.** The human is about to review the app and will
-supply a list of UI/UX fixes for a final polish pass.
+**M1, M2 and M3 are complete** (the human approved M3 on 2026-12-02). **All photos** (approved
+2026-12-02) and **video support** (approved 2026-12-03) are built on Linux; their sections below
+list what is still unverified. **Do not begin M4 (polish) without approval.** The human is
+collecting UI/UX issues from a hands-on review.
 
 ## Platform follow-ups (2026-12-02)
 
@@ -72,7 +73,8 @@ Spec `docs/proposals/video.md`, tasks `docs/proposals/video-plan.md`. Linux, Win
       against ffmpeg-made H.264 MP4, HEVC MOV, VP9 WebM, MKV, a rotated clip and `moov` at the end.
       Without a Range header, `media://` answers 206 with the first 4 MiB: Tauri's protocol
       responder cannot stream a body. Chunk size not yet measured in WebKitGTK.
-- [ ] Gate: the human plays and seeks H.264 MP4, HEVC MOV and VP9 WebM on Linux.
+- [ ] Gate: the human plays and seeks H.264 MP4, HEVC MOV and VP9 WebM on Linux. The cause of the
+      failure below is fixed by T12; the human's own check is still open (Platform follow-ups).
       **Failed on 2026-12-03, by design of WebKitGTK, not a codec problem.** Logged with
       `GST_DEBUG`: WebKit's media player refuses custom schemes (`isProtocolAllowed: media
       (allowed: no)`). `WEBKIT_GST_ALLOWED_URI_PROTOCOLS=media` passes that check, but then
@@ -156,8 +158,9 @@ Spec `docs/proposals/video.md`, tasks `docs/proposals/video-plan.md`. Linux, Win
       such clips are decoded twice.
 - [x] Draining the decoder after the keyframe, to gain about 10 ms at 4K: tried and rejected, it
       crashed the same way (2026-12-05).
-- [ ] Cancelling takes up to about 470 ms on a clip whose video starts after its sound (the wait
-      for the picture does not look at the cancel flag). Older than the change above.
+- [ ] A clip whose picture starts after its sound by more than the thumbnail's seek target (10% of
+      the duration, at most 3 s) gets no thumbnail; trying takes about 500 ms, and a cancel is not
+      noticed during that wait. Older than the change above.
 - [ ] Intra-refresh H.264 clips get a mostly grey thumbnail, before and after the change above.
 - [x] Thumbnail memory cache lowered from 150 MB to 48 MB with approval (2026-12-04): 50–70 MB
       less for the whole app after browsing 5,000 photos.
@@ -171,6 +174,9 @@ Spec `docs/proposals/video.md`, tasks `docs/proposals/video-plan.md`. Linux, Win
       cost: stepping unhurried through 24 MP photos takes about 310 ms, as with no preload, against
       135-165 ms with one neighbour (`docs/perf.md`). Why two helps so little is not confirmed.
 - [ ] Not measured on the real display (the screen was locked): hover, viewer, scrolling, memory.
+- [x] Two Linux backend bugs found while writing T9, reproduced and fixed (2026-12-04): a 1 px
+      black edge on some scaled thumbnails, and a panic for an absurd seek target. Thumbnails
+      already in the cache keep the line until their file changes or the cache is cleared.
 
 Checks by hand, on each OS (Linux: not yet confirmed by the human; Windows and macOS: not run):
 
@@ -181,13 +187,10 @@ Checks by hand, on each OS (Linux: not yet confirmed by the human; Windows and m
 - An HEVC clip on a system without the codec: the fallback and Open in default app.
 - Delete a clip, undo. R on a mixed selection. Settings: Show videos, Play videos on hover.
 - All photos with videos, sorted by Date taken.
-- [x] Two Linux backend bugs found while writing T9, reproduced and fixed (2026-12-04): a 1 px
-      black edge on some scaled thumbnails, and a panic for an absurd seek target. Thumbnails
-      already in the cache keep the line until their file changes or the cache is cleared.
 - Seen while testing: launched from a terminal into the All photos view, the tree listing did
   not reach "ready" in the test window. Not reproduced in Folders view; check in the human's
   normal session.
-- [ ] Wave 5: T11 measurements and the per-OS checks (Platform follow-ups above).
+- [ ] Wave 5: T11 is measured on Linux; the per-OS checks remain (Platform follow-ups above).
 
 ## UI polish (human review, 2026-12-02)
 
@@ -318,66 +321,14 @@ See `docs/perf.md` ("Viewer: 100 MP").
   `src/features/grid/GalleryView.test.tsx` (verified to fail without the fix).
 - Not visually checked in the native window.
 
-## M1 task checklist
+## M1 status
 
-- [ ] **M1.1 — Rust workspace**
-  - [ ] Root Cargo workspace with `crates/gallery-core` and `src-tauri`
-  - [ ] `gallery-core` builds without any Tauri dependency
-  - [ ] Typed errors and domain models
-  - [ ] Unit-test structure
-- [ ] **M1.2 — Folder scanning**
-  - [ ] XDG special directories
-  - [ ] Non-recursive direct-child scan
-  - [ ] Supported image extension filtering
-  - [ ] Natural sort
-  - [ ] Typed folder listing
-  - [ ] Temporary-directory tests
-- [ ] **M1.3 — Metadata**
-  - [ ] Header-level dimensions
-  - [ ] EXIF orientation and date taken
-  - [ ] SQLite metadata cache
-  - [ ] Name sort does not wait on EXIF
-  - [ ] Orientation fixtures 1–8
-- [ ] **M1.4 — Thumbnail pipeline**
-  - [ ] Decode and resize
-  - [ ] Bounded worker queue with visible-item priority
-  - [ ] Deduplication of in-flight work
-  - [ ] In-memory LRU
-  - [ ] Freedesktop thumbnail cache integration
-  - [ ] Corrupt-file handling
-- [ ] **M1.5 — Tauri integration**
-  - [ ] Typed folder commands
-  - [ ] Asynchronous `thumb://` protocol
-  - [ ] Progress events
-  - [ ] Path validation
-  - [ ] No image bytes over IPC
-- [ ] **M1.6 — Frontend grid**
-  - [ ] Connect real folder listing
-  - [ ] Virtual rows via `@tanstack/react-virtual`
-  - [ ] Placeholder and thumbnail loading
-  - [ ] Tile sizing
-  - [ ] Sorting
-  - [ ] Selection and keyboard focus
-  - [ ] Folder navigation, breadcrumb, recent/pinned places
-- [ ] **M1.7 — Folder watcher**
-  - [ ] Watch active folder
-  - [ ] 250 ms debounce
-  - [ ] Live listing update
-  - [ ] Thumbnail invalidation on modification
-  - [ ] Preserve scroll and selection where possible
-- [ ] **M1.8 — Stress and performance**
-  - [ ] `scripts/make-stress-folder`
-  - [ ] 5,000-image cold and warm runs
-  - [ ] `docs/perf.md` with real measurements
-  - [ ] Wayland and X11 notes
-- [ ] **M1 acceptance validation** (all boxes in blueprint §21)
-- [ ] **M1 final report and stop**
+M1 (blueprint §21: workspace, scanning, metadata, thumbnails, Tauri integration, virtualized grid,
+watcher, stress script) is complete and approved. The old per-task checklist was never ticked
+while the work was done, so it has been removed rather than ticked after the fact.
 
-## Additional work requested
-
-- [ ] UX and visual refinement: cleaner, more minimal, higher-craft shell
-- [ ] Replace M0 fixture prototype with real folder browsing
-- [ ] Keep this handoff document current after every task
+- [ ] `docs/perf.md` has no record of the M1.8 cold and warm 5,000-image timings or of X11 notes.
+      It does have later 5,000-photo memory and scrolling measurements.
 
 ## Architecture decisions made in M1
 
@@ -401,40 +352,51 @@ bun run lint
 bun run test
 bun run build
 cargo fmt --check --manifest-path Cargo.toml
-cargo clippy --manifest-path Cargo.toml --all-targets -- -D warnings
-cargo test --manifest-path Cargo.toml
-bun tauri dev
+cargo clippy --manifest-path Cargo.toml --all-targets --workspace -- -D warnings
+cargo test --manifest-path Cargo.toml --workspace
+bun run tauri:dev
 bun run tauri:build
 ```
 
+- `bun run check` chains the required checks.
 - Use Bun only for JS/TS.
-- Use `/tmp/opencode` for temporary test data and logs.
-- Never point destructive tests at a real photo directory.
-- The workspace is **not a git repository**; do not claim a git diff was reviewed.
+- Never point destructive tests at a real photo directory; use generated temporary fixtures.
+  `bun run stress <empty-dir> [count] [--videos <n>]` makes a large one.
+- The workspace is a git repository on `main` with no remote, so the GitHub Actions workflow
+  (`.github/workflows/ci.yml`, Ubuntu only) has nowhere to run yet.
 - If port 1420 is occupied, identify the owning project before doing anything; use a temporary
   Tauri config override on another port rather than killing it.
 - Wayland session available: `WAYLAND_DISPLAY=wayland-0`, `DISPLAY=:0`.
 
 ## Known constraints / gotchas
 
-- Production CSP must add `thumb:` to `img-src` (and any needed `connect-src`) when the protocol
-  lands.
+- The cache directory, settings key and application identifier keep the old `folio` name on
+  purpose (`docs/decisions.md`, rename to Kova).
 - Tauri capabilities must stay minimal; only add dialog permissions actually used.
 - Do not put scanning, metadata, thumbnail, watcher, or cache logic in `src-tauri`.
 - Avoid adding empty milestone directories.
-- Vite currently warns about a ~570 kB chunk; acceptable until code-splitting is justified.
 - `.agents`, `.claude`, `.aider-desk`, `skills-lock.json` are agent-tooling artifacts, not app code.
-- The M0 static fixture views/artwork must be removed or clearly retired once real browsing lands.
 
 ## Current state / next action
 
-**Current state:** M1 approved; workspace and progress tracking being set up.
+**Current state:** no approved feature task is waiting to be built. First-time video thumbnails
+meet their targets on mains power in the headless app, not on battery (`docs/perf.md`).
 
-**Next action:** create the Cargo workspace and `gallery-core` skeleton (M1.1), then implement
-scanning and tests (M1.2).
+**Next action:** the human checks the app on Linux (Platform follow-ups, the Video hand checks,
+the end of `docs/proposals/all-photos-plan.md`, and "Not yet verified in the real app" under M3).
+What that finds feeds the M4 polish list, which needs approval before work starts.
+
+Open before a release: AppImage GStreamer plugins, `mfplat.dll` on Windows N editions, Windows and
+macOS runs and CI runners, and All photos release-build measurements (its T11).
+
+Local photo retrieval (`docs/proposals/local-retrieval/`) is a draft, not approved.
 
 ## Validation log
 
 | Date | Command | Result |
 | --- | --- | --- |
 | 2026-12-01 | M0 full check suite | Pass (9 frontend tests, native dev + bundle) |
+| 2026-12-02 | M3: typecheck, lint, Vitest, fmt, clippy, Rust tests | Pass (127 frontend, 95 Rust, plus the ignored 100 MP test) |
+| 2026-12-02 | All photos: full required checks | Pass (tree also held uncommitted UI polish) |
+| 2026-12-03 | Video T13 and T8: full required checks | Pass (280 frontend tests, all Rust tests) |
+| 2026-12-05 | Video thumbnail seek and crash fix, merged with main: full required checks | Pass (283 frontend, 295 Rust, 3 ignored) |
