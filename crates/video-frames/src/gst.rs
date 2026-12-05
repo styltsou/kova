@@ -20,6 +20,12 @@
 //! video tracks (which of them gets linked would then be down to timing), one the demuxer refuses
 //! to seek, and one that prerolls without its decoder being handed anything.
 //!
+//! The end of the stream must not reach a decoder that was sought this way. It would make the
+//! decoder give up the pictures it holds, and in GStreamer's libav plugin (seen with 1.28.2) a
+//! pipeline closing during that, as on cancel, crashes the process. So where the stream ends before
+//! the first picture is out (a clip with a frame or two after the keyframe, a truncated file), the
+//! end is stopped at the decoder and the file is decoded again, prerolled first.
+//!
 //! Software decoders only: one keyframe at thumbnail size decodes in tens of milliseconds, while a
 //! hardware decoder opens a GPU device per pipeline and hands back GPU memory that has to be
 //! copied out again. Playback in the webview still uses hardware decoding.
@@ -38,6 +44,7 @@
 //! The real size is read from the caps of the pulled sample, so no source dimensions have to be
 //! known in advance (they can change when the rotation tag arrives after the first caps).
 
+use std::cell::Cell;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -57,6 +64,8 @@ const POLL: Duration = Duration::from_millis(50);
 const DEADLINE: Duration = Duration::from_secs(15);
 /// Name of the bus message that says a video decoder is being held at its first buffer.
 const DECODER_HELD: &str = "kova-decoder-held";
+/// Name of the bus message that says the stream ended before a sought decoder gave a picture.
+const ENDED_EARLY: &str = "kova-ended-early";
 
 pub(crate) struct GstBackend;
 
@@ -85,7 +94,17 @@ impl FrameBackend for GstBackend {
             return Err(FrameError::Cancelled);
         }
         let uri = file_uri(path)?;
-        Pipeline::new(&uri, request)?.run(cancel)
+        let pipeline = Pipeline::new(&uri, request, Seeking::EARLY)?;
+        let result = pipeline.run(cancel);
+        if !pipeline.ended_early.get() {
+            return result;
+        }
+        drop(pipeline);
+        // The early end says nothing about the file, so a cancelled request must not report it.
+        if cancel.load(Ordering::Relaxed) {
+            return Err(FrameError::Cancelled);
+        }
+        Pipeline::new(&uri, request, Seeking::AFTER_PREROLL)?.run(cancel)
     }
 }
 
@@ -101,8 +120,22 @@ struct Pipeline {
     pipeline: gst::Pipeline,
     sink: gst_app::AppSink,
     at_ms: u64,
-    /// Present when there is a seek to make.
+    /// Present when there is a seek to make before the preroll.
     hold: Option<Arc<DecoderHold>>,
+    /// Set when the stream ended too soon for that seek.
+    ended_early: Cell<bool>,
+}
+
+/// When a pipeline seeks.
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Seeking {
+    early: bool,
+}
+
+impl Seeking {
+    /// From a held decoder, where the file allows it.
+    const EARLY: Self = Self { early: true };
+    const AFTER_PREROLL: Self = Self { early: false };
 }
 
 /// Stops the first video decoder that is handed data, before it decodes any of it.
@@ -190,7 +223,7 @@ fn make(factory: &str) -> Result<gst::Element, FrameError> {
 }
 
 impl Pipeline {
-    fn new(uri: &str, request: &FrameRequest) -> Result<Self, FrameError> {
+    fn new(uri: &str, request: &FrameRequest, seeking: Seeking) -> Result<Self, FrameError> {
         let edge = i32::try_from(request.max_edge.max(1)).unwrap_or(i32::MAX);
 
         let source = gst::ElementFactory::make("uridecodebin")
@@ -233,7 +266,7 @@ impl Pipeline {
             .build();
 
         let pipeline = gst::Pipeline::new();
-        let hold = (request.at_ms > 0).then(Arc::<DecoderHold>::default);
+        let hold = (seeking.early && request.at_ms > 0).then(Arc::<DecoderHold>::default);
         let watcher = hold.clone();
         let bus = pipeline
             .bus()
@@ -250,6 +283,7 @@ impl Pipeline {
             sink: sink.clone(),
             at_ms: request.at_ms,
             hold,
+            ended_early: Cell::new(false),
         };
         this.pipeline
             .add_many([&source, &scale, &fit, &flip, &convert, sink.upcast_ref()])
@@ -290,7 +324,12 @@ impl Pipeline {
         while let Progress::DecoderHeld(pad) = self.wait(&bus, cancel, deadline)? {
             if self.video_streams() <= 1 {
                 let duration = pad.peer_query_duration::<gst::ClockTime>();
+                // In place before the seek, which sets the data moving again.
+                let guard = stop_end_of_stream(&pad, &bus);
                 sought = pad.push_event(seek_event(self.at_ms, duration));
+                if let (false, Some(guard)) = (sought, guard) {
+                    pad.remove_probe(guard);
+                }
             }
             if !sought {
                 self.release(&pad);
@@ -378,11 +417,15 @@ impl Pipeline {
                     }
                 }
                 gst::MessageView::Application(application) => {
-                    let held = application
-                        .structure()
-                        .is_some_and(|s| s.name() == DECODER_HELD);
+                    let Some(name) = application.structure().map(|s| s.name().as_str()) else {
+                        continue;
+                    };
+                    if name == ENDED_EARLY {
+                        self.ended_early.set(true);
+                        return Err(FrameError::Decode("the video ended before a frame".into()));
+                    }
                     let pad = message.src().and_then(|src| src.downcast_ref::<gst::Pad>());
-                    if let (true, Some(pad)) = (held, pad) {
+                    if let (DECODER_HELD, Some(pad)) = (name, pad) {
                         return Ok(Progress::DecoderHeld(pad.clone()));
                     }
                 }
@@ -405,6 +448,24 @@ impl Pipeline {
             None => FrameError::Decode("the video pipeline failed to start".into()),
         }
     }
+}
+
+/// Keeps the end of the stream from the decoder behind `sink`, and reports it. While the pipeline
+/// has not prerolled, the end can only get that far if the decoder has given no picture yet: one
+/// that has is blocked handing it on.
+fn stop_end_of_stream(sink: &gst::Pad, bus: &gst::Bus) -> Option<gst::PadProbeId> {
+    let bus = bus.clone();
+    sink.add_probe(gst::PadProbeType::EVENT_DOWNSTREAM, move |_, info| {
+        let ends = info
+            .event()
+            .is_some_and(|e| e.type_() == gst::EventType::Eos);
+        if !ends {
+            return gst::PadProbeReturn::Ok;
+        }
+        let ended = gst::Structure::new_empty(ENDED_EARLY);
+        let _ = bus.post(gst::message::Application::new(ended));
+        gst::PadProbeReturn::Drop
+    })
 }
 
 /// A flushing seek to the keyframe at or before `at_ms`, kept inside a known `duration`.
@@ -506,8 +567,8 @@ mod tests {
             at_ms: 0,
             max_edge: 256,
         };
-        let pipeline =
-            Pipeline::new(&file_uri(&fixture).expect("uri"), &request).expect("pipeline");
+        let pipeline = Pipeline::new(&file_uri(&fixture).expect("uri"), &request, Seeking::EARLY)
+            .expect("pipeline");
         let bus = pipeline.pipeline.bus().expect("bus");
         pipeline
             .pipeline
@@ -549,15 +610,17 @@ mod tests {
 
     impl TempClip {
         /// `launch` describes sources feeding a Matroska muxer called `mux`.
+        fn matroska(name: &str, launch: &str) -> Self {
+            Self::new(name, &format!("{launch} matroskamux name=mux"))
+        }
+
+        /// `launch` describes a pipeline short of its file sink.
         fn new(name: &str, launch: &str) -> Self {
             gst::init().expect("GStreamer");
             let path =
-                std::env::temp_dir().join(format!("kova-frames-{}-{name}.mkv", std::process::id()));
+                std::env::temp_dir().join(format!("kova-frames-{}-{name}", std::process::id()));
             let clip = Self(path);
-            let description = format!(
-                "{launch} matroskamux name=mux ! filesink location=\"{}\"",
-                clip.0.display()
-            );
+            let description = format!("{launch} ! filesink location=\"{}\"", clip.0.display());
             let pipeline = gst::parse::launch(&description).expect("a test pipeline");
             pipeline
                 .set_state(gst::State::Playing)
@@ -599,7 +662,8 @@ mod tests {
             at_ms,
             max_edge: 256,
         };
-        let pipeline = Pipeline::new(&file_uri(path).expect("uri"), &request).expect("pipeline");
+        let pipeline = Pipeline::new(&file_uri(path).expect("uri"), &request, Seeking::EARLY)
+            .expect("pipeline");
         let decoded = Arc::new(Mutex::new(Vec::new()));
         let seen = decoded.clone();
         pipeline
@@ -626,7 +690,7 @@ mod tests {
 
     #[test]
     fn a_seek_decodes_nothing_before_the_target_keyframe() {
-        let clip = TempClip::new("keyframes", &vp8(160, 90));
+        let clip = TempClip::matroska("keyframes", &vp8(160, 90));
 
         let (first, decoded) = decode_watching(&clip.0, 0);
         assert_eq!(decoded.first(), Some(&gst::ClockTime::ZERO));
@@ -644,12 +708,61 @@ mod tests {
     #[test]
     fn two_video_tracks_are_prerolled_first_and_the_first_one_is_returned() {
         let tracks = format!("{} {}", vp8(160, 90), vp8(64, 64));
-        let clip = TempClip::new("two-tracks", &tracks);
+        let clip = TempClip::matroska("two-tracks", &tracks);
         for _ in 0..10 {
             let (frame, decoded) = decode_watching(&clip.0, 1_500);
             assert_eq!((frame.width, frame.height), (160, 90));
             // Which track an early seek would link is down to timing, so none is made.
             assert_eq!(decoded.first(), Some(&gst::ClockTime::ZERO), "{decoded:?}");
+        }
+    }
+
+    #[test]
+    fn the_end_of_the_stream_does_not_reach_a_sought_decoder() {
+        gst::init().expect("GStreamer");
+        if gst::ElementFactory::find("avdec_h264").is_none() {
+            return;
+        }
+        // The committed clip cut after its second picture. Its H.264 decoder holds the keyframe
+        // until a third arrives or the stream ends.
+        let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/h264.mp4");
+        let whole = std::fs::read(source).expect("the fixture");
+        let clip = TempClip(
+            std::env::temp_dir().join(format!("kova-frames-{}-short.mp4", std::process::id())),
+        );
+        std::fs::write(&clip.0, &whole[..6_307]).expect("a short clip");
+        let request = FrameRequest {
+            at_ms: 50,
+            max_edge: 256,
+        };
+        let uri = file_uri(&clip.0).expect("uri");
+        let early = Pipeline::new(&uri, &request, Seeking::EARLY).expect("pipeline");
+        let result = early.run(&AtomicBool::new(false));
+        assert!(early.ended_early.get(), "{result:?}");
+        let frame = GstBackend
+            .decode(&clip.0, &request, &AtomicBool::new(false))
+            .expect("the picture all the same");
+        assert_eq!((frame.width, frame.height), (256, 144));
+
+        // Cancelled at all sorts of moments, it is the picture or "cancelled", never a failure:
+        // a failure would be remembered against the file.
+        let start = Instant::now();
+        let _ = GstBackend.decode(&clip.0, &request, &AtomicBool::new(false));
+        let whole = start.elapsed().as_micros().max(1) as u64;
+        for round in 0..150 {
+            let cancel = AtomicBool::new(false);
+            let result = std::thread::scope(|scope| {
+                scope.spawn(|| {
+                    // Spread over the whole of a decode.
+                    std::thread::sleep(Duration::from_micros(round * 7_919 % whole));
+                    cancel.store(true, Ordering::Relaxed);
+                });
+                GstBackend.decode(&clip.0, &request, &cancel)
+            });
+            assert!(
+                matches!(result, Ok(_) | Err(FrameError::Cancelled)),
+                "round {round}: {result:?}"
+            );
         }
     }
 }

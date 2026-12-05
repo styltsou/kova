@@ -617,19 +617,25 @@ sink pad. At the first compressed buffer it asks the demuxer for the duration an
 upstream from that pad; the flush releases the decoder, which then decodes the keyframe at the
 target first. The pipeline is prerolled first and sought afterwards, as before, when the file has
 more than one video stream, when the demuxer refuses the seek, and when the pipeline prerolls before
-its decoder is given any data.
+its decoder is given any data. After an early seek the end of the stream is never passed to the
+decoder: if it arrives before a picture is out, it is dropped there and the file is decoded again,
+prerolled first. A request cancelled at that point reports cancelled, not a failure.
 
 **Context:** A preroll needs a decoded picture, so seeking afterwards decoded the start of the file
-only to discard it. Not doing so takes more than a quarter off a first-time 4K HEVC thumbnail
+only to discard it. Not doing so takes a quarter or more off a first-time 4K HEVC thumbnail
 (`docs/perf.md`). With several video tracks, an early seek made which track got linked depend on
-timing.
+timing. The end-of-stream rule is there because a decoder that is made to give up its held pictures
+after an early seek can crash the process, in GStreamer 1.28.2's libav plugin, if the pipeline is
+closing at that moment: a cancel on a clip with a frame or two after the keyframe did it.
 
 **Alternatives considered:** Seek the whole pipeline before ASYNC_DONE (rejected: that goes through
 the sink, which is not linked to the demuxer until the decoder has settled its output format).
-Key-unit trick mode (not tried: the decoder would still want several pictures before its first
-output, all of them keyframes).
+Drain the H.264 or HEVC decoder right after the keyframe, so it need not take in two more pictures
+(rejected after trying: about 10 ms at 4K on mains power, and the crash above on ordinary clips).
+Skip the early seek for short durations (rejected: a cut-off file ends early whatever its header
+says).
 
-**Consequences:** One difference in output: a damaged keyframe that decodes only in part shows
-green where it used to show remains of the first frame. Linux only; the Windows and macOS backends
-are unchanged.
-
+**Consequences:** Clips that end right after the keyframe are decoded twice. A damaged keyframe that
+decodes only in part shows green where it used to show remains of the first frame. Draining a libav
+decoder in this pipeline needs great care; do not add it without cancel stress on a debugger. Linux
+only; the Windows and macOS backends are unchanged.

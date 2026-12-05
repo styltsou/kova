@@ -147,12 +147,18 @@ Spec `docs/proposals/video.md`, tasks `docs/proposals/video-plan.md`. Linux, Win
       (2026-12-04): decoders thread inside a frame and freed memory goes back to the system. It
       now settles near 110 MB; numbers in `docs/perf.md`. Not yet checked: the real display.
 - [x] First-time video thumbnails on Linux no longer decode the first frame before the one they
-      seek to (2026-12-05). Release build in the app, headless, bucket 256, laptop on battery:
-      4K HEVC 317 → 235 ms, 1080p H.264 121 → 95 ms, VP9 94 → 79 ms (`docs/perf.md`). Not yet
-      checked: the real display, the human's own videos.
-- [ ] First-time thumbnail targets still missed (4K HEVC under 150 ms, 1080p H.264 under 60 ms).
-      The decoder takes in three compressed pictures before it puts out the first; draining it
-      after the keyframe is the candidate (not tried). Re-measure on mains power.
+      seek to (2026-12-05). Release build in the app, headless, bucket 256, on mains power:
+      4K HEVC 169 → 126 ms (target 150), 1080p H.264 60 → 44 ms (target 60): both met. On battery
+      both are still missed (235 and 95 ms; `docs/perf.md`). Not yet checked: the real display, the
+      human's own videos.
+- [x] That change could crash Kova: cancelling the thumbnail of a clip that ends right after its
+      keyframe segfaulted in GStreamer's libav plugin. Found and fixed the same day (2026-12-05);
+      such clips are decoded twice.
+- [x] Draining the decoder after the keyframe, to gain about 10 ms at 4K: tried and rejected, it
+      crashed the same way (2026-12-05).
+- [ ] Cancelling takes up to about 470 ms on a clip whose video starts after its sound (the wait
+      for the picture does not look at the cancel flag). Older than the change above.
+- [ ] Intra-refresh H.264 clips get a mostly grey thumbnail, before and after the change above.
 - [x] Thumbnail memory cache lowered from 150 MB to 48 MB with approval (2026-12-04): 50–70 MB
       less for the whole app after browsing 5,000 photos.
 - [x] The interface could freeze for good while stepping through large photos (a deadlock in Mesa
