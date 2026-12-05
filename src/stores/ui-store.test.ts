@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { INITIAL_UI_STATE, useUIStore } from "@/stores/ui-store";
 
 describe("ui store persistence", () => {
@@ -51,5 +51,32 @@ describe("ui store persistence", () => {
     const partial = useUIStore.persist.getOptions().partialize?.(useUIStore.getState());
     expect(partial).not.toHaveProperty("videoResume");
     useUIStore.getState().setVideoResume(null);
+  });
+});
+
+describe("scroll restoration intent", () => {
+  beforeEach(() => {
+    useUIStore.setState({ ...INITIAL_UI_STATE });
+  });
+
+  it("is set by Back, Forward, Up and a view switch, and cleared by opening a folder", () => {
+    const store = () => useUIStore.getState();
+    store().navigateTo("/photos/a");
+    store().navigateTo("/photos/a/b");
+    expect(store().restoreScroll).toBe(false);
+
+    for (const retrace of [
+      () => store().goBack(),
+      () => store().goForward(),
+      () => store().goUp(),
+      () => store().setViewMode("allPhotos"),
+    ]) {
+      useUIStore.setState({ restoreScroll: false });
+      retrace();
+      expect(store().restoreScroll).toBe(true);
+    }
+
+    store().navigateTo("/photos/c");
+    expect(store().restoreScroll).toBe(false);
   });
 });

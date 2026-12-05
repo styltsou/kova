@@ -35,6 +35,11 @@ export interface UIState {
   restoreFolder: string | null;
   history: string[];
   historyIndex: number;
+  /**
+   * The next folder shown returns to where it was left (Back, Forward, Up, switching views)
+   * instead of starting at the top. Transient: never persisted.
+   */
+  restoreScroll: boolean;
   selectedPaths: string[];
   anchorPath: string | null;
   focusedPath: string | null;
@@ -114,6 +119,7 @@ export const INITIAL_UI_STATE = {
   restoreFolder: null,
   history: [] as string[],
   historyIndex: -1,
+  restoreScroll: false,
   selectedPaths: [] as string[],
   anchorPath: null,
   focusedPath: null,
@@ -171,7 +177,13 @@ export const useUIStore = create<UIState>()(
         set((state) =>
           state.viewMode === viewMode
             ? state
-            : { viewMode, selectedPaths: [], anchorPath: null, focusedPath: null },
+            : {
+                viewMode,
+                restoreScroll: true,
+                selectedPaths: [],
+                anchorPath: null,
+                focusedPath: null,
+              },
         ),
       setTreeSortKey: (treeSortKey) =>
         set((state) => ({
@@ -203,6 +215,7 @@ export const useUIStore = create<UIState>()(
             restoreFolder: options?.temporary ? state.restoreFolder : path,
             history,
             historyIndex: history.length - 1,
+            restoreScroll: false,
             selectedPaths: [],
             anchorPath: null,
             focusedPath: null,
@@ -227,6 +240,7 @@ export const useUIStore = create<UIState>()(
           const index = state.historyIndex - 1;
           return {
             historyIndex: index,
+            restoreScroll: true,
             currentFolder: state.history[index] ?? state.currentFolder,
             restoreFolder: state.history[index] ?? state.restoreFolder,
             selectedPaths: [],
@@ -241,6 +255,7 @@ export const useUIStore = create<UIState>()(
           const index = state.historyIndex + 1;
           return {
             historyIndex: index,
+            restoreScroll: true,
             currentFolder: state.history[index] ?? state.currentFolder,
             restoreFolder: state.history[index] ?? state.restoreFolder,
             selectedPaths: [],
@@ -261,6 +276,7 @@ export const useUIStore = create<UIState>()(
             restoreFolder: parent,
             history,
             historyIndex: history.length - 1,
+            restoreScroll: true,
             selectedPaths: [],
             anchorPath: null,
             focusedPath: null,

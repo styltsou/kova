@@ -317,22 +317,24 @@ export function GalleryView({
     indexByPath,
   ]);
 
-  // Restore the previous scroll offset when returning to a folder. The offset is saved
-  // against the folder that owned the scroll container, not the folder being opened.
+  // A folder opens at the top, or where it was left when the user is retracing their steps
+  // (`restoreScroll`). The offset is saved against the folder that owned the scroll container.
+  // The loading skeleton replaces that container, so this also runs when a new one attaches:
+  // until then the virtualizer has placed it at the offset of the folder just left.
   useEffect(() => {
-    const element = scrollRef.current;
-    if (!element) return;
-
-    const previous = previousScroll.current;
-    if (previous && previous.path !== scrollKey) {
-      scrollPositions.set(previous.path, previous.offset);
+    let current = previousScroll.current;
+    if (current?.path !== scrollKey) {
+      if (current) scrollPositions.set(current.path, current.offset);
+      const saved = useUIStore.getState().restoreScroll ? scrollPositions.get(scrollKey) : 0;
+      current = { path: scrollKey, offset: saved ?? 0 };
+      previousScroll.current = current;
     }
 
-    const offset = scrollPositions.get(scrollKey) ?? 0;
-    element.scrollTop = offset;
-    previousScroll.current = { path: scrollKey, offset };
+    if (!scrollElement) return;
+    const { offset } = current;
+    scrollElement.scrollTop = offset;
     setScrollTop(offset);
-  }, [scrollKey]);
+  }, [scrollKey, scrollElement]);
 
   const handleScroll = () => {
     const element = scrollRef.current;

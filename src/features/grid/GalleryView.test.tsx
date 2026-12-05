@@ -303,6 +303,83 @@ describe("reorder anchoring", () => {
   });
 });
 
+describe("grid scroll position across folders", () => {
+  beforeEach(() => {
+    useUIStore.setState({ ...INITIAL_UI_STATE });
+    vi.stubGlobal("ResizeObserver", ControllableResizeObserver);
+    stubSize("clientWidth", () => viewport.width);
+    stubSize("clientHeight", () => viewport.height);
+    stubSize("offsetWidth", () => viewport.width);
+    stubSize("offsetHeight", () => viewport.height);
+    viewport.width = 1200;
+    // jsdom has no Element.scrollTo, which the virtualizer uses to place a new scroll container.
+    const original = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "scrollTo");
+    Object.defineProperty(HTMLElement.prototype, "scrollTo", {
+      configurable: true,
+      value(this: HTMLElement, options: ScrollToOptions) {
+        this.scrollTop = options.top ?? this.scrollTop;
+      },
+    });
+    restore.push(() => {
+      if (original) Object.defineProperty(HTMLElement.prototype, "scrollTo", original);
+      else delete (HTMLElement.prototype as unknown as Record<string, unknown>).scrollTo;
+    });
+  });
+
+  afterEach(() => {
+    observers.clear();
+    for (const undo of restore.splice(0)) undo();
+    vi.unstubAllGlobals();
+  });
+
+  const view = (folder: string, loading = false) => (
+    <GalleryView
+      folderPath={folder}
+      items={loading ? [] : items}
+      metadata={undefined}
+      isLoading={loading}
+      error={null}
+      onRetry={() => undefined}
+      onOpenFolder={() => undefined}
+      onOpenFolderDialog={() => undefined}
+    />
+  );
+
+  it("starts at the top, and returns to where a folder was left only when asked", () => {
+    const first = `${FOLDER}/first`;
+    const second = `${FOLDER}/second`;
+    const { getByRole, rerender } = render(view(first));
+    getByRole("region").scrollTop = 3000;
+    fireEvent.scroll(getByRole("region"));
+
+    rerender(view(second, true));
+    rerender(view(second));
+    expect(getByRole("region").scrollTop).toBe(0);
+
+    getByRole("region").scrollTop = 500;
+    fireEvent.scroll(getByRole("region"));
+    // Back.
+    useUIStore.setState({ restoreScroll: true });
+    rerender(view(first, true));
+    rerender(view(first));
+    expect(getByRole("region").scrollTop).toBe(3000);
+
+    // Forward, with the listing still cached.
+    rerender(view(second));
+    expect(getByRole("region").scrollTop).toBe(500);
+
+    // The same folder reloading is not a navigation: the place is kept.
+    useUIStore.setState({ restoreScroll: false });
+    rerender(view(second, true));
+    rerender(view(second));
+    expect(getByRole("region").scrollTop).toBe(500);
+
+    // Opened afresh, a visited folder starts at the top.
+    rerender(view(first));
+    expect(getByRole("region").scrollTop).toBe(0);
+  });
+});
+
 function Harness({ list }: { list: GalleryItem[] }) {
   useAppShortcuts({ items: list, onOpenFolder: () => undefined });
   return (

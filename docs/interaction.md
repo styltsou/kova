@@ -108,6 +108,15 @@ The viewer owns the keyboard while open (grid shortcuts are ignored except Ctrl+
 handler runs in the capture phase and stops propagation, because the grid's window shortcuts
 re-register as the listing changes and their order is not stable.
 
+## Scroll position
+
+- **Back, Forward and Up** return a folder to where you last left it, and so does switching between
+  Folders and All photos.
+- Opening a folder any other way (folder tile, sidebar, breadcrumb, section header, info panel,
+  Open folder, "Open with") starts at the top, even if it was visited before.
+- Positions are remembered per folder and view, until the app closes.
+- Closing the viewer, and a reload of the folder on screen, keep the current place.
+
 ## Folders and All photos
 
 - A two-option segmented control (**Folders** | **All photos**) sits just left of the sort button.
