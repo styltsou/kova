@@ -6,7 +6,6 @@ import {
   ArrowRight,
   ArrowUp,
   ArrowUpDown,
-  ChevronRight,
   Folder,
   FolderOpen,
   Images,
@@ -15,7 +14,6 @@ import {
   Minus,
   PanelLeftClose,
   PanelLeftOpen,
-  Pin,
   RefreshCw,
   Settings,
   Square,
@@ -23,6 +21,7 @@ import {
   ZoomIn,
   ZoomOut,
 } from "lucide-react";
+import { Breadcrumb } from "@/app/Breadcrumb";
 import { SidebarToggleIcon } from "@/components/shared/sidebar-toggle-icon";
 import { SegmentedControl } from "@/components/shared/segmented-control";
 import {
@@ -45,7 +44,6 @@ import {
   startWindowDrag,
   toggleMaximizeWindow,
 } from "@/lib/window";
-import { breadcrumbs } from "@/lib/format";
 import { getSortOption, SORT_OPTIONS } from "@/lib/sort";
 import { cn } from "@/lib/utils";
 import {
@@ -122,10 +120,8 @@ export function TitleBar({
   const thumbnailSize = useUIStore((state) => state.thumbnailSize);
   const setThumbnailSize = useUIStore((state) => state.setThumbnailSize);
   const resetThumbnailSize = useUIStore((state) => state.resetThumbnailSize);
-  const pinned = useUIStore(
-    (state) => currentFolder !== null && state.pinnedFolders.includes(currentFolder),
-  );
-  const togglePinned = useUIStore((state) => state.togglePinned);
+  const viewerPath = useUIStore((state) => state.viewerPath);
+  const closeViewer = useUIStore((state) => state.closeViewer);
   const canGoBack = useUIStore((state) => state.historyIndex > 0);
   const canGoForward = useUIStore(
     (state) => state.historyIndex >= 0 && state.historyIndex < state.history.length - 1,
@@ -134,7 +130,6 @@ export function TitleBar({
   const goForward = useUIStore((state) => state.goForward);
   const navigateTo = useUIStore((state) => state.navigateTo);
 
-  const crumbs = currentFolder ? breadcrumbs(currentFolder, home) : [];
   const sortOption = getSortOption(sortKey);
   const directionLabel = sortDirection === "asc" ? "Ascending" : "Descending";
   const DirectionIcon = sortDirection === "asc" ? ArrowUp : ArrowDown;
@@ -284,65 +279,16 @@ export function TitleBar({
         </button>
       </Tip>
 
-      <nav aria-label="Breadcrumb" className="ml-1.5 min-w-0">
-        <ol className="flex min-w-0 items-center">
-          {crumbs.map((crumb, index) => {
-            const isLast = index === crumbs.length - 1;
-            return (
-              <li key={crumb.path} className="flex h-8 min-w-0 items-center">
-                {index > 0 ? (
-                  // Nudged down 1px: the line box centre sits above lowercase text's centre.
-                  <ChevronRight
-                    className="size-3 shrink-0 translate-y-px text-muted-foreground/45"
-                    aria-hidden="true"
-                  />
-                ) : null}
-                {isLast ? (
-                  <Tip label={crumb.path}>
-                    <h1
-                      id="gallery-heading"
-                      aria-current="page"
-                      className="truncate px-1.5 text-[13px] leading-8 font-semibold tracking-tight text-foreground"
-                    >
-                      {crumb.name}
-                    </h1>
-                  </Tip>
-                ) : (
-                  <Tip label={crumb.path}>
-                    <button
-                      type="button"
-                      onClick={() => navigateTo(crumb.path)}
-                      className="max-w-40 truncate rounded-sm px-1.5 text-[13px] leading-8 text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60"
-                    >
-                      {crumb.name}
-                    </button>
-                  </Tip>
-                )}
-              </li>
-            );
-          })}
-        </ol>
-      </nav>
-
-      {currentFolder ? (
-        <Tip label={pinned ? "Unpin folder" : "Pin folder"}>
-          <button
-            type="button"
-            aria-pressed={pinned}
-            aria-label={pinned ? "Unpin this folder" : "Pin this folder"}
-            onClick={() => togglePinned(currentFolder)}
-            className={cn(
-              iconButton,
-              "size-7 [&_svg]:size-3.5",
-              pinned && "text-kova-accent hover:text-kova-accent",
-            )}
-          >
-            <Pin className={cn(pinned && "fill-current")} />
-          </button>
-        </Tip>
-      ) : null}
-
-      <div className="min-w-2 flex-1 self-stretch" />
+      <Breadcrumb
+        folder={currentFolder}
+        file={viewerPath}
+        home={home}
+        onSelect={(path) => {
+          // The viewer sits over the folder it came from; its crumb closes the viewer.
+          if (viewerPath !== null && path === currentFolder) closeViewer();
+          else navigateTo(path);
+        }}
+      />
 
       {activity}
 

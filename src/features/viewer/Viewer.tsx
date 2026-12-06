@@ -549,11 +549,8 @@ export function Viewer({ path, images, metadata }: ViewerProps) {
           <ToolbarButton label="Back to grid" shortcut="Esc" onClick={closeViewer}>
             <ArrowLeft />
           </ToolbarButton>
-          <div className="min-w-0 flex-1 px-2">
-            <p className="truncate text-[13px] font-medium" title={entry?.path}>
-              {entry?.name ?? "Image unavailable"}
-            </p>
-          </div>
+          {/* The file's name is the last segment of the title bar's breadcrumb. */}
+          <div className="min-w-0 flex-1" />
           {entry ? (
             <span className="px-2 text-xs tabular-nums text-muted-foreground">
               {index + 1} / {images.length}

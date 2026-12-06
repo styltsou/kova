@@ -167,7 +167,8 @@ is not verified to cover native pinch on those platforms.
 ## Viewer
 
 - Opens on a single click or Enter. Esc or Backspace closes it. It opens *below* the title
-  bar so window controls stay usable.
+  bar so window controls stay usable. The photo's name is not drawn in the viewer: it is the
+  last segment of the title bar's breadcrumb (see Window and title bar).
 - Fit by default; zoom 10%–800% (scroll wheel, Ctrl+wheel, trackpad pinch, `+`/`-`, double-click toggles fit and 100%, `0`
   fits); zoom anchors at the pointer; drag pans.
 - Left/Right and Page Up/Down step with no wraparound; two neighbours each way are preloaded.
@@ -233,7 +234,8 @@ is not verified to cover native pinch on those platforms.
 
 - The window is frameless; `TitleBar` draws everything. Left to right: main menu, sidebar
   toggle, back/forward, plain breadcrumb (no hover background; the folder name is the page's
-  only `h1`), a separate pin button, activity, view toggle, sort, window controls.
+  only `h1`), activity, view toggle, sort, window controls. There is no pin button for now
+  (hidden 2026-12-06 until it has a better place); pinning still works from the sidebar.
 - There is **no "up one folder" button** (the breadcrumb covers it), **no Kova logo**, **no
   second title row**, and **no bottom status bar**.
 - Transient state (selection count, background work, live-update failure) appears only in the
@@ -319,8 +321,21 @@ is not verified to cover native pinch on those platforms.
 - Every enabled interactive control (buttons, menu items, links, sliders) shows a pointer
   cursor. This is a base rule in `src/styles/theme.css`; disabled controls keep the arrow.
   Do not give menu items `cursor-default`.
-- Breadcrumb separators are nudged 1px down for optical alignment, and every crumb has the same
-  horizontal padding so the rhythm is even.
+- Breadcrumb separators are a text slash `/` at 60% of the muted colour (changed 2026-12-06; they
+  were thin chevrons, nudged down to sit on the lowercase letters). Being a glyph it lines up with
+  the names with no nudging. Every crumb has the same horizontal padding so the rhythm is even.
+  Outside the home folder the root is written `/` and has no separator after it (`/ mnt / media`).
+- The breadcrumb takes the free width of the bar and fits itself to it (changed 2026-12-06).
+  A folder name longer than 160 px is cut with an ellipsis (the last segment, 320 px). When the
+  whole path still does not fit, the folders in the middle fold into a `…` button, as in file
+  managers: the first segment (Home or `/`) and the last always stay, and as much of the end of
+  the path as fits is shown after the `…`. The button opens a menu of the folded folders in path
+  order; choosing one opens it. The tooltip of every segment is its full path. Widths are
+  estimated from the character count (`src/lib/breadcrumb-fit.ts`), slightly generously, so a
+  path folds a little early rather than late. With the viewer open, the photo's file name is the
+  last segment (`aria-current`, in place of the folder heading; the viewer's toolbar shows no
+  name of its own), after the crumbs of its folder, and it follows as you step through photos.
+  The folder's own crumb closes the viewer; the others open that folder.
 
 ## Motion
 

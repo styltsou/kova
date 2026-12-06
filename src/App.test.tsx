@@ -557,8 +557,8 @@ describe("application shell", () => {
     expect(chooseFolder).toHaveBeenCalled();
   });
 
-  it("has a single top bar: folder name and pin live in the header, no second title row", async () => {
-    const user = renderApp();
+  it("has a single top bar: the folder name lives in the header, with no pin button and no second title row", async () => {
+    renderApp();
     await findHeading("Pictures");
 
     const header = screen.getByRole("banner");
@@ -566,9 +566,84 @@ describe("application shell", () => {
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
     expect(screen.queryByText("Kova")).not.toBeInTheDocument();
 
-    await user.click(within(header).getByRole("button", { name: "Pin this folder" }));
-    expect(useUIStore.getState().pinnedFolders).toEqual([data.pictures]);
-    expect(within(header).getByRole("button", { name: "Unpin this folder" })).toBeInTheDocument();
+    // The pin button is hidden until it has a new place; pinning still works from the sidebar.
+    expect(within(header).queryByRole("button", { name: /pin this folder/i })).toBeNull();
+  });
+
+  describe("a long breadcrumb", () => {
+    const deep = "/home/user/Pictures/Family holidays/Summer in the mountains/Day trips/Lake";
+
+    // jsdom has no layout: give the breadcrumb a width so the app can decide what fits.
+    let widthSpy: { mockRestore: () => void } | null = null;
+    function narrowBreadcrumb(width: number) {
+      widthSpy = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(function (
+        this: HTMLElement,
+      ) {
+        return this.getAttribute("aria-label") === "Breadcrumb" ? width : 0;
+      });
+    }
+
+    function openDeepFolder() {
+      useUIStore.setState({ currentFolder: deep, history: [deep], historyIndex: 0 });
+      return renderApp();
+    }
+
+    // Empty folders for every segment the tests can land on.
+    const outside = "/mnt/media";
+    const shown = [deep, `${data.pictures}/Family holidays`, outside];
+    beforeEach(() => {
+      for (const path of shown) data.listings[path] = { path, folders: [], images: [] };
+    });
+    afterEach(() => {
+      widthSpy?.mockRestore();
+      widthSpy = null;
+      for (const path of shown) delete data.listings[path];
+    });
+
+    it("folds the middle folders into a menu when the path does not fit", async () => {
+      narrowBreadcrumb(300);
+      const user = openDeepFolder();
+
+      const breadcrumb = await screen.findByRole("navigation", { name: "Breadcrumb" });
+      expect(await within(breadcrumb).findByRole("button", { name: "Home" })).toBeInTheDocument();
+      expect(
+        within(breadcrumb).getByRole("heading", { level: 1, name: "Lake" }),
+      ).toBeInTheDocument();
+      expect(within(breadcrumb).queryByRole("button", { name: "Family holidays" })).toBeNull();
+
+      await user.click(
+        within(breadcrumb).getByRole("button", { name: /^Show \d+ more folders?$/ }),
+      );
+      const item = await screen.findByRole("menuitem", { name: "Family holidays" });
+      expect(item).toBeInTheDocument();
+      expect(screen.queryByRole("menuitem", { name: "Lake" })).toBeNull();
+
+      await user.click(item);
+      expect(
+        await screen.findByRole("heading", { level: 1, name: "Family holidays" }),
+      ).toBeInTheDocument();
+    });
+
+    it("writes a path outside the home folder from the root without a doubled slash", async () => {
+      useUIStore.setState({ currentFolder: outside, history: [outside], historyIndex: 0 });
+      renderApp();
+
+      const breadcrumb = await screen.findByRole("navigation", { name: "Breadcrumb" });
+      expect(await within(breadcrumb).findByRole("button", { name: "/" })).toBeInTheDocument();
+      expect(breadcrumb).toHaveTextContent("/mnt/media");
+      expect(breadcrumb.textContent).not.toContain("//");
+    });
+
+    it("shows every folder when there is room", async () => {
+      narrowBreadcrumb(900);
+      openDeepFolder();
+
+      const breadcrumb = await screen.findByRole("navigation", { name: "Breadcrumb" });
+      expect(
+        within(breadcrumb).getByRole("button", { name: "Family holidays" }),
+      ).toBeInTheDocument();
+      expect(within(breadcrumb).queryByRole("button", { name: /more folders?$/ })).toBeNull();
+    });
   });
 
   it("caps the first paint of a huge folder until the grid can virtualize", async () => {
@@ -682,6 +757,36 @@ describe("viewer", () => {
     const image = within(viewer).getByRole("img", { name: "IMG_2.jpg" });
     expect(image.getAttribute("src")).toMatch(/^media:\/\/localhost\/[\w-]+\?v=3000$/);
     expect(within(viewer).getByText("2 / 3")).toBeInTheDocument();
+  });
+
+  it("names the open photo in the title bar's breadcrumb", async () => {
+    await openFirstPhoto();
+
+    const breadcrumb = screen.getByRole("navigation", { name: "Breadcrumb" });
+    expect(within(breadcrumb).getByRole("button", { name: "Home" })).toBeInTheDocument();
+    expect(within(breadcrumb).getByRole("button", { name: "Pictures" })).toBeInTheDocument();
+    expect(within(breadcrumb).getByText("IMG_2.jpg")).toHaveAttribute("aria-current", "page");
+  });
+
+  it("follows the breadcrumb as the photo changes", async () => {
+    const { user } = await openFirstPhoto();
+
+    await user.keyboard("{ArrowRight}");
+
+    await screen.findByRole("dialog", { name: "Viewing IMG_10.jpg" });
+    const breadcrumb = screen.getByRole("navigation", { name: "Breadcrumb" });
+    expect(within(breadcrumb).getByText("IMG_10.jpg")).toHaveAttribute("aria-current", "page");
+    expect(within(breadcrumb).queryByText("IMG_2.jpg")).toBeNull();
+  });
+
+  it("closes the viewer from the breadcrumb's folder", async () => {
+    const { user } = await openFirstPhoto();
+
+    const breadcrumb = screen.getByRole("navigation", { name: "Breadcrumb" });
+    await user.click(within(breadcrumb).getByRole("button", { name: "Pictures" }));
+
+    await findHeading("Pictures");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
   it("zooms the photo in and out with the scroll wheel", async () => {
@@ -1551,7 +1656,9 @@ describe("open with", () => {
     renderApp();
 
     expect(await screen.findByRole("dialog", { name: "Viewing shot.png" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { level: 1, name: "Screenshots" })).toBeInTheDocument();
+    const breadcrumb = screen.getByRole("navigation", { name: "Breadcrumb" });
+    expect(within(breadcrumb).getByRole("button", { name: "Screenshots" })).toBeInTheDocument();
+    expect(within(breadcrumb).getByText("shot.png")).toHaveAttribute("aria-current", "page");
   });
 
   it("opens just the folder when launched with a folder", async () => {

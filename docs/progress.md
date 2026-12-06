@@ -222,6 +222,21 @@ counts already did. The design was prototyped in a plain browser page before the
       a folder of many videos natively: every video tile now has an always-on backdrop blur. The
       fallback is a more opaque pill without blur.
 
+## Breadcrumb (2026-12-06, requested by the human)
+
+- [x] The viewer's file name moved into the title bar's breadcrumb as its last segment; the
+      viewer toolbar no longer shows it. Long segments are cut with an ellipsis and a long path
+      folds its middle into a `…` menu (`src/app/Breadcrumb.tsx`, `src/lib/breadcrumb-fit.ts`,
+      tests in `breadcrumb-fit.test.ts` and `App.test.tsx`).
+- [x] The title bar's pin button is hidden until the human picks a new place for it. The store's
+      `togglePinned` and the sidebar's Pinned section are unchanged; to bring the button back,
+      render it from `Breadcrumb`'s neighbour in `TitleBar`.
+- [ ] Not yet checked in the native window: the real text widths against the estimate (the
+      layout was checked against Geist in a browser and never overflowed except where the last
+      segment alone is wider than the bar), and the `…` menu's look and keyboard use.
+- [ ] While the viewer is open there is no `h1` (the dialog has its own label and the grid under
+      it is inert); check a screen reader announces the file name from the breadcrumb.
+
 ## UI polish (human review, 2026-12-02)
 
 - [x] Grid outer padding 16px → 10px, equal to the sidebar's inner gutter on all four sides
