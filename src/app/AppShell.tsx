@@ -48,6 +48,8 @@ export function AppShell() {
   const sortKey = useUIStore((state) => state.sortKey);
   const sortDirection = useUIStore((state) => state.sortDirection);
   const viewerPath = useUIStore((state) => state.viewerPath);
+  // The title bar's slot for the open photo's tools; the viewer renders into it.
+  const [viewerTools, setViewerTools] = useState<HTMLElement | null>(null);
   const pendingOpenPath = useUIStore((state) => state.pendingOpenPath);
 
   const sort = useMemo<SortOptions>(
@@ -217,6 +219,7 @@ export function AppShell() {
       )}
     >
       <TitleBar
+        viewerToolsRef={setViewerTools}
         currentFolder={currentFolder}
         home={home}
         maximized={windowState.maximized}
@@ -275,7 +278,12 @@ export function AppShell() {
 
         {viewerPath ? (
           <Suspense fallback={null}>
-            <Viewer path={viewerPath} images={viewerImages} metadata={metadata} />
+            <Viewer
+              path={viewerPath}
+              images={viewerImages}
+              metadata={metadata}
+              toolsSlot={viewerTools}
+            />
           </Suspense>
         ) : null}
       </div>

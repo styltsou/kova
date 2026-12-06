@@ -756,7 +756,6 @@ describe("viewer", () => {
 
     const image = within(viewer).getByRole("img", { name: "IMG_2.jpg" });
     expect(image.getAttribute("src")).toMatch(/^media:\/\/localhost\/[\w-]+\?v=3000$/);
-    expect(within(viewer).getByText("2 / 3")).toBeInTheDocument();
   });
 
   it("names the open photo in the title bar's breadcrumb", async () => {
@@ -766,6 +765,77 @@ describe("viewer", () => {
     expect(within(breadcrumb).getByRole("button", { name: "Home" })).toBeInTheDocument();
     expect(within(breadcrumb).getByRole("button", { name: "Pictures" })).toBeInTheDocument();
     expect(within(breadcrumb).getByText("IMG_2.jpg")).toHaveAttribute("aria-current", "page");
+  });
+
+  it("turns the title bar into the photo's: its tools instead of the view switch and sort", async () => {
+    const { user } = await openFirstPhoto();
+    const header = screen.getByRole("banner");
+
+    expect(screen.queryByRole("group", { name: "View" })).toBeNull();
+    expect(within(header).queryByRole("button", { name: /^Sort photos/ })).toBeNull();
+    for (const name of ["Rotate left", "Rotate right", "Edit", "Image info"]) {
+      expect(within(header).getByRole("button", { name })).toBeInTheDocument();
+    }
+    // Back to grid stays on the photo, top left.
+    expect(within(header).queryByRole("button", { name: "Back to grid" })).toBeNull();
+
+    await user.keyboard("{Escape}");
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(screen.getByRole("group", { name: "View" })).toBeInTheDocument();
+    expect(within(header).queryByRole("button", { name: "Rotate left" })).toBeNull();
+  });
+
+  it("opens the info panel from the title bar's info button", async () => {
+    const { user, viewer } = await openFirstPhoto();
+    const info = screen.getByRole("button", { name: "Image info" });
+    const panel = within(viewer).getByLabelText("Image info", { selector: "aside" });
+    expect(info).toHaveAttribute("aria-pressed", "false");
+    expect(panel).toHaveAttribute("inert");
+
+    await user.click(info);
+
+    expect(info).toHaveAttribute("aria-pressed", "true");
+    expect(panel).not.toHaveAttribute("inert");
+  });
+
+  it("gathers the zoom controls on one island, with no fit button", async () => {
+    const { viewer } = await openFirstPhoto();
+
+    const island = within(viewer).getByRole("group", { name: "Zoom" });
+    expect(within(island).getByRole("button", { name: "Zoom out" })).toBeInTheDocument();
+    expect(within(island).getByRole("button", { name: "Zoom in" })).toBeInTheDocument();
+    expect(within(island).getByLabelText("Zoom level")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Fit to window" })).toBeNull();
+  });
+
+  // The photo counter ("2 / 3") is disabled on purpose, not removed: see the note in `Viewer.tsx`.
+  // If it comes back, so does an assertion here that it shows the photo's place in the folder.
+  it("shows no photo counter for now", async () => {
+    const { viewer } = await openFirstPhoto();
+
+    expect(within(viewer).queryByText("2 / 3")).toBeNull();
+  });
+
+  it("moves the Next arrow and the zoom island out of the way of the info card", async () => {
+    const { user, viewer } = await openFirstPhoto();
+    const next = within(viewer).getByRole("button", { name: "Next image" });
+    const island = within(viewer).getByRole("group", { name: "Zoom" });
+    // jsdom has no layout, so the shift is checked as the class that carries it.
+    const shifted = (element: HTMLElement) => element.className.includes("-translate-x-[20.75rem]");
+    expect(shifted(next)).toBe(false);
+    expect(shifted(island)).toBe(false);
+
+    await user.click(screen.getByRole("button", { name: "Image info" }));
+
+    expect(shifted(next)).toBe(true);
+    expect(shifted(island)).toBe(true);
+    // The arrow on the left has nothing to dodge.
+    expect(shifted(within(viewer).getByRole("button", { name: "Previous image" }))).toBe(false);
+
+    await user.click(screen.getByRole("button", { name: "Image info" }));
+
+    expect(shifted(next)).toBe(false);
   });
 
   it("follows the breadcrumb as the photo changes", async () => {
@@ -1179,10 +1249,12 @@ describe("trash and undo", () => {
     expect(await screen.findByRole("dialog", { name: "Viewing IMG_2.jpg" })).toBeInTheDocument();
   });
 
-  it("has a Move to Trash button on the viewer toolbar", async () => {
+  it("has no Trash button in the viewer: the Delete key does it", async () => {
     const user = await openViewerOn(/^beach\.jpg/, "Viewing beach.jpg");
 
-    await user.click(screen.getByRole("button", { name: "Move to Trash" }));
+    expect(screen.queryByRole("button", { name: "Move to Trash" })).toBeNull();
+
+    await user.keyboard("{Delete}");
 
     await waitFor(() => expect(trashImages).toHaveBeenCalledWith([beach]));
   });

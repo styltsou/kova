@@ -22,6 +22,7 @@ import {
   ZoomOut,
 } from "lucide-react";
 import { Breadcrumb } from "@/app/Breadcrumb";
+import { iconButton, plainIconButton } from "@/components/shared/title-bar-button";
 import { SidebarToggleIcon } from "@/components/shared/sidebar-toggle-icon";
 import { SegmentedControl } from "@/components/shared/segmented-control";
 import {
@@ -62,6 +63,8 @@ interface TitleBarProps {
   maximized: boolean;
   activity: ReactNode;
   onOpenFolder: () => void;
+  /** Where the viewer puts its own tools while a photo is open. */
+  viewerToolsRef: (node: HTMLElement | null) => void;
 }
 
 function isSortKey(value: string): value is SortKey {
@@ -78,24 +81,13 @@ const VIEW_OPTIONS: Array<{
   { value: "allPhotos", label: "All photos", shortcut: "Ctrl 2", icon: Images },
 ];
 
-const plainIconButton = cn(
-  "inline-flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground outline-none transition-colors",
-  "hover:bg-foreground/[0.07] hover:text-foreground active:bg-foreground/[0.12]",
-  "focus-visible:ring-2 focus-visible:ring-ring/60 disabled:pointer-events-none disabled:opacity-35",
-  "[&_svg]:size-4",
-);
-// Open menus highlight their trigger; the sidebar toggle shows its state in its icon instead.
-const iconButton = cn(
-  plainIconButton,
-  "aria-expanded:bg-foreground/[0.07] aria-expanded:text-foreground",
-);
-
 export function TitleBar({
   currentFolder,
   home,
   maximized,
   activity,
   onOpenFolder,
+  viewerToolsRef,
 }: TitleBarProps) {
   const queryClient = useQueryClient();
   const sidebarCollapsed = useUIStore((state) => state.sidebarCollapsed);
@@ -150,7 +142,7 @@ export function TitleBar({
   return (
     <header
       onMouseDown={handleMouseDown}
-      className="relative z-30 flex h-11 shrink-0 items-center gap-0.5 border-b border-border/60 bg-gradient-to-b from-background to-muted/30 pl-1.5 pr-1 select-none"
+      className="relative z-30 flex h-11 shrink-0 items-center gap-0.5 border-b border-border/60 bg-background pl-1.5 pr-1 select-none"
     >
       <DropdownMenu>
         <Tip label="Main menu">
@@ -292,62 +284,70 @@ export function TitleBar({
 
       {activity}
 
-      <SegmentedControl
-        className="mx-1"
-        ariaLabel="View"
-        value={viewMode}
-        options={VIEW_OPTIONS}
-        onValueChange={setViewMode}
-      />
+      {viewerPath !== null ? (
+        // With a photo open the bar is about that photo: the view switch and sort belong to the
+        // grid. The viewer fills this slot with its tools (rotate, edit, info, back to grid).
+        <div ref={viewerToolsRef} className="mx-1 flex items-center gap-0.5" />
+      ) : (
+        <>
+          <SegmentedControl
+            className="mx-1"
+            ariaLabel="View"
+            value={viewMode}
+            options={VIEW_OPTIONS}
+            onValueChange={setViewMode}
+          />
 
-      <DropdownMenu>
-        <Tip label="Sort photos">
-          <DropdownMenuTrigger asChild>
-            <button
-              type="button"
-              aria-label={`Sort photos: ${sortOption.label}, ${directionLabel}`}
-              className={cn(iconButton, "w-auto gap-1.5 px-2 text-[13px]")}
-            >
-              <ArrowUpDown />
-              <span className="hidden xl:inline">{sortOption.label}</span>
-            </button>
-          </DropdownMenuTrigger>
-        </Tip>
-        <DropdownMenuContent align="end" className="w-56">
-          <DropdownMenuLabel>Sort by</DropdownMenuLabel>
-          <DropdownMenuRadioGroup
-            value={sortKey}
-            onValueChange={(value) => {
-              if (isSortKey(value)) setSortKey(value);
-            }}
-          >
-            {SORT_OPTIONS.map((option) => (
-              <DropdownMenuRadioItem key={option.value} value={option.value}>
-                {option.label}
-                <span className="ml-auto text-[11px] text-muted-foreground">
-                  {option.description}
-                </span>
-              </DropdownMenuRadioItem>
-            ))}
-          </DropdownMenuRadioGroup>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem onSelect={toggleSortDirection}>
-            <DirectionIcon className="size-3.5 text-muted-foreground" />
-            {directionLabel}
-          </DropdownMenuItem>
-          {allPhotos ? (
-            <>
-              <DropdownMenuSeparator />
-              <DropdownMenuCheckboxItem
-                checked={groupByFolder}
-                onCheckedChange={(checked) => setGroupByFolder(checked === true)}
+          <DropdownMenu>
+            <Tip label="Sort photos">
+              <DropdownMenuTrigger asChild>
+                <button
+                  type="button"
+                  aria-label={`Sort photos: ${sortOption.label}, ${directionLabel}`}
+                  className={cn(iconButton, "w-auto gap-1.5 px-2 text-[13px]")}
+                >
+                  <ArrowUpDown />
+                  <span className="hidden xl:inline">{sortOption.label}</span>
+                </button>
+              </DropdownMenuTrigger>
+            </Tip>
+            <DropdownMenuContent align="end" className="w-56">
+              <DropdownMenuLabel>Sort by</DropdownMenuLabel>
+              <DropdownMenuRadioGroup
+                value={sortKey}
+                onValueChange={(value) => {
+                  if (isSortKey(value)) setSortKey(value);
+                }}
               >
-                Group by folder
-              </DropdownMenuCheckboxItem>
-            </>
-          ) : null}
-        </DropdownMenuContent>
-      </DropdownMenu>
+                {SORT_OPTIONS.map((option) => (
+                  <DropdownMenuRadioItem key={option.value} value={option.value}>
+                    {option.label}
+                    <span className="ml-auto text-[11px] text-muted-foreground">
+                      {option.description}
+                    </span>
+                  </DropdownMenuRadioItem>
+                ))}
+              </DropdownMenuRadioGroup>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem onSelect={toggleSortDirection}>
+                <DirectionIcon className="size-3.5 text-muted-foreground" />
+                {directionLabel}
+              </DropdownMenuItem>
+              {allPhotos ? (
+                <>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuCheckboxItem
+                    checked={groupByFolder}
+                    onCheckedChange={(checked) => setGroupByFolder(checked === true)}
+                  >
+                    Group by folder
+                  </DropdownMenuCheckboxItem>
+                </>
+              ) : null}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </>
+      )}
 
       {native ? (
         <div className="ml-1 flex items-center gap-0.5 border-l border-border/60 pl-1.5">

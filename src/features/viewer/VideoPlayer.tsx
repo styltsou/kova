@@ -17,6 +17,7 @@ import {
 import { AnimatePresence, useReducedMotion } from "motion/react";
 import * as m from "motion/react-m";
 import { Tip } from "@/components/ui/tooltip";
+import { FLOATING_GLASS, GLASS } from "@/lib/glass";
 import { EASE_OUT } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { useUIStore } from "@/stores/ui-store";
@@ -397,7 +398,10 @@ export function VideoPlayer({ videoRef, controls, keysRef, children }: VideoPlay
                   transition: reduceMotion ? { duration: 0 } : ENTER,
                 }}
                 exit={reduceMotion ? undefined : { opacity: 0, scale: 0.94, transition: EXIT }}
-                className="flex size-16 items-center justify-center rounded-full bg-background/60 text-foreground shadow-lg ring-1 ring-foreground/10 backdrop-blur-md"
+                className={cn(
+                  FLOATING_GLASS,
+                  "flex size-16 items-center justify-center rounded-full text-foreground",
+                )}
               >
                 <PlayIcon
                   aria-hidden="true"
@@ -428,7 +432,8 @@ export function VideoPlayer({ videoRef, controls, keysRef, children }: VideoPlay
             animate={{ opacity: 1, scale: 1, transition: reduceMotion ? { duration: 0.1 } : ENTER }}
             exit={{ opacity: 0, transition: EXIT }}
             className={cn(
-              "pointer-events-none absolute top-1/2 z-20 flex -translate-y-1/2 flex-col items-center gap-1 rounded-full bg-background/60 px-5 py-4 text-foreground shadow-lg ring-1 ring-foreground/10 backdrop-blur-sm",
+              FLOATING_GLASS,
+              "pointer-events-none absolute top-1/2 z-20 flex -translate-y-1/2 flex-col items-center gap-1 rounded-full px-5 py-4 text-foreground",
               seekFeedback.direction === "back" ? "left-[12%]" : "right-[12%]",
             )}
           >
@@ -449,7 +454,9 @@ export function VideoPlayer({ videoRef, controls, keysRef, children }: VideoPlay
         onPointerDown={stop}
         onDoubleClick={stop}
         className={cn(
-          "absolute inset-x-0 bottom-0 z-30 flex flex-col gap-1 bg-gradient-to-t from-background/90 via-background/50 to-transparent px-3 pt-10 pb-3 text-foreground",
+          // A floating glass bar, inset like the viewer's other controls. No gradient strip.
+          FLOATING_GLASS,
+          "absolute inset-x-3 bottom-3 z-30 flex flex-col gap-1 rounded-2xl px-3 py-2 text-foreground",
           "transition-opacity duration-200 ease-out motion-reduce:transition-none",
           controls ? "opacity-100" : "pointer-events-none opacity-0",
         )}
@@ -459,7 +466,10 @@ export function VideoPlayer({ videoRef, controls, keysRef, children }: VideoPlay
             <div
               aria-hidden="true"
               data-testid="video-hover-time"
-              className="pointer-events-none absolute bottom-full z-40 mb-2 -translate-x-1/2 rounded-md bg-popover/90 px-2 py-1 text-xs font-medium text-popover-foreground tabular-nums shadow-lg ring-1 ring-foreground/10 backdrop-blur-md"
+              className={cn(
+                GLASS,
+                "pointer-events-none absolute bottom-full z-40 mb-2 -translate-x-1/2 rounded-md px-2 py-1 text-xs font-medium tabular-nums",
+              )}
               style={{ left: `${clamp(hover.percent, 0, 100)}%` }}
             >
               {formatTime(hover.seconds)}

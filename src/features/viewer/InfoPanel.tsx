@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { FolderSearch } from "lucide-react";
+import { GLASS } from "@/lib/glass";
 import { useToastStore } from "@/features/trash/toast-store";
 import { errorMessage, reveal } from "@/lib/bindings";
 import {
@@ -121,9 +122,12 @@ export function InfoPanel({
       onPointerDown={(event) => event.stopPropagation()}
       onDoubleClick={(event) => event.stopPropagation()}
       className={cn(
-        "absolute inset-y-0 right-0 z-10 w-80 max-w-full cursor-default overflow-y-auto border-l border-border bg-background/95 px-5 pb-6 pt-16 backdrop-blur",
+        // A floating card, inset from the edges like the viewer's other controls. Its width and
+        // inset are mirrored by `INFO_SHIFT` in `Viewer`, which moves the controls out of its way.
+        GLASS,
+        "absolute top-3 right-3 bottom-3 z-10 w-80 max-w-[calc(100%-1.5rem)] cursor-default overflow-y-auto rounded-xl px-5 py-5",
         "transition-transform duration-200 ease-out motion-reduce:transition-none",
-        open ? "translate-x-0" : "translate-x-full",
+        open ? "translate-x-0" : "translate-x-[calc(100%+1rem)]",
       )}
     >
       <h2 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">

@@ -6,6 +6,7 @@ import { thumbnailUrl, thumbnailBucket } from "@/lib/urls";
 import { HoverPreview } from "@/features/grid/HoverPreview";
 import type { PreviewPositionReader } from "@/features/grid/HoverPreview";
 import { SelectionCheck } from "@/features/grid/SelectionCheck";
+import { FLOATING_GLASS } from "@/lib/glass";
 import { cn } from "@/lib/utils";
 import { isVideoKind, type FileEntry, type ImageMeta } from "@/types/gallery";
 
@@ -16,11 +17,7 @@ import { isVideoKind, type FileEntry, type ImageMeta } from "@/types/gallery";
  * as visible. A thumbnail that fails every time shows "Preview unavailable".
  */
 /** Frosted glass, like the folder card's front: the name pill and the video duration badge. */
-const GLASS_PILL = cn(
-  "rounded-full bg-background/60 font-medium text-foreground backdrop-blur-md backdrop-saturate-150",
-  "shadow-[inset_0_1px_0_rgb(255_255_255/0.5),inset_0_0_0_1px_rgb(255_255_255/0.25),0_1px_3px_rgb(0_0_0/0.15)]",
-  "dark:shadow-[inset_0_1px_0_rgb(255_255_255/0.12),inset_0_0_0_1px_rgb(255_255_255/0.08),0_1px_3px_rgb(0_0_0/0.3)]",
-);
+const GLASS_PILL = cn("rounded-full font-medium text-foreground", FLOATING_GLASS);
 
 export const THUMBNAIL_RETRY_DELAYS_MS = [400, 1500] as const;
 

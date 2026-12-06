@@ -170,11 +170,34 @@ is not verified to cover native pinch on those platforms.
   bar so window controls stay usable. The photo's name is not drawn in the viewer: it is the
   last segment of the title bar's breadcrumb (see Window and title bar).
 - Fit by default; zoom 10%–800% (scroll wheel, Ctrl+wheel, trackpad pinch, `+`/`-`, double-click toggles fit and 100%, `0`
-  fits); zoom anchors at the pointer; drag pans.
+  fits); zoom anchors at the pointer; drag pans. There is no fit button.
 - Left/Right and Page Up/Down step with no wraparound; two neighbours each way are preloaded.
 - `I` toggles the info panel (file facts, and camera/lens/exposure when the file has EXIF).
-- Delete (or the toolbar button) moves the photo to Trash and carries on with the next photo,
-  else the previous, else returns to the grid. If the move fails the photo stays open. The toolbar hides after 2 s without pointer movement.
+- Delete moves the photo to Trash and carries on with the next photo, else the previous, else
+  returns to the grid. If the move fails the photo stays open. The viewer has no Trash button
+  (removed 2026-12-06); on a laptop without a Delete key it is Fn+Backspace.
+- The viewer draws no toolbar and no top fade (changed 2026-12-06). Its controls are:
+  - **In the title bar**, which is about the photo while it is open: the view switch and the sort
+    menu are replaced by Rotate left, Rotate right, Edit and Info (a toggle), in that order
+    (videos get Info only). They stay while the pointer rests, and
+    step aside for edit mode, which has its own header. The title bar's other controls (menu,
+    sidebar, back/forward, breadcrumb, activity, window controls) are unchanged.
+  - **Over the photo, in frosted glass** (`FLOATING_GLASS`, like the name pills): a round **Back
+    to grid** arrow at the top left, where it always was; for photos, one zoom island at the top
+    right with Zoom out, the zoom level and Zoom in; and the previous / next arrows. Their hover
+    is a 14% tint of the text colour (`FLOATING_GLASS_HOVER`), strong enough to show on any photo.
+  - Viewer errors ("This image can't be displayed", "no longer available", and the video one
+    above) are red-tinted glass cards (`ERROR_GLASS`, changed 2026-12-06) with a red icon, in the
+    same family as the controls. The app moves away from fade gradients.
+  - There is **no photo counter** (`2 / 14`) for now (2026-12-06). The glass pill is kept in
+    `Viewer.tsx`, commented out with a note for future agents, because the human may want it back:
+    do not delete it. To restore it, uncomment it and reinstate the counter assertions in
+    `src/App.test.tsx` (the test "shows no photo counter for now" says it should be absent).
+  - The **info panel** is a floating glass card (`GLASS`, as in menus), inset 12 px from the top,
+    right and bottom, 20 rem wide with rounded corners, not a full-height panel on the edge. While
+    it is open the zoom island and the Next arrow move left by 20.75 rem (its width, its inset and
+    a gap, `INFO_SHIFT`) so neither hides behind it; the Back and Previous arrows stay.
+  - The glass controls hide after 2 s without pointer movement and return on movement.
 - A double-click that opened the viewer must not also zoom it (first 500 ms ignored).
 
 ### Videos in the viewer
@@ -183,8 +206,10 @@ is not verified to cover native pinch on those platforms.
   sound**, at the volume and mute state used last time (stored as `videoVolume` / `videoMuted`).
   Only Kova's own controls change the stored volume; a volume the sound server restores for a
   new stream is put back to the stored one. The webview's built-in controls are off; Kova's own
-  **player bar** (ported from mnemee) shows and hides with the toolbar and spans the full width,
-  under the toolbar and the previous / next buttons, which stay clickable: a centre play button while paused, a scrubber with the buffered
+  **player bar** (ported from mnemee) shows and hides with the glass controls. It is a floating
+  glass bar (`FLOATING_GLASS`) inset 12 px from the left, right and bottom, with no gradient strip,
+  and the centre play button and the seek feedback are the same glass (changed 2026-12-06). It lies
+  under the previous / next buttons, which stay clickable: a centre play button while paused, a scrubber with the buffered
   range and the time under the pointer, elapsed / total time (click to flip to time remaining),
   back 10 s / play / forward 10 s, mute with a volume slider, and fullscreen of the player
   itself. Clicking the picture plays or pauses. A buffering spinner appears only after 180 ms of
@@ -202,7 +227,8 @@ is not verified to cover native pinch on those platforms.
   decoder is freed at once. Neighbouring videos are never preloaded.
 - A hover preview that was clicked leaves `videoResume`; the viewer seeks to it once and clears it.
 - If the video errors, or nothing plays within 5 s, the thumbnail stays with "This video can't be
-  played here" and an **Open in default app** button (`open_default`, supported media files only).
+  played here" and an **Open in default app** button (`open_default`, supported media files only),
+  on a red-tinted glass card at the bottom (`ERROR_GLASS`), not a gradient strip.
 - The info panel shows duration, dimensions, codec and recording date, and no camera block.
 
 ## Speed and loading
@@ -236,6 +262,8 @@ is not verified to cover native pinch on those platforms.
   toggle, back/forward, plain breadcrumb (no hover background; the folder name is the page's
   only `h1`), activity, view toggle, sort, window controls. There is no pin button for now
   (hidden 2026-12-06 until it has a better place); pinning still works from the sidebar.
+- The title bar is one flat `background` colour (changed 2026-12-06; it was a gradient down to a
+  slightly darker tint), with its hairline border below.
 - There is **no "up one folder" button** (the breadcrumb covers it), **no Kova logo**, **no
   second title row**, and **no bottom status bar**.
 - Transient state (selection count, background work, live-update failure) appears only in the
@@ -333,8 +361,8 @@ is not verified to cover native pinch on those platforms.
   order; choosing one opens it. The tooltip of every segment is its full path. Widths are
   estimated from the character count (`src/lib/breadcrumb-fit.ts`), slightly generously, so a
   path folds a little early rather than late. With the viewer open, the photo's file name is the
-  last segment (`aria-current`, in place of the folder heading; the viewer's toolbar shows no
-  name of its own), after the crumbs of its folder, and it follows as you step through photos.
+  last segment (`aria-current`, in place of the folder heading; the viewer shows no name of its
+  own), after the crumbs of its folder, and it follows as you step through photos.
   The folder's own crumb closes the viewer; the others open that folder.
 
 ## Motion

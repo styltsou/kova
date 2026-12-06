@@ -237,6 +237,34 @@ counts already did. The design was prototyped in a plain browser page before the
 - [ ] While the viewer is open there is no `h1` (the dialog has its own label and the grid under
       it is inert); check a screen reader announces the file name from the breadcrumb.
 
+## Viewer chrome (2026-12-06, requested by the human)
+
+- [x] The viewer's top bar and fade are gone. The title bar becomes contextual while a photo is
+      open: no view switch or sort, but Rotate left/right, Edit and Info (the viewer portals them
+      into a slot the title bar provides, `viewerToolsRef`). The `n / total` counter is disabled
+      (kept commented out in `Viewer.tsx` for the human to bring back if wanted). Zoom out / level
+      / in sit on one glass island at the top right, Back to grid is a glass arrow at the top left
+      again, and the arrows are glass too (`FLOATING_GLASS` in `src/lib/glass.ts`, shared with the
+      name pills). The info panel is a floating glass card, and the island and Next arrow move out
+      of its way (the Next arrow used to hide behind the panel). The Trash button and the fit
+      button are removed; Delete and `0` still work.
+- [x] The viewer dialog no longer says `aria-modal`: its tools now live in the title bar, outside
+      its DOM, and the grid under it is `inert` anyway.
+- [ ] Not yet checked in the native window: how the glass pills look over real photos (light and
+      dark, very bright and very dark pictures), the island's move when the info panel opens, and
+      that the title-bar tools are reachable by keyboard (Tab) and by a screen reader.
+- [x] The video player is glass too: the bar floats inset from the edges instead of a gradient
+      strip, and the centre play button and seek feedback use `FLOATING_GLASS`; the scrubber's
+      time bubble uses the menu glass. Not yet checked natively: the bar over bright and dark
+      video frames, and the scrubber's time bubble above it.
+- [x] Errors in the viewer are red-tinted glass instead of a gradient strip or a plain block
+      (`ERROR_GLASS` in `src/lib/glass.ts`): the video "can't be played here" card (floating at
+      the bottom, in the player bar's place) and the image "can't be displayed" / "no longer
+      available" card. The tint is the 14% in `ERROR_GLASS` if it should be quieter or louder.
+- Direction (human, 2026-12-06): move away from fade gradients in general. The title bar is now
+  one flat colour. Left on purpose: the folder card's glass front (glass that is clearer at the
+  top). Say if it should go too.
+
 ## UI polish (human review, 2026-12-02)
 
 - [x] Grid outer padding 16px → 10px, equal to the sidebar's inner gutter on all four sides

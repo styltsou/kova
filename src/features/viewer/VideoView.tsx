@@ -3,6 +3,7 @@ import type { RefObject } from "react";
 import { ExternalLink, VideoOff } from "lucide-react";
 import { useToastStore } from "@/features/trash/toast-store";
 import { errorMessage, openDefault } from "@/lib/bindings";
+import { ERROR_GLASS } from "@/lib/glass";
 import { videoUrl } from "@/lib/urls";
 import { canPlayVideo } from "@/lib/video";
 import { invalidateVideoBaseUrl, videoBaseUrl } from "@/lib/video-server";
@@ -173,7 +174,8 @@ export function VideoView({
               setPlaying(true);
             }}
             onVolumeChange={(event) => {
-              if (performance.now() < pinVolumeUntil.current) applyStoredVolume(event.currentTarget);
+              if (performance.now() < pinVolumeUntil.current)
+                applyStoredVolume(event.currentTarget);
             }}
             onError={handleError}
             onDoubleClick={(event) => event.preventDefault()}
@@ -186,11 +188,15 @@ export function VideoView({
         </VideoPlayer>
       ) : null}
       {failed ? (
+        // A red-tinted glass card at the bottom, like the player bar it takes the place of.
         <div
           role="alert"
-          className="absolute inset-x-0 bottom-0 flex flex-col items-center gap-2 bg-gradient-to-t from-background via-background/90 to-transparent px-6 pb-8 pt-16 text-center"
+          className={cn(
+            ERROR_GLASS,
+            "absolute inset-x-3 bottom-3 mx-auto flex max-w-sm flex-col items-center gap-2 rounded-2xl px-6 py-5 text-center",
+          )}
         >
-          <span className="flex size-9 items-center justify-center rounded-full bg-muted text-muted-foreground">
+          <span className="flex size-9 items-center justify-center rounded-full bg-destructive/15 text-destructive">
             <VideoOff className="size-4" aria-hidden="true" />
           </span>
           <h2 className="text-sm font-medium">This video can't be played here</h2>
@@ -199,7 +205,7 @@ export function VideoView({
             onClick={openInDefaultApp}
             onPointerDown={(event) => event.stopPropagation()}
             onDoubleClick={(event) => event.stopPropagation()}
-            className="inline-flex h-7 items-center gap-1.5 rounded-md border border-border px-2.5 text-xs font-medium hover:bg-muted"
+            className="inline-flex h-7 items-center gap-1.5 rounded-md border border-foreground/15 px-2.5 text-xs font-medium transition-colors hover:bg-foreground/10 focus-visible:ring-2 focus-visible:ring-ring outline-none"
           >
             <ExternalLink className="size-3.5" aria-hidden="true" />
             Open in default app
