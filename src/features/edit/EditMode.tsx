@@ -42,6 +42,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useElementSize } from "@/hooks/use-element-size";
+import { FLOATING_GLASS, FLOATING_GLASS_HOVER } from "@/lib/glass";
 import { mediaUrl } from "@/lib/urls";
 import { cn } from "@/lib/utils";
 import { useUIStore } from "@/stores/ui-store";
@@ -271,21 +272,32 @@ export function EditMode({ entry, onExit }: EditModeProps) {
 
   return (
     <div className="absolute inset-0 z-40 flex flex-col bg-background text-foreground animate-in fade-in duration-200 ease-out motion-reduce:animate-none">
-      <div className="flex h-12 shrink-0 items-center gap-2 border-b border-border/60 px-3">
+      <div className="flex h-14 shrink-0 items-center gap-2 px-3">
         <div className="min-w-0 flex-1">
-          <p className="truncate text-[13px] font-medium" title={entry.name}>
-            {entry.name}
-          </p>
-          <p className="text-[11px] text-muted-foreground">
-            Editing · nothing changes until you save
-          </p>
+          <div
+            className={cn(
+              FLOATING_GLASS,
+              "inline-flex max-w-full flex-col rounded-2xl px-4 py-1.5 text-foreground",
+            )}
+          >
+            <p className="truncate text-[13px] leading-[18px] font-medium" title={entry.name}>
+              {entry.name}
+            </p>
+            <p className="truncate text-[11px] leading-4 text-muted-foreground">
+              Editing · nothing changes until you save
+            </p>
+          </div>
         </div>
 
         <button
           type="button"
           onClick={cancel}
           disabled={session.saving}
-          className="inline-flex h-8 items-center gap-1.5 rounded-md px-3 text-[13px] text-muted-foreground outline-none transition-colors hover:bg-foreground/[0.07] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60 disabled:opacity-40"
+          className={cn(
+            FLOATING_GLASS,
+            FLOATING_GLASS_HOVER,
+            "inline-flex h-9 items-center gap-1.5 rounded-full px-4 text-[13px] font-medium text-foreground outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40",
+          )}
         >
           <X className="size-4" aria-hidden="true" />
           Cancel
@@ -300,7 +312,7 @@ export function EditMode({ entry, onExit }: EditModeProps) {
               type="button"
               onClick={() => void save("replace")}
               disabled={!canSave}
-              className="inline-flex h-8 items-center gap-1.5 rounded-l-md bg-primary px-3.5 text-[13px] font-medium text-primary-foreground outline-none hover:bg-primary/85 focus-visible:ring-2 focus-visible:ring-ring/60 disabled:opacity-40"
+              className="inline-flex h-9 items-center gap-1.5 rounded-l-full bg-primary pr-3.5 pl-4.5 text-[13px] font-medium text-primary-foreground shadow-[0_1px_3px_rgb(0_0_0/0.2)] outline-none hover:bg-primary/85 focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40"
             >
               {session.saving ? (
                 <Loader2 className="size-4 animate-spin" aria-hidden="true" />
@@ -314,7 +326,7 @@ export function EditMode({ entry, onExit }: EditModeProps) {
                 type="button"
                 aria-label="More save options"
                 disabled={!canSave}
-                className="inline-flex h-8 w-7 items-center justify-center rounded-r-md border-l border-primary-foreground/25 bg-primary text-primary-foreground outline-none hover:bg-primary/85 focus-visible:ring-2 focus-visible:ring-ring/60 disabled:opacity-40"
+                className="inline-flex h-9 w-8 items-center justify-center rounded-r-full border-l border-primary-foreground/25 bg-primary text-primary-foreground shadow-[0_1px_3px_rgb(0_0_0/0.2)] outline-none hover:bg-primary/85 focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40"
               >
                 <ChevronDown className="size-4" aria-hidden="true" />
               </button>
@@ -384,79 +396,86 @@ export function EditMode({ entry, onExit }: EditModeProps) {
         </div>
       </div>
 
-      <div className="flex shrink-0 flex-wrap items-center justify-center gap-x-4 gap-y-2 border-t border-border/60 px-3 py-2">
-        <SegmentedControl
-          ariaLabel="Aspect ratio"
-          value={session.aspect}
-          options={ASPECT_PRESETS}
-          onValueChange={(aspect) => store.getState().setAspect(aspect)}
-          variant="label"
-        />
-
-        <div className="flex items-center gap-0.5">
-          <ToolButton
-            label="Rotate left"
-            shortcut="Shift R"
-            onClick={() => store.getState().apply("rotateCcw")}
-          >
-            <RotateCcw />
-          </ToolButton>
-          <ToolButton
-            label="Rotate right"
-            shortcut="R"
-            onClick={() => store.getState().apply("rotateCw")}
-          >
-            <RotateCw />
-          </ToolButton>
-          <ToolButton
-            label="Flip horizontal"
-            shortcut="H"
-            onClick={() => store.getState().apply("flipH")}
-          >
-            <FlipHorizontal2 />
-          </ToolButton>
-          <ToolButton
-            label="Flip vertical"
-            shortcut="V"
-            onClick={() => store.getState().apply("flipV")}
-          >
-            <FlipVertical2 />
-          </ToolButton>
-        </div>
-
-        <div className="flex items-center gap-0.5">
-          <ToolButton
-            label="Undo edit step"
-            shortcut="Ctrl Z"
-            disabled={session.past.length === 0}
-            onClick={() => store.getState().undo()}
-          >
-            <Undo2 />
-          </ToolButton>
-          <ToolButton
-            label="Redo edit step"
-            shortcut="Ctrl Shift Z"
-            disabled={session.future.length === 0}
-            onClick={() => store.getState().redo()}
-          >
-            <RedoDot />
-          </ToolButton>
-          <button
-            type="button"
-            onClick={() => store.getState().reset()}
-            disabled={!dirty && session.aspect === "free"}
-            className="ml-1 h-8 rounded-md px-2.5 text-[13px] text-muted-foreground outline-none transition-colors hover:bg-foreground/[0.07] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60 disabled:opacity-40"
-          >
-            Reset
-          </button>
-        </div>
-
-        <p
-          className="min-w-24 text-center text-[12px] tabular-nums text-muted-foreground"
-          aria-label="Output size"
+      <div className="flex shrink-0 justify-center px-3 pt-1 pb-3">
+        <div
+          className={cn(
+            FLOATING_GLASS,
+            "flex max-w-full flex-wrap items-center justify-center gap-x-4 gap-y-2 rounded-2xl px-3 py-2 text-foreground",
+          )}
         >
-          {output ? `${output.width} × ${output.height} px` : "Crop is too small"}
-        </p>
+          <SegmentedControl
+            ariaLabel="Aspect ratio"
+            value={session.aspect}
+            options={ASPECT_PRESETS}
+            onValueChange={(aspect) => store.getState().setAspect(aspect)}
+            variant="label"
+          />
+
+          <div className="flex items-center gap-0.5">
+            <ToolButton
+              label="Rotate left"
+              shortcut="Shift R"
+              onClick={() => store.getState().apply("rotateCcw")}
+            >
+              <RotateCcw />
+            </ToolButton>
+            <ToolButton
+              label="Rotate right"
+              shortcut="R"
+              onClick={() => store.getState().apply("rotateCw")}
+            >
+              <RotateCw />
+            </ToolButton>
+            <ToolButton
+              label="Flip horizontal"
+              shortcut="H"
+              onClick={() => store.getState().apply("flipH")}
+            >
+              <FlipHorizontal2 />
+            </ToolButton>
+            <ToolButton
+              label="Flip vertical"
+              shortcut="V"
+              onClick={() => store.getState().apply("flipV")}
+            >
+              <FlipVertical2 />
+            </ToolButton>
+          </div>
+
+          <div className="flex items-center gap-0.5">
+            <ToolButton
+              label="Undo edit step"
+              shortcut="Ctrl Z"
+              disabled={session.past.length === 0}
+              onClick={() => store.getState().undo()}
+            >
+              <Undo2 />
+            </ToolButton>
+            <ToolButton
+              label="Redo edit step"
+              shortcut="Ctrl Shift Z"
+              disabled={session.future.length === 0}
+              onClick={() => store.getState().redo()}
+            >
+              <RedoDot />
+            </ToolButton>
+            <button
+              type="button"
+              onClick={() => store.getState().reset()}
+              disabled={!dirty && session.aspect === "free"}
+              className="ml-1 h-8 rounded-full px-3 text-[13px] text-foreground/70 outline-none transition-colors hover:bg-foreground/10 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40"
+            >
+              Reset
+            </button>
+          </div>
+
+          <p
+            className="min-w-24 text-center text-[12px] tabular-nums text-muted-foreground"
+            aria-label="Output size"
+          >
+            {output ? `${output.width} × ${output.height} px` : "Crop is too small"}
+          </p>
+        </div>
       </div>
     </div>
   );
@@ -533,7 +552,7 @@ function ToolButton({
         aria-label={label}
         disabled={disabled}
         onClick={onClick}
-        className="inline-flex size-8 items-center justify-center rounded-md text-muted-foreground outline-none transition-colors hover:bg-foreground/[0.07] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60 disabled:pointer-events-none disabled:opacity-35 [&_svg]:size-4"
+        className="inline-flex size-8 items-center justify-center rounded-full text-foreground/70 outline-none transition-colors hover:bg-foreground/10 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-35 [&_svg]:size-4"
       >
         {children}
       </button>

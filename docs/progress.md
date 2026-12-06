@@ -261,6 +261,9 @@ counts already did. The design was prototyped in a plain browser page before the
       (`ERROR_GLASS` in `src/lib/glass.ts`): the video "can't be played here" card (floating at
       the bottom, in the player bar's place) and the image "can't be displayed" / "no longer
       available" card. The tint is the 14% in `ERROR_GLASS` if it should be quieter or louder.
+- [x] Edit mode restyled as glass (2026-12-06): glass name card, glass Cancel pill, solid pill
+      Save, one glass tool island; geometry and keys unchanged. Not yet checked natively: the
+      look over a real crop, and the island's wrapping on a narrow window.
 - Direction (human, 2026-12-06): move away from fade gradients in general. The title bar is now
   one flat colour. Left on purpose: the folder card's glass front (glass that is clearer at the
   top). Say if it should go too.

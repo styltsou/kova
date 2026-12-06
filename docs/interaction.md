@@ -401,6 +401,13 @@ touched by previewing.
   reaches the viewer or the grid while editing. Space is deliberately not bound to save: it would
   also activate a focused toolbar button.
 - The rule-of-thirds guides appear only while dragging the crop. The output size is always shown.
+- The edit chrome is glass, like the viewer's (changed 2026-12-06; it was two flat bordered
+  strips): the file name and "Editing · nothing changes until you save" on a glass card at the top
+  left, **Cancel** as a glass pill, **Save** (with its menu) as the one solid primary button, in
+  the same pill shape; and all the tools (aspect presets, rotate, flip, undo/redo, Reset and the
+  output size) gathered on one glass island at the bottom centre that wraps on a narrow window.
+  The layout and the keys are unchanged. The aspect control is the same segmented control as the
+  title bar's view switch, so it keeps its own shape.
 - **Save** replaces the original: the original goes to the Trash and the toast offers Undo for 6 s
   (Ctrl+Z later). **Save as copy** writes `name-edited.ext` (`-2`, `-3`, … if taken) and never
   overwrites anything; it is not undoable because nothing was lost.
