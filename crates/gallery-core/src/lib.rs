@@ -32,8 +32,8 @@ pub use media::{
 pub use memory::tune_allocator;
 pub use meta::{MetadataCache, load_metadata, load_metadata_with_progress, read_meta};
 pub use model::{
-    FileEntry, FolderEntry, FolderListing, FolderSummary, ImageMeta, MediaKind, SortDirection,
-    SortKey, SortOptions, SpecialDirs,
+    FOLDER_PREVIEW_LIMIT, FileEntry, FolderEntry, FolderListing, FolderSummary, ImageMeta,
+    MediaKind, SortDirection, SortKey, SortOptions, SpecialDirs,
 };
 pub use save::{
     Faults, RotateResult, SaveMode, SaveOutcome, SaveRequest, Stage, revert_replace, rotate_images,

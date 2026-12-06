@@ -1,13 +1,17 @@
-import type { MouseEvent } from "react";
-import { Folder } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { CSSProperties, MouseEvent } from "react";
 import { useFolderSummary } from "@/hooks/use-folder-summary";
 import { formatCount } from "@/lib/format";
+import { thumbnailBucket, thumbnailUrl } from "@/lib/urls";
 import { SelectionCheck } from "@/features/grid/SelectionCheck";
+import { THUMBNAIL_RETRY_DELAYS_MS } from "@/features/grid/ImageTile";
 import { cn } from "@/lib/utils";
-import type { FolderEntry } from "@/types/gallery";
+import { FOLDER_PREVIEW_LIMIT, type FileEntry, type FolderEntry } from "@/types/gallery";
 
 interface FolderTileProps {
   entry: FolderEntry;
+  /** Side of the (square) tile in CSS pixels; picks the preview thumbnails' bucket. */
+  tileSize: number;
   index: number;
   selected: boolean;
   selectionMode: boolean;
@@ -23,8 +27,51 @@ function describe(summary: { folderCount: number; imageCount: number }): string 
   return parts.length > 0 ? parts.join(" · ") : "Empty";
 }
 
+/**
+ * The folder's silhouette: back panel with its tab at the top left, in a 100 × 100 box stretched
+ * over the square tile. Drawn twice: filled as the back, and stroked over everything as the
+ * selection outline.
+ */
+const FOLDER_PATH =
+  "M0 5Q0 0 5 0L30 0C33 0 34.5 1.2 36 3.5L37.5 6C38.6 7.6 40 8.5 42.5 8.5L95 8.5Q100 8.5 100 13.5L100 95Q100 100 95 100L5 100Q0 100 0 95Z";
+
+/** Where one preview print stands in the folder and how it moves on hover. */
+interface PrintPlace {
+  /** Left and top edge, in percent of the tile. */
+  left: number;
+  top: number;
+  /** Tilt in degrees. */
+  tilt: number;
+  /** Hover lift, in percent of the print's own height. */
+  lift: number;
+  /** Hover delay in milliseconds, so the prints rise one after another. */
+  delay: number;
+}
+
+/**
+ * Print places per number of previews. The first print is in front; later ones fan out behind it
+ * to the right. Tilts stay small enough that no corner leaves the folder. On hover the middle
+ * print rises first and highest, the others a little less and a moment later.
+ */
+const FANS: Record<number, readonly PrintPlace[]> = {
+  1: [{ left: 27, top: 27, tilt: -2, lift: 8, delay: 0 }],
+  2: [
+    { left: 15, top: 28, tilt: -4, lift: 6, delay: 0 },
+    { left: 39, top: 25, tilt: 4, lift: 9, delay: 50 },
+  ],
+  3: [
+    { left: 8, top: 29, tilt: -5, lift: 6, delay: 45 },
+    { left: 27, top: 24, tilt: -1, lift: 11, delay: 0 },
+    { left: 46, top: 28, tilt: 4, lift: 7.5, delay: 90 },
+  ],
+};
+
+/** A print is about this share of the tile on its longer side; picks the thumbnail bucket. */
+const PRINT_SHARE = 0.5;
+
 export function FolderTile({
   entry,
+  tileSize,
   index,
   selected,
   selectionMode,
@@ -32,10 +79,11 @@ export function FolderTile({
   onClick,
 }: FolderTileProps) {
   const summary = useFolderSummary(entry.path).data;
+  const previews = summary?.previews.slice(0, FOLDER_PREVIEW_LIMIT) ?? [];
+  const fan = FANS[previews.length] ?? [];
   const empty = summary !== undefined && summary.imageCount === 0 && summary.folderCount === 0;
   // Quiet, not hidden. A selected folder is shown at full strength like any other.
   const dimmed = empty && !selected;
-  const dimClass = dimmed && "opacity-60 group-hover:opacity-100 group-focus-visible:opacity-100";
 
   return (
     <button
@@ -45,46 +93,163 @@ export function FolderTile({
       aria-pressed={selected}
       aria-label={`Folder ${entry.name}`}
       data-dimmed={dimmed || undefined}
+      data-folder-previews={previews.length > 0 ? previews.length : undefined}
       onClick={onClick}
       className={cn(
-        "group relative flex size-full select-none flex-col items-center justify-center gap-1.5 overflow-hidden rounded-tile px-2 text-center",
-        "outline-none transition-[background-color,box-shadow] focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
-        dimmed ? "bg-transparent hover:bg-muted/50" : "bg-muted/50 hover:bg-muted",
-        selected
-          ? "ring-2 ring-inset ring-kova-accent"
-          : "ring-1 ring-inset ring-black/5 hover:ring-black/20 dark:ring-white/5 dark:hover:ring-white/20",
+        // The folder is the whole tile. `@container`: its radii and the prints' corners scale with
+        // the tile (cqw).
+        "@container group relative block size-full select-none rounded-tile text-left",
+        "outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
       )}
     >
-      <Folder
-        className={cn(
-          "size-9 shrink-0 transition-[color,opacity]",
-          selected
-            ? "text-kova-accent"
-            : "text-muted-foreground/55 group-hover:text-muted-foreground",
-          dimClass,
-        )}
-        strokeWidth={1.5}
+      <span
         aria-hidden="true"
-      />
+        className={cn(
+          "absolute inset-0 transition-opacity",
+          dimmed && "opacity-55 group-hover:opacity-100 group-focus-visible:opacity-100",
+        )}
+      >
+        <svg
+          viewBox="0 0 100 100"
+          preserveAspectRatio="none"
+          className={cn(
+            "absolute inset-0 size-full transition-[fill]",
+            "fill-[color-mix(in_oklch,var(--foreground)_10%,var(--background))] group-hover:fill-[color-mix(in_oklch,var(--foreground)_14%,var(--background))]",
+            "dark:fill-[color-mix(in_oklch,var(--foreground)_15%,var(--background))] dark:group-hover:fill-[color-mix(in_oklch,var(--foreground)_20%,var(--background))]",
+          )}
+        >
+          <path d={FOLDER_PATH} />
+        </svg>
 
-      <span
-        className={cn(
-          "w-full truncate text-[11px] font-medium leading-4 text-foreground/80",
-          dimClass,
-        )}
-      >
-        {entry.name}
+        {previews.map((preview, slot) => {
+          const place = fan[slot];
+          if (!place) return null;
+          return (
+            <Print
+              key={preview.path}
+              entry={preview}
+              bucketSize={tileSize * PRINT_SHARE}
+              style={
+                {
+                  left: `${place.left}%`,
+                  top: `${place.top}%`,
+                  zIndex: 10 - slot,
+                  "--tilt": `${place.tilt}deg`,
+                  "--lift": `${place.lift}%`,
+                  "--delay": `${place.delay}ms`,
+                } as CSSProperties
+              }
+            />
+          );
+        })}
+
+        {/* The glass front: the lower half of each print shows through it, blurred. */}
+        <span
+          className={cn(
+            "absolute inset-x-0 bottom-0 z-20 flex h-[52%] flex-col justify-end rounded-[5cqw] px-[7cqw] pb-[6cqw]",
+            // Clearer at the top, where the prints show through; calmer behind the text.
+            "bg-linear-to-b from-background/50 to-background/80 to-70% backdrop-blur-[6px] backdrop-saturate-150",
+            "shadow-[inset_0_1px_0_rgb(255_255_255/0.7),inset_0_0_0_1px_rgb(0_0_0/0.06),0_-1px_4px_rgb(0_0_0/0.06)]",
+            "dark:shadow-[inset_0_1px_0_rgb(255_255_255/0.14),inset_0_0_0_1px_rgb(255_255_255/0.06),0_-1px_4px_rgb(0_0_0/0.3)]",
+          )}
+        >
+          <span className="truncate text-[13px] font-medium leading-[18px] text-foreground/90">
+            {entry.name}
+          </span>
+          <span className="min-h-4 truncate text-[11.5px] leading-4 tabular-nums text-muted-foreground">
+            {summary ? describe(summary) : null}
+          </span>
+        </span>
       </span>
-      <span
-        className={cn(
-          "-mt-1 min-h-4 w-full truncate text-[10px] leading-4 tabular-nums text-muted-foreground",
-          dimClass,
-        )}
-      >
-        {summary ? describe(summary) : null}
-      </span>
+
+      {selected ? (
+        <svg
+          aria-hidden="true"
+          data-testid="folder-selected-outline"
+          viewBox="0 0 100 100"
+          preserveAspectRatio="none"
+          className="pointer-events-none absolute inset-0 z-30 size-full overflow-visible fill-none stroke-kova-accent stroke-2"
+        >
+          <path d={FOLDER_PATH} vectorEffect="non-scaling-stroke" />
+        </svg>
+      ) : null}
 
       <SelectionCheck selected={selected} selectionMode={selectionMode} />
     </button>
+  );
+}
+
+/**
+ * One preview, as a print. It stays hidden until its thumbnail has loaded, retries like a
+ * grid tile, and if it keeps failing is left out.
+ */
+function Print({
+  entry,
+  bucketSize,
+  style,
+}: {
+  entry: FileEntry;
+  bucketSize: number;
+  style: CSSProperties;
+}) {
+  const src = thumbnailUrl(entry.path, entry.modifiedAtMs, thumbnailBucket(bucketSize));
+  const [status, setStatus] = useState<{ src: string; value: "loaded" | "failed" } | null>(null);
+  const loaded = status?.src === src && status.value === "loaded";
+  const failed = status?.src === src && status.value === "failed";
+  const [retry, setRetry] = useState<{ src: string; count: number } | null>(null);
+  const retries = retry?.src === src ? retry.count : 0;
+  const imgSrc = retries > 0 ? `${src}&retry=${retries}` : src;
+  const retryTimer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(retryTimer.current), []);
+
+  const imgRef = useCallback(
+    (img: HTMLImageElement | null) => {
+      if (img?.complete && img.naturalWidth > 0) setStatus({ src, value: "loaded" });
+    },
+    [src],
+  );
+
+  const handleError = () => {
+    const delay = THUMBNAIL_RETRY_DELAYS_MS[retries];
+    if (delay === undefined) {
+      setStatus({ src, value: "failed" });
+      return;
+    }
+    window.clearTimeout(retryTimer.current);
+    retryTimer.current = window.setTimeout(() => setRetry({ src, count: retries + 1 }), delay);
+  };
+
+  if (failed) return null;
+
+  return (
+    <span
+      style={style}
+      className={cn(
+        // No frame: the photo itself, rounded, on a soft shadow. Its own compositing layer, so the
+        // lift moves by sub-pixels instead of stepping, and the tilted edges stay smooth.
+        "absolute h-1/2 w-[46%] origin-bottom rounded-[3cqw] will-change-transform",
+        "shadow-[0_1px_2px_rgb(0_0_0/0.14),0_3px_8px_rgb(0_0_0/0.1)] dark:shadow-[0_1px_2px_rgb(0_0_0/0.4),0_3px_8px_rgb(0_0_0/0.3)]",
+        // `--tilt`, `--lift` and `--delay` come from the print's place in the fan. Hover motion uses
+        // plain `ease`; the stagger applies on the way up only, and all settle back together.
+        "[transform:rotate(var(--tilt))]",
+        "[transition:opacity_200ms_var(--ease-out),transform_180ms_ease]",
+        "motion-safe:group-hover:[transform:translateY(calc(var(--lift)*-1))_rotate(var(--tilt))]",
+        "motion-safe:group-hover:[transition:opacity_200ms_var(--ease-out),transform_240ms_ease_var(--delay)]",
+        loaded ? "opacity-100" : "opacity-0",
+      )}
+    >
+      <img
+        key={imgSrc}
+        ref={imgRef}
+        src={imgSrc}
+        alt=""
+        draggable={false}
+        decoding="async"
+        loading="lazy"
+        onLoad={() => setStatus({ src, value: "loaded" })}
+        onError={handleError}
+        className="size-full rounded-[3cqw] object-cover"
+      />
+    </span>
   );
 }

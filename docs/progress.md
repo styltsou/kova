@@ -4,7 +4,7 @@
 > Update it after every meaningful task. Do not mark a task complete unless its checks actually
 > ran and passed.
 
-Last updated: 2026-12-05
+Last updated: 2026-12-06
 
 ## Current milestone
 
@@ -198,6 +198,29 @@ Checks by hand, on each OS (Linux: not yet confirmed by the human; Windows and m
   not reach "ready" in the test window. Not reproduced in Folders view; check in the human's
   normal session.
 - [ ] Wave 5: T11 is measured on Linux; the per-OS checks remain (Platform follow-ups above).
+
+## Folder cards with previews (2026-12-06, requested by the human)
+
+Blueprint P1 "folder cover mosaics", drawn as a folder at the human's request: back panel with a
+tab filling the whole tile, up to three photos as tilted prints inside, and a frosted glass front over the lower half
+with the name and counts (rules in `docs/interaction.md`). `summarize_folder` (gallery-core) keeps
+the first three names in natural order while it counts, then stats only those, so previews cost no
+extra directory read. The `folder_summary` DTO carries them as `previews`; `FolderTile` loads
+them through `thumb://` at the small bucket. Mounted cards' preview files are added to the
+`set_visible` set so the queue neither starves nor cancels them. Trash already invalidates folder
+summaries; other changes inside a subfolder show after the summary's 30 s stale time, as the
+counts already did. The design was prototyped in a plain browser page before the port.
+
+- [x] Rust tests: natural order and limit, videos only without photos, no subfolders, hidden or
+      unsupported files, no symlinks. Frontend: preview card and empty card in `App.test.tsx`,
+      preview paths in `src/hooks/use-folder-summary.test.tsx`.
+- [ ] Not yet checked in the native window: the look in light and dark at small and large tile
+      sizes, a folder of clips only, and scroll smoothness with many folder cards on screen (each
+      glass front is a `backdrop-filter` blur; if WebKitGTK struggles, a more opaque front
+      without blur is the fallback).
+- [ ] Photo tiles' name pill and video badges are frosted glass too (2026-12-06). Check scrolling
+      a folder of many videos natively: every video tile now has an always-on backdrop blur. The
+      fallback is a more opaque pill without blur.
 
 ## UI polish (human review, 2026-12-02)
 

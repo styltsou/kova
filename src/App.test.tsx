@@ -154,8 +154,10 @@ vi.mock("@/lib/bindings", async (importOriginal) => {
       return listing;
     }),
     folderSummary: vi.fn(async (path: string) => {
-      if (path === data.screenshots) return { imageCount: 1, folderCount: 0 };
-      return { imageCount: 0, folderCount: 0 };
+      if (path === data.screenshots) {
+        return { imageCount: 1, folderCount: 0, previews: data.listings[path]?.images ?? [] };
+      }
+      return { imageCount: 0, folderCount: 0, previews: [] };
     }),
     imageDetails: vi.fn(async (path: string) =>
       path.endsWith("/IMG_2.jpg")
@@ -603,6 +605,30 @@ describe("application shell", () => {
     await user.keyboard("{/Control}");
 
     expect(blank).not.toHaveAttribute("data-dimmed");
+    // Selection outlines the folder's silhouette.
+    expect(within(blank).getByTestId("folder-selected-outline")).toBeInTheDocument();
+  });
+
+  it("shows a folder's photos as prints inside its card, with its name and counts", async () => {
+    useUIStore.setState({
+      currentFolder: "/home/user/Albums",
+      history: ["/home/user/Albums"],
+    });
+    renderApp();
+    await findHeading("Albums");
+    const full = screen.getByRole("button", { name: "Folder Screenshots" });
+    const blank = screen.getByRole("button", { name: "Folder Blank" });
+
+    await waitFor(() => expect(full).toHaveAttribute("data-folder-previews", "1"));
+    const preview = full.querySelector("img");
+    expect(preview?.getAttribute("src")).toMatch(/^thumb:\/\/localhost\/(256|512)\/.+\?v=500$/);
+    expect(full).toHaveTextContent("Screenshots");
+    expect(full).toHaveTextContent("1 photo");
+    expect(screen.queryByTestId("folder-selected-outline")).toBeNull();
+    // A folder with nothing to preview is an empty folder.
+    await waitFor(() => expect(blank).toHaveTextContent("Empty"));
+    expect(blank).not.toHaveAttribute("data-folder-previews");
+    expect(blank.querySelector("img")).toBeNull();
   });
 
   it("shows an empty state for a folder with no images or subfolders", async () => {

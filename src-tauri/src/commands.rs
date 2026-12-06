@@ -34,7 +34,8 @@ pub fn special_dirs() -> SpecialDirsDto {
     core_special_dirs().into()
 }
 
-/// Count the direct subfolders and photos of one folder, for its card in the grid.
+/// Count the direct subfolders and photos of one folder and pick the files its card in the grid
+/// previews.
 #[tauri::command]
 pub async fn folder_summary(path: String) -> ApiResult<FolderSummaryDto> {
     let folder = PathBuf::from(path);

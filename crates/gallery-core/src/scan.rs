@@ -1,11 +1,11 @@
-use std::fs;
+use std::fs::{self, Metadata};
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
 use crate::error::{CoreError, CoreResult};
 use crate::model::{
-    FileEntry, FolderEntry, FolderListing, FolderSummary, MediaKind, SortDirection, SortKey,
-    SortOptions, SpecialDirs,
+    FOLDER_PREVIEW_LIMIT, FileEntry, FolderEntry, FolderListing, FolderSummary, MediaKind,
+    SortDirection, SortKey, SortOptions, SpecialDirs,
 };
 
 /// Resolve platform-specific places. Missing places are omitted rather than created.
@@ -122,19 +122,11 @@ pub fn scan_folder(path: &Path, sort: SortOptions) -> CoreResult<FolderListing> 
         let Ok(metadata) = entry.metadata() else {
             continue;
         };
-        let size = metadata.len();
-        let modified_at_ms = metadata
-            .modified()
-            .ok()
-            .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
-            .map(|duration| duration.as_millis() as u64)
-            .unwrap_or(0);
-
         images.push(FileEntry {
             path: entry.path(),
             name,
-            size,
-            modified_at_ms,
+            size: metadata.len(),
+            modified_at_ms: modified_ms(&metadata),
             kind,
         });
     }
@@ -150,10 +142,16 @@ pub fn scan_folder(path: &Path, sort: SortOptions) -> CoreResult<FolderListing> 
 }
 
 /// Count the direct subfolders and supported images of `path` with the same rules as
-/// [`scan_folder`] (hidden entries and symlinks are skipped) but without reading metadata.
+/// [`scan_folder`] (hidden entries and symlinks are skipped) but without reading metadata, and
+/// pick the files its card previews.
+///
+/// Picking previews costs no extra directory read: the first names in natural order are kept
+/// while counting, and only those (at most [`FOLDER_PREVIEW_LIMIT`]) are stat'ed afterwards.
 pub fn summarize_folder(path: &Path) -> CoreResult<FolderSummary> {
     let canonical = canonicalize_directory(path)?;
     let mut summary = FolderSummary::default();
+    let mut photos = PreviewPicks::default();
+    let mut videos = PreviewPicks::default();
 
     for entry in fs::read_dir(&canonical)? {
         let Ok(entry) = entry else {
@@ -162,25 +160,84 @@ pub fn summarize_folder(path: &Path) -> CoreResult<FolderSummary> {
         let Ok(file_type) = entry.file_type() else {
             continue;
         };
-        if file_type.is_symlink() || entry.file_name().to_string_lossy().starts_with('.') {
+        let file_name = entry.file_name();
+        let name = file_name.to_string_lossy();
+        if file_type.is_symlink() || name.starts_with('.') {
             continue;
         }
 
         if file_type.is_dir() {
             summary.folders += 1;
-        } else if file_type.is_file()
-            && entry
-                .path()
-                .extension()
-                .and_then(|extension| extension.to_str())
-                .and_then(MediaKind::from_extension)
-                .is_some()
-        {
-            summary.images += 1;
+            continue;
         }
+        if !file_type.is_file() {
+            continue;
+        }
+        let Some(kind) = Path::new(&*name)
+            .extension()
+            .and_then(|extension| extension.to_str())
+            .and_then(MediaKind::from_extension)
+        else {
+            continue;
+        };
+
+        summary.images += 1;
+        let picks = if kind.is_video() {
+            &mut videos
+        } else {
+            &mut photos
+        };
+        picks.offer(&name, kind, || entry.path());
     }
 
+    let picks = if photos.0.is_empty() { videos } else { photos };
+    summary.previews = picks.into_entries();
     Ok(summary)
+}
+
+/// A folder's first files in natural name order, kept while its entries stream past.
+#[derive(Default)]
+struct PreviewPicks(Vec<(String, PathBuf, MediaKind)>);
+
+impl PreviewPicks {
+    /// Keep `name` if it is among the first [`FOLDER_PREVIEW_LIMIT`] so far. The path is only
+    /// built for a name that is kept.
+    fn offer(&mut self, name: &str, kind: MediaKind, path: impl FnOnce() -> PathBuf) {
+        let at = self
+            .0
+            .partition_point(|(kept, ..)| natural_name_order(kept, name).is_lt());
+        if at >= FOLDER_PREVIEW_LIMIT {
+            return;
+        }
+        self.0.insert(at, (name.to_string(), path(), kind));
+        self.0.truncate(FOLDER_PREVIEW_LIMIT);
+    }
+
+    /// Stat the kept files. One that vanished or turned into something else is left out.
+    fn into_entries(self) -> Vec<FileEntry> {
+        self.0
+            .into_iter()
+            .filter_map(|(name, path, kind)| {
+                let metadata = fs::symlink_metadata(&path).ok()?;
+                metadata.is_file().then(|| FileEntry {
+                    size: metadata.len(),
+                    modified_at_ms: modified_ms(&metadata),
+                    path,
+                    name,
+                    kind,
+                })
+            })
+            .collect()
+    }
+}
+
+fn modified_ms(metadata: &Metadata) -> u64 {
+    metadata
+        .modified()
+        .ok()
+        .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
+        .map(|duration| duration.as_millis() as u64)
+        .unwrap_or(0)
 }
 
 /// Natural, case-insensitive name ordering with a deterministic path tiebreak.
@@ -253,13 +310,13 @@ mod tests {
 
         let summary = summarize_folder(root).expect("summary");
 
-        assert_eq!(
-            summary,
-            FolderSummary {
-                folders: 2,
-                images: 2
-            }
-        );
+        assert_eq!((summary.folders, summary.images), (2, 2));
+        let previews: Vec<_> = summary
+            .previews
+            .iter()
+            .map(|file| file.name.as_str())
+            .collect();
+        assert_eq!(previews, ["a.jpg", "b.PNG"]);
         assert_eq!(
             summary.images as usize,
             scan_folder(root, SortOptions::default())
@@ -267,6 +324,97 @@ mod tests {
                 .images
                 .len()
         );
+    }
+
+    #[test]
+    fn previews_are_the_first_photos_in_natural_name_order() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let root = temp.path();
+        for name in [
+            "img10.jpg",
+            "img2.jpg",
+            "IMG1.png",
+            "img3.webp",
+            "img20.jpg",
+            "a.mp4",
+        ] {
+            write_file(root, name, b"bytes");
+        }
+
+        let summary = summarize_folder(root).expect("summary");
+
+        assert_eq!(summary.images, 6);
+        let names: Vec<_> = summary
+            .previews
+            .iter()
+            .map(|file| file.name.as_str())
+            .collect();
+        assert_eq!(names, ["IMG1.png", "img2.jpg", "img3.webp"]);
+        let canonical = root.canonicalize().expect("canonical");
+        let first = &summary.previews[0];
+        assert_eq!(first.path, canonical.join("IMG1.png"));
+        assert_eq!(first.kind, MediaKind::Png);
+        assert_eq!(first.size, 5);
+        assert!(first.modified_at_ms > 0);
+    }
+
+    #[test]
+    fn previews_use_videos_only_when_a_folder_has_no_photos() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let mixed = temp.path().join("mixed");
+        let clips = temp.path().join("clips");
+        fs::create_dir(&mixed).expect("dir");
+        fs::create_dir(&clips).expect("dir");
+        write_file(&mixed, "a.mp4", b"");
+        write_file(&mixed, "b.jpg", b"x");
+        write_file(&clips, "two.mkv", b"");
+        write_file(&clips, "one.mov", b"");
+
+        let mixed = summarize_folder(&mixed).expect("mixed");
+        let clips = summarize_folder(&clips).expect("clips");
+
+        let names = |summary: &FolderSummary| -> Vec<String> {
+            summary
+                .previews
+                .iter()
+                .map(|file| file.name.clone())
+                .collect()
+        };
+        assert_eq!(names(&mixed), ["b.jpg"]);
+        assert_eq!(names(&clips), ["one.mov", "two.mkv"]);
+    }
+
+    #[test]
+    fn previews_never_look_into_subfolders_or_at_hidden_or_unsupported_files() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let root = temp.path();
+        fs::create_dir(root.join("nested")).expect("dir");
+        write_file(&root.join("nested"), "deep.jpg", b"x");
+        write_file(root, ".hidden.jpg", b"x");
+        write_file(root, "notes.txt", b"x");
+
+        let summary = summarize_folder(root).expect("summary");
+
+        assert_eq!((summary.folders, summary.images), (1, 0));
+        assert!(summary.previews.is_empty());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn previews_skip_symlinked_photos() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let root = temp.path();
+        write_file(root, "real.jpg", b"x");
+        std::os::unix::fs::symlink(root.join("real.jpg"), root.join("a-link.jpg")).expect("link");
+
+        let summary = summarize_folder(root).expect("summary");
+
+        let names: Vec<_> = summary
+            .previews
+            .iter()
+            .map(|file| file.name.as_str())
+            .collect();
+        assert_eq!(names, ["real.jpg"]);
     }
 
     #[test]

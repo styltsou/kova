@@ -15,6 +15,13 @@ import { isVideoKind, type FileEntry, type ImageMeta } from "@/types/gallery";
  * can receive that drop as an error. Its retry is not dropped, because by then it is reported
  * as visible. A thumbnail that fails every time shows "Preview unavailable".
  */
+/** Frosted glass, like the folder card's front: the name pill and the video duration badge. */
+const GLASS_PILL = cn(
+  "rounded-full bg-background/60 font-medium text-foreground backdrop-blur-md backdrop-saturate-150",
+  "shadow-[inset_0_1px_0_rgb(255_255_255/0.5),inset_0_0_0_1px_rgb(255_255_255/0.25),0_1px_3px_rgb(0_0_0/0.15)]",
+  "dark:shadow-[inset_0_1px_0_rgb(255_255_255/0.12),inset_0_0_0_1px_rgb(255_255_255/0.08),0_1px_3px_rgb(0_0_0/0.3)]",
+);
+
 export const THUMBNAIL_RETRY_DELAYS_MS = [400, 1500] as const;
 
 interface ImageTileProps {
@@ -155,42 +162,47 @@ export function ImageTile({
         />
       ) : null}
 
-      <span
-        aria-hidden="true"
-        className={cn(
-          "pointer-events-none absolute inset-0 bg-gradient-to-t from-black/55 via-black/0 to-black/0 transition-opacity duration-150",
-          "opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100",
-          selected && "opacity-100",
-        )}
-      />
-
-      <span
-        aria-hidden="true"
-        className={cn(
-          "pointer-events-none absolute inset-x-0 bottom-0 truncate px-2 pb-1.5 pt-6 text-[11px] font-medium text-white drop-shadow-sm transition-opacity duration-150",
-          "opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100",
-          selected && "opacity-100",
-          video && "pr-16",
-        )}
-      >
-        {captionFolder
-          ? `${captionFolder.slice(captionFolder.lastIndexOf("/") + 1)} · ${entry.name}`
-          : entry.name}
-      </span>
-
-      {video ? (
+      {/* The bottom row: the name on the left, a video's duration on the right. The name shortens
+          to leave the badge room. */}
+      <span className="pointer-events-none absolute inset-x-2 bottom-2 flex items-end gap-1.5">
         <span
-          data-testid="video-badge"
-          className="pointer-events-none absolute right-1.5 bottom-1.5 flex items-center gap-1 rounded-full bg-black/60 px-1.5 py-0.5 text-[10px] leading-4 font-medium tabular-nums text-white"
+          aria-hidden="true"
+          className={cn(
+            GLASS_PILL,
+            // Equal padding centres Geist's capitals and lowercase evenly in WebKitGTK (measured
+            // natively; Chromium draws it half a pixel lower, so do not tune this in a browser).
+            "min-w-0 truncate px-4 py-1.5 text-xs leading-4",
+            // Rises in from below the tile's edge and drops back out, a little faster. With
+            // reduced motion it only fades.
+            "translate-y-[calc(100%+0.5rem)] opacity-0 motion-reduce:translate-y-0",
+            "[transition:opacity_150ms_ease,translate_150ms_ease]",
+            "group-hover:translate-y-0 group-hover:opacity-100 group-hover:[transition:opacity_180ms_var(--ease-out),translate_220ms_var(--ease-out)]",
+            "group-focus-visible:translate-y-0 group-focus-visible:opacity-100",
+            selected && "translate-y-0 opacity-100",
+          )}
         >
-          <Play className="size-2.5 fill-current" aria-hidden="true" />
-          {previewOn && remainingMs !== null
-            ? formatDuration(remainingMs)
-            : meta?.durationMs != null
-              ? formatDuration(meta.durationMs)
-              : null}
+          {captionFolder
+            ? `${captionFolder.slice(captionFolder.lastIndexOf("/") + 1)} · ${entry.name}`
+            : entry.name}
         </span>
-      ) : null}
+
+        {video ? (
+          <span
+            data-testid="video-badge"
+            className={cn(
+              GLASS_PILL,
+              "ml-auto flex shrink-0 items-center gap-1 px-3 py-1.5 text-[11px] leading-4 tabular-nums",
+            )}
+          >
+            <Play className="size-2.5 fill-current" aria-hidden="true" />
+            {previewOn && remainingMs !== null
+              ? formatDuration(remainingMs)
+              : meta?.durationMs != null
+                ? formatDuration(meta.durationMs)
+                : null}
+          </span>
+        ) : null}
+      </span>
 
       <SelectionCheck selected={selected} selectionMode={selectionMode} />
     </button>

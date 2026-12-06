@@ -23,9 +23,17 @@ export interface FolderEntry {
   imageCount: number | null;
 }
 
+/** Most files a folder card previews; matches `FOLDER_PREVIEW_LIMIT` in gallery-core. */
+export const FOLDER_PREVIEW_LIMIT = 3;
+
 export interface FolderSummary {
   folderCount: number;
   imageCount: number;
+  /**
+   * Up to `FOLDER_PREVIEW_LIMIT` direct children, first by name: photos, or videos when the
+   * folder has no photos.
+   */
+  previews: FileEntry[];
 }
 
 export interface FileEntry {

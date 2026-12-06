@@ -34,8 +34,8 @@ the user asks, and once something is checked a click means "select".
 ### Video tiles
 
 - A video tile is a photo tile plus a small play glyph and the duration (`0:42`, `1:03:10`) on a
-  soft dark pill, bottom-right (the duration is left out until it is known). The hover caption
-  leaves room for the pill.
+  frosted glass pill bottom-right, the same glass as the name pill (the duration is left out until
+  it is known). The two share the bottom row; the name shortens to leave the badge room.
 - If no frame can be made, the tile shows a neutral film icon and "No preview", never a blank or
   broken tile.
 - **Show videos** (Settings) off leaves videos out of the grid in both views.
@@ -47,8 +47,11 @@ the user asks, and once something is checked a click means "select".
   that goes from 5% to 20% foreground (white in dark mode), faded in over 150ms. On photo tiles
   the ring is drawn by `::after` above the image; an inset ring on the button itself paints under
   the `<img>` and is invisible.
-- Photos also fade in a bottom caption gradient; folders lift their background from `muted/50`
-  to `muted`. Neither reveals the check.
+- Photos also show their name (12 px) on a frosted glass pill at the bottom left, like the folder
+  card's front (changed 2026-12-06; it was a bottom gradient). The pill rises in from below the
+  tile's edge over 220ms with the strong ease-out and drops back out over 150ms; with reduced
+  motion it only fades. It stays up on a selected tile and on keyboard focus. Folders darken their
+  back panel and lift their prints (see the folder card below). Neither reveals the check.
 
 ### Hover to play (video tiles)
 
@@ -237,11 +240,28 @@ is not verified to cover native pinch on those platforms.
   title bar and only while relevant. Photo counts are not shown in the folder view.
 - Folder cards show `N photos · M folders` (or `Empty`); counts come from the lazy
   `folder_summary` command.
+- Folder cards are drawn as a folder that fills the whole tile (approved 2026-12-06): a neutral back
+  panel with the classic tab at its top left, and a frosted glass front covering the lower half (52
+  %) of it. There is no separate tile background. A folder with photos of its own stands up to three
+  of them inside as prints (rounded photos on a soft shadow, no frame), fanned left to right
+  and slightly tilted, the first in front, standing low enough that well under half of each rises
+  above the front; the rest shows through the glass, blurred. The glass is clearer at its top and
+  more opaque behind the text. The previews are the first files by natural name order, photos only;
+  videos only when the folder has no photos. They are never taken from subfolders, so a folder
+  holding only folders (or nothing) is an empty folder. The name (13 px) and counts (11.5 px) sit on
+  the glass. Hovering darkens the back slightly and lifts the prints by different amounts, one after
+  another: with three, the middle one rises first and highest; on leaving they settle back
+  together, a little faster (plain `ease`; no lift with reduced motion). A
+  selected folder is outlined along its silhouette, tab included, in the accent colour; keyboard
+  focus keeps the usual offset ring. While the summary loads the card shows the empty folder and its
+  name, and each print fades in once its thumbnail has loaded; a print that keeps failing is left
+  out. Previews load through `thumb://` and count as on screen for the thumbnail queue while the
+  card is mounted.
 - The count says "photos" always: `folder_summary` counts images and videos together and cannot
   tell them apart yet, so "N items" for folders holding videos is not done.
 - Empty states say "No photos or videos…".
 - Folders are never hidden for lack of photos. A card with no photos and no subfolders (`Empty`)
-  is dimmed: no fill, faded icon and text, full strength on hover, keyboard focus or selection.
+  is dimmed: the folder drawing is faded, full strength on hover, keyboard focus or selection.
   It keeps its place in the order, and nothing is dimmed until its counts have loaded.
 - Tooltips use the shared glass `Tip` component (no arrow, never the native `title`). Menus use
   the same glass surface (`src/lib/glass.ts`).

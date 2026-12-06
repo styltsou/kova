@@ -30,6 +30,7 @@ import { SECTION_HEADER_HEIGHT, SectionHeader } from "@/features/grid/SectionHea
 import { isVideoKind } from "@/types/gallery";
 import { useElementSize } from "@/hooks/use-element-size";
 import { useVisibleThumbnails } from "@/hooks/use-visible-thumbnails";
+import { useFolderPreviewPaths } from "@/hooks/use-folder-summary";
 import type { MetadataMap } from "@/hooks/use-metadata";
 import { canPlayVideo } from "@/lib/video";
 import { useUIStore } from "@/stores/ui-store";
@@ -397,34 +398,34 @@ export function GalleryView({
     return () => window.cancelAnimationFrame(frame);
   }, [focusedPath, rowOfIndex, indexByPath, virtualize, rowVirtualizer, viewerOpen]);
 
-  const visiblePaths = useMemo(() => {
-    if (!virtualize) {
-      return items
-        .slice(0, MAX_PLACEHOLDER_TILES)
-        .filter((item) => item.kind === "image")
-        .map(itemPath);
-    }
-
+  // Mounted images, and mounted folder cards (whose preview thumbnails are on screen too).
+  const { visiblePaths, visibleFolders } = useMemo(() => {
     const paths: string[] = [];
-    if (masonryLayout) {
+    const folders: string[] = [];
+    const add = (item: GalleryItem | undefined) => {
+      if (item?.kind === "image") paths.push(item.entry.path);
+      else if (item?.kind === "folder") folders.push(item.entry.path);
+    };
+
+    if (!virtualize) {
+      items.slice(0, MAX_PLACEHOLDER_TILES).forEach(add);
+    } else if (masonryLayout) {
       const from = scrollTop - GRID_PADDING - viewportHeight;
       for (const index of visibleItems(masonryLayout, from, from + 3 * viewportHeight)) {
-        const item = items[index];
-        if (item?.kind === "image") paths.push(item.entry.path);
+        add(items[index]);
       }
-      return paths;
-    }
-    for (const virtualRow of virtualRows) {
-      const row = rows[virtualRow.index];
-      if (row?.kind !== "tiles") continue;
-      for (const item of items.slice(row.start, row.end)) {
-        if (item.kind === "image") paths.push(item.entry.path);
+    } else {
+      for (const virtualRow of virtualRows) {
+        const row = rows[virtualRow.index];
+        if (row?.kind !== "tiles") continue;
+        items.slice(row.start, row.end).forEach(add);
       }
     }
-    return paths;
+    return { visiblePaths: paths, visibleFolders: folders };
   }, [virtualize, virtualRows, rows, items, masonryLayout, scrollTop, viewportHeight]);
 
-  useVisibleThumbnails(visiblePaths);
+  // Rendered by every branch below, so the queue always hears what is on screen.
+  const visibleReporter = <VisibleThumbnails images={visiblePaths} folders={visibleFolders} />;
 
   const visibleRef = useRef(visiblePaths);
   visibleRef.current = visiblePaths;
@@ -834,6 +835,7 @@ export function GalleryView({
   if (error) {
     return (
       <section className="flex min-h-0 flex-1 flex-col items-center justify-center px-6 text-center">
+        {visibleReporter}
         <span className="mb-4 flex size-11 items-center justify-center rounded-full bg-destructive/10 text-destructive">
           <ImageOff className="size-5" aria-hidden="true" />
         </span>
@@ -864,6 +866,7 @@ export function GalleryView({
   if (isLoading && items.length === 0) {
     return (
       <section className="flex min-h-0 flex-1 flex-col">
+        {visibleReporter}
         <div
           className="flex-1 overflow-hidden"
           style={{ paddingInline: GRID_PADDING, paddingTop: GRID_PADDING }}
@@ -895,6 +898,7 @@ export function GalleryView({
   if (items.length === 0) {
     return (
       <section className="flex min-h-0 flex-1 flex-col">
+        {visibleReporter}
         <div className="flex flex-1 flex-col items-center justify-center px-6 pb-16 text-center">
           <span className="mb-4 flex size-11 items-center justify-center rounded-full bg-muted text-muted-foreground">
             <Images className="size-5" aria-hidden="true" />
@@ -924,6 +928,7 @@ export function GalleryView({
 
   return (
     <section className="flex min-h-0 flex-1 flex-col">
+      {visibleReporter}
       <div
         ref={setScrollRef}
         onScroll={handleScroll}
@@ -1101,6 +1106,7 @@ function Tile({
     return (
       <FolderTile
         entry={item.entry}
+        tileSize={tileSize}
         index={index}
         selected={selected}
         selectionMode={selectionMode}
@@ -1128,4 +1134,27 @@ function Tile({
       onPreviewEnd={onPreviewEnd}
     />
   );
+}
+
+/**
+ * Tells the thumbnail queue what is on screen: the mounted images plus the preview files of the
+ * mounted folder cards. Its own component, so a folder summary arriving re-renders only this.
+ */
+function VisibleThumbnails({ images, folders }: { images: string[]; folders: string[] }) {
+  return folders.length > 0 ? (
+    <VisibleWithFolderPreviews images={images} folders={folders} />
+  ) : (
+    <VisibleImages images={images} />
+  );
+}
+
+function VisibleImages({ images }: { images: string[] }) {
+  useVisibleThumbnails(images);
+  return null;
+}
+
+function VisibleWithFolderPreviews({ images, folders }: { images: string[]; folders: string[] }) {
+  const previews = useFolderPreviewPaths(folders);
+  useVisibleThumbnails(previews.length > 0 ? [...images, ...previews] : images);
+  return null;
 }
