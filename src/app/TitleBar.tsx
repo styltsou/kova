@@ -221,7 +221,8 @@ export function TitleBar({
             <DropdownMenuShortcut>Ctrl 0</DropdownMenuShortcut>
           </DropdownMenuItem>
           <DropdownMenuSeparator />
-          <DropdownMenuItem onSelect={toggleSidebar}>
+          {/* The viewer covers the sidebar, so there is nothing to show or hide while it is open. */}
+          <DropdownMenuItem disabled={viewerPath !== null} onSelect={toggleSidebar}>
             {sidebarCollapsed ? <PanelLeftOpen /> : <PanelLeftClose />}
             {sidebarCollapsed ? "Show sidebar" : "Hide sidebar"}
             <DropdownMenuShortcut>Ctrl B</DropdownMenuShortcut>
@@ -242,6 +243,9 @@ export function TitleBar({
           aria-expanded={!sidebarCollapsed}
           aria-controls="app-sidebar"
           onClick={toggleSidebar}
+          // Disabled (dimmed, no hover, out of the tab order) while a photo is open: the viewer
+          // covers the sidebar, so there is nothing to show or hide.
+          disabled={viewerPath !== null}
           className={plainIconButton}
         >
           <SidebarToggleIcon expanded={!sidebarCollapsed} />

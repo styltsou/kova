@@ -786,6 +786,22 @@ describe("viewer", () => {
     expect(within(header).queryByRole("button", { name: "Rotate left" })).toBeNull();
   });
 
+  it("disables the sidebar toggle while a photo is open, in the bar and in the menu", async () => {
+    const { user } = await openFirstPhoto();
+    expect(screen.getByRole("button", { name: /sidebar/i })).toBeDisabled();
+
+    await user.click(screen.getByRole("button", { name: "Main menu" }));
+    expect(await screen.findByRole("menuitem", { name: /sidebar/i })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+    await user.keyboard("{Escape}");
+    await user.keyboard("{Escape}");
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(screen.getByRole("button", { name: /sidebar/i })).toBeEnabled();
+  });
+
   it("opens the info panel from the title bar's info button", async () => {
     const { user, viewer } = await openFirstPhoto();
     const info = screen.getByRole("button", { name: "Image info" });

@@ -262,6 +262,9 @@ is not verified to cover native pinch on those platforms.
   toggle, back/forward, plain breadcrumb (no hover background; the folder name is the page's
   only `h1`), activity, view toggle, sort, window controls. There is no pin button for now
   (hidden 2026-12-06 until it has a better place); pinning still works from the sidebar.
+- While a photo is open the sidebar toggle is disabled (dimmed like other disabled controls, no
+  hover) and "Hide sidebar" in the main menu is disabled too: the viewer covers the sidebar, and
+  Ctrl+B is already ignored there. They work again when the viewer closes.
 - The title bar is one flat `background` colour (changed 2026-12-06; it was a gradient down to a
   slightly darker tint), with its hairline border below.
 - There is **no "up one folder" button** (the breadcrumb covers it), **no Kova logo**, **no
