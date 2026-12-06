@@ -14,8 +14,6 @@ import {
   Crop,
   ImageOff,
   Info,
-  RotateCcw,
-  RotateCw,
   ZoomIn,
   ZoomOut,
 } from "lucide-react";
@@ -678,28 +676,13 @@ export function Viewer({ path, images, metadata, toolsSlot }: ViewerProps) {
       {editing && entry ? <EditMode entry={entry} onExit={() => undefined} /> : null}
 
       {/* The photo's tools live in the title bar, which is about this photo while it is open.
-          Edit mode brings its own header, so they step aside for it. */}
+          Rotate is not among them: it lives in edit mode, and R / Shift+R still quick-rotate here.
+          Edit mode brings its own controls, so these step aside for it. */}
       {toolsSlot && !editing
         ? createPortal(
             <>
               {isVideo ? null : (
                 <>
-                  <TitleBarButton
-                    label="Rotate left"
-                    shortcut="Shift R"
-                    onClick={() => rotateCurrent(false)}
-                    disabled={!entry}
-                  >
-                    <RotateCcw />
-                  </TitleBarButton>
-                  <TitleBarButton
-                    label="Rotate right"
-                    shortcut="R"
-                    onClick={() => rotateCurrent(true)}
-                    disabled={!entry}
-                  >
-                    <RotateCw />
-                  </TitleBarButton>
                   <TitleBarButton
                     label="Edit"
                     shortcut="E"

@@ -261,9 +261,24 @@ counts already did. The design was prototyped in a plain browser page before the
       (`ERROR_GLASS` in `src/lib/glass.ts`): the video "can't be played here" card (floating at
       the bottom, in the player bar's place) and the image "can't be displayed" / "no longer
       available" card. The tint is the 14% in `ERROR_GLASS` if it should be quieter or louder.
-- [x] Edit mode restyled as glass (2026-12-06): glass name card, glass Cancel pill, solid pill
-      Save, one glass tool island; geometry and keys unchanged. Not yet checked natively: the
-      look over a real crop, and the island's wrapping on a narrow window.
+- [x] Edit mode restyled as glass (2026-12-06), then regrouped (2026-12-07): history (undo, redo,
+      Reset) top left, the output size on its own island top centre, Cancel and a two-half Save
+      pill top right, aspect presets and transforms (rotate, flip) as two surfaces at the bottom. The name card
+      and hint are gone (the breadcrumb has the name). The Save menu entries say what each does to
+      the files. `SegmentedControl` gained an opt-in `shape="pill"` (round options, tint thumb,
+      bare track); the title bar's view switch is unchanged. The viewer's title bar lost its
+      rotate buttons (R / Shift+R still work). Not yet checked natively: the look over a real
+      crop, and the bottom surfaces stacking on a narrow window.
+- [x] Edit mode did not open in `tauri:dev` (reported by the human, 2026-12-07). Not slowness:
+      the development build runs under StrictMode, which mounts, unmounts and remounts each
+      component once, and edit mode's cleanup cancelled its own session in that rehearsal. The
+      cleanup now waits a microtask and cancels only if nothing mounted back; a real exit (Esc,
+      Cancel, closing the viewer) still drops the session. Release builds were never affected.
+      Covered by "opens and stays open when effects run twice (the development build)".
+- [x] The crop dimming is one layer with the crop cut out (an even-odd `clip-path` polygon), not
+      four rectangles: where those met at fractional pixels a faint lighter line ran across the
+      whole photo along the crop's top and bottom (reported by the human; reproduced and measured
+      in a browser, one row 6 levels lighter, gone with the single layer).
 - Direction (human, 2026-12-06): move away from fade gradients in general. The title bar is now
   one flat colour. Left on purpose: the folder card's glass front (glass that is clearer at the
   top). Say if it should go too.

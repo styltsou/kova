@@ -2,14 +2,15 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { PointerEvent as ReactPointerEvent, ReactNode } from "react";
 import {
   ChevronDown,
+  CopyPlus,
   FlipHorizontal2,
   FlipVertical2,
   Loader2,
-  RedoDot,
+  Redo2,
   RotateCcw,
   RotateCw,
+  Save,
   Undo2,
-  X,
 } from "lucide-react";
 import {
   ASPECT_PRESETS,
@@ -88,10 +89,19 @@ export function EditMode({ entry, onExit }: EditModeProps) {
   const [dragging, setDragging] = useState(false);
   const drag = useRef<Drag | null>(null);
 
-  // Leaving edit mode for any reason (including the viewer closing) drops the session.
+  // Leaving edit mode for any reason (including the viewer closing) drops the session. In the
+  // development build StrictMode unmounts and remounts every component once right away; dropping
+  // the session in that rehearsal closed edit mode the moment it opened. So the cleanup waits a
+  // microtask, and cancels only if nothing mounted back in the meantime.
+  const mounted = useRef(false);
   useEffect(() => {
+    mounted.current = true;
     return () => {
-      if (store.getState().session?.path === entry.path) store.getState().cancel();
+      mounted.current = false;
+      queueMicrotask(() => {
+        if (mounted.current) return;
+        if (store.getState().session?.path === entry.path) store.getState().cancel();
+      });
     };
   }, [entry.path, store]);
 
@@ -272,76 +282,126 @@ export function EditMode({ entry, onExit }: EditModeProps) {
 
   return (
     <div className="absolute inset-0 z-40 flex flex-col bg-background text-foreground animate-in fade-in duration-200 ease-out motion-reduce:animate-none">
-      <div className="flex h-14 shrink-0 items-center gap-2 px-3">
-        <div className="min-w-0 flex-1">
-          <div
-            className={cn(
-              FLOATING_GLASS,
-              "inline-flex max-w-full flex-col rounded-2xl px-4 py-1.5 text-foreground",
-            )}
-          >
-            <p className="truncate text-[13px] leading-[18px] font-medium" title={entry.name}>
-              {entry.name}
-            </p>
-            <p className="truncate text-[11px] leading-4 text-muted-foreground">
-              Editing · nothing changes until you save
-            </p>
-          </div>
-        </div>
-
-        <button
-          type="button"
-          onClick={cancel}
-          disabled={session.saving}
+      {/* Optical centring (measured in the native window, 2026-12-07): the word buttons (Reset,
+          Cancel, Save) and the undo/redo arrows sat 1-2px low, since lowercase letters and these
+          arrows carry their weight below the line's centre. `pb-0.5` and `-translate-y-px`
+          lift them 1px; digits and the chevron were already centred and are left alone. */}
+      {/* Top: history on the left, the size the crop produces in the middle, the decision on the
+          right. Three columns, so the size stays centred and never runs into either side. The
+          file's name is already the last segment of the title bar's breadcrumb. */}
+      <div className="grid h-14 shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-2 px-3">
+        <div
           className={cn(
             FLOATING_GLASS,
-            FLOATING_GLASS_HOVER,
-            "inline-flex h-9 items-center gap-1.5 rounded-full px-4 text-[13px] font-medium text-foreground outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40",
+            "flex items-center gap-0.5 justify-self-start rounded-full p-1",
           )}
         >
-          <X className="size-4" aria-hidden="true" />
-          Cancel
-        </button>
-
-        <div className="flex items-center">
-          <Tip
-            label={dirty ? "Save over the original (it goes to the Trash)" : "No changes to save"}
-            shortcut="Enter"
+          <ToolButton
+            label="Undo edit step"
+            shortcut="Ctrl Z"
+            disabled={session.past.length === 0}
+            onClick={() => store.getState().undo()}
           >
-            <button
-              type="button"
-              onClick={() => void save("replace")}
-              disabled={!canSave}
-              className="inline-flex h-9 items-center gap-1.5 rounded-l-full bg-primary pr-3.5 pl-4.5 text-[13px] font-medium text-primary-foreground shadow-[0_1px_3px_rgb(0_0_0/0.2)] outline-none hover:bg-primary/85 focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40"
+            <Undo2 className="-translate-y-px" />
+          </ToolButton>
+          <ToolButton
+            label="Redo edit step"
+            shortcut="Ctrl Shift Z"
+            disabled={session.future.length === 0}
+            onClick={() => store.getState().redo()}
+          >
+            <Redo2 className="-translate-y-px" />
+          </ToolButton>
+          <Divider />
+          <button
+            type="button"
+            onClick={() => store.getState().reset()}
+            disabled={!dirty && session.aspect === "free"}
+            className="h-8 rounded-full px-3 pb-0.5 text-[13px] text-foreground/75 outline-none transition-colors hover:bg-foreground/10 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-40"
+          >
+            Reset
+          </button>
+        </div>
+
+        <p
+          aria-label="Output size"
+          className={cn(
+            FLOATING_GLASS,
+            "rounded-full px-3.5 py-1.5 text-xs leading-4 font-medium whitespace-nowrap tabular-nums",
+            output ? "text-foreground/80" : "text-destructive",
+          )}
+        >
+          {output ? `${output.width} × ${output.height} px` : "Crop is too small"}
+        </p>
+
+        <div className="flex items-center gap-2 justify-self-end">
+          <button
+            type="button"
+            onClick={cancel}
+            disabled={session.saving}
+            className={cn(
+              FLOATING_GLASS,
+              FLOATING_GLASS_HOVER,
+              "inline-flex h-9 items-center rounded-full px-4 pb-0.5 text-[13px] font-medium text-foreground outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40",
+            )}
+          >
+            Cancel
+          </button>
+
+          {/* One solid pill in two halves: Save, and the menu with Save as copy. No press
+              movement; the halves share one height and the divider runs from top to bottom. */}
+          <div
+            className={cn(
+              "flex h-9 items-stretch overflow-hidden rounded-full bg-primary text-primary-foreground shadow-[0_1px_3px_rgb(0_0_0/0.2)]",
+              !canSave && "opacity-40",
+            )}
+          >
+            <Tip
+              label={dirty ? "Save over the original (it goes to the Trash)" : "No changes to save"}
+              shortcut="Enter"
             >
-              {session.saving ? (
-                <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-              ) : null}
-              Save
-            </button>
-          </Tip>
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
               <button
                 type="button"
-                aria-label="More save options"
+                onClick={() => void save("replace")}
                 disabled={!canSave}
-                className="inline-flex h-9 w-8 items-center justify-center rounded-r-full border-l border-primary-foreground/25 bg-primary text-primary-foreground shadow-[0_1px_3px_rgb(0_0_0/0.2)] outline-none hover:bg-primary/85 focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40"
+                className="flex items-center gap-1.5 pr-3.5 pb-0.5 pl-4 text-[13px] leading-none font-medium outline-none transition-colors hover:bg-primary-foreground/10 focus-visible:bg-primary-foreground/15 disabled:pointer-events-none"
               >
-                <ChevronDown className="size-4" aria-hidden="true" />
-              </button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-60">
-              <DropdownMenuItem onSelect={() => void save("replace")}>
+                {session.saving ? (
+                  <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
+                ) : null}
                 Save
-                <span className="ml-auto text-[11px] text-muted-foreground">replaces original</span>
-              </DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => void save("copy")}>
-                Save as copy
-                <span className="ml-auto text-[11px] text-muted-foreground">name-edited</span>
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
+              </button>
+            </Tip>
+            <span aria-hidden="true" className="w-px self-stretch bg-primary-foreground/25" />
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <button
+                  type="button"
+                  aria-label="More save options"
+                  disabled={!canSave}
+                  // The rounded end takes room on the right, so the chevron sits a touch left of
+                  // the half's centre to look centred.
+                  className="flex w-9 items-center justify-center pr-1 outline-none transition-colors hover:bg-primary-foreground/10 focus-visible:bg-primary-foreground/15 disabled:pointer-events-none aria-expanded:bg-primary-foreground/10"
+                >
+                  <ChevronDown className="size-4" aria-hidden="true" />
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" sideOffset={6} className="w-72 p-1.5">
+                <SaveOption
+                  icon={<Save />}
+                  title="Save"
+                  description="Replaces the original, which goes to the Trash. Ctrl+Z undoes it."
+                  onSelect={() => void save("replace")}
+                />
+                <SaveOption
+                  icon={<CopyPlus />}
+                  title="Save as copy"
+                  description={`Keeps the original and writes ${editedName(entry.name)} beside it.`}
+                  onSelect={() => void save("copy")}
+                />
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
         </div>
       </div>
 
@@ -396,92 +456,62 @@ export function EditMode({ entry, onExit }: EditModeProps) {
         </div>
       </div>
 
-      <div className="flex shrink-0 justify-center px-3 pt-1 pb-3">
-        <div
-          className={cn(
-            FLOATING_GLASS,
-            "flex max-w-full flex-wrap items-center justify-center gap-x-4 gap-y-2 rounded-2xl px-3 py-2 text-foreground",
-          )}
-        >
+      {/* Bottom: the crop's aspect presets and the transforms, each on its own surface. Side by
+          side on a wide window, stacked on a narrow one. */}
+      <div className="flex shrink-0 flex-wrap items-center justify-center gap-2 px-3 pt-1 pb-3">
+        <div className={cn(FLOATING_GLASS, "flex items-center rounded-full p-1 text-foreground")}>
           <SegmentedControl
             ariaLabel="Aspect ratio"
             value={session.aspect}
             options={ASPECT_PRESETS}
             onValueChange={(aspect) => store.getState().setAspect(aspect)}
             variant="label"
+            shape="pill"
           />
+        </div>
 
-          <div className="flex items-center gap-0.5">
-            <ToolButton
-              label="Rotate left"
-              shortcut="Shift R"
-              onClick={() => store.getState().apply("rotateCcw")}
-            >
-              <RotateCcw />
-            </ToolButton>
-            <ToolButton
-              label="Rotate right"
-              shortcut="R"
-              onClick={() => store.getState().apply("rotateCw")}
-            >
-              <RotateCw />
-            </ToolButton>
-            <ToolButton
-              label="Flip horizontal"
-              shortcut="H"
-              onClick={() => store.getState().apply("flipH")}
-            >
-              <FlipHorizontal2 />
-            </ToolButton>
-            <ToolButton
-              label="Flip vertical"
-              shortcut="V"
-              onClick={() => store.getState().apply("flipV")}
-            >
-              <FlipVertical2 />
-            </ToolButton>
-          </div>
-
-          <div className="flex items-center gap-0.5">
-            <ToolButton
-              label="Undo edit step"
-              shortcut="Ctrl Z"
-              disabled={session.past.length === 0}
-              onClick={() => store.getState().undo()}
-            >
-              <Undo2 />
-            </ToolButton>
-            <ToolButton
-              label="Redo edit step"
-              shortcut="Ctrl Shift Z"
-              disabled={session.future.length === 0}
-              onClick={() => store.getState().redo()}
-            >
-              <RedoDot />
-            </ToolButton>
-            <button
-              type="button"
-              onClick={() => store.getState().reset()}
-              disabled={!dirty && session.aspect === "free"}
-              className="ml-1 h-8 rounded-full px-3 text-[13px] text-foreground/70 outline-none transition-colors hover:bg-foreground/10 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40"
-            >
-              Reset
-            </button>
-          </div>
-
-          <p
-            className="min-w-24 text-center text-[12px] tabular-nums text-muted-foreground"
-            aria-label="Output size"
+        <div className={cn(FLOATING_GLASS, "flex items-center gap-0.5 rounded-full p-1")}>
+          <ToolButton
+            label="Rotate left"
+            shortcut="Shift R"
+            onClick={() => store.getState().apply("rotateCcw")}
           >
-            {output ? `${output.width} × ${output.height} px` : "Crop is too small"}
-          </p>
+            <RotateCcw />
+          </ToolButton>
+          <ToolButton
+            label="Rotate right"
+            shortcut="R"
+            onClick={() => store.getState().apply("rotateCw")}
+          >
+            <RotateCw />
+          </ToolButton>
+          <Divider />
+          <ToolButton
+            label="Flip horizontal"
+            shortcut="H"
+            onClick={() => store.getState().apply("flipH")}
+          >
+            <FlipHorizontal2 />
+          </ToolButton>
+          <ToolButton
+            label="Flip vertical"
+            shortcut="V"
+            onClick={() => store.getState().apply("flipV")}
+          >
+            <FlipVertical2 />
+          </ToolButton>
         </div>
       </div>
     </div>
   );
 }
 
-/** Darkens everything outside the crop with four rectangles around it. */
+/**
+ * Darkens everything outside the crop: one layer over the whole photo with the crop cut out of
+ * it (an even-odd polygon). It used to be four rectangles around the crop, and where their
+ * antialiased edges met at fractional pixels a faint seam showed along the crop's top and bottom,
+ * running across the whole photo.
+ */
 function Dim({
   box,
   crop,
@@ -489,33 +519,18 @@ function Dim({
   box: { width: number; height: number };
   crop: { left: number; top: number; width: number; height: number };
 }) {
-  const shade = "pointer-events-none absolute bg-black/55";
+  const right = crop.left + crop.width;
+  const bottom = crop.top + crop.height;
+  const clipPath =
+    `polygon(evenodd, 0 0, ${box.width}px 0, ${box.width}px ${box.height}px, 0 ${box.height}px, 0 0, ` +
+    `${crop.left}px ${crop.top}px, ${right}px ${crop.top}px, ${right}px ${bottom}px, ` +
+    `${crop.left}px ${bottom}px, ${crop.left}px ${crop.top}px)`;
   return (
-    <>
-      <span className={shade} style={{ left: 0, top: 0, width: box.width, height: crop.top }} />
-      <span
-        className={shade}
-        style={{
-          left: 0,
-          top: crop.top + crop.height,
-          width: box.width,
-          height: box.height - crop.top - crop.height,
-        }}
-      />
-      <span
-        className={shade}
-        style={{ left: 0, top: crop.top, width: crop.left, height: crop.height }}
-      />
-      <span
-        className={shade}
-        style={{
-          left: crop.left + crop.width,
-          top: crop.top,
-          width: box.width - crop.left - crop.width,
-          height: crop.height,
-        }}
-      />
-    </>
+    <span
+      data-testid="crop-dim"
+      className="pointer-events-none absolute inset-0 bg-black/55"
+      style={{ clipPath }}
+    />
   );
 }
 
@@ -558,6 +573,40 @@ function ToolButton({
       </button>
     </Tip>
   );
+}
+
+/** A hairline between groups on one glass surface. */
+function Divider() {
+  return <span aria-hidden="true" className="mx-0.5 h-5 w-px shrink-0 bg-foreground/15" />;
+}
+
+/** One entry of the Save menu: an icon, the action, and what it does to the files. */
+function SaveOption({
+  icon,
+  title,
+  description,
+  onSelect,
+}: {
+  icon: ReactNode;
+  title: string;
+  description: string;
+  onSelect: () => void;
+}) {
+  return (
+    <DropdownMenuItem onSelect={onSelect} className="items-start gap-2.5 rounded-md px-2 py-2">
+      <span className="mt-0.5 text-muted-foreground [&_svg]:size-4">{icon}</span>
+      <span className="flex min-w-0 flex-col gap-0.5">
+        <span className="text-[13px] leading-5 font-medium">{title}</span>
+        <span className="text-[12px] leading-4 text-muted-foreground">{description}</span>
+      </span>
+    </DropdownMenuItem>
+  );
+}
+
+/** `IMG_2.jpg` -> `IMG_2-edited.jpg`, the name Save as copy writes (Rust adds `-2`, … if taken). */
+function editedName(name: string): string {
+  const dot = name.lastIndexOf(".");
+  return dot > 0 ? `${name.slice(0, dot)}-edited${name.slice(dot)}` : `${name}-edited`;
 }
 
 export type { EditSession };

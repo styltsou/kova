@@ -178,8 +178,8 @@ is not verified to cover native pinch on those platforms.
   (removed 2026-12-06); on a laptop without a Delete key it is Fn+Backspace.
 - The viewer draws no toolbar and no top fade (changed 2026-12-06). Its controls are:
   - **In the title bar**, which is about the photo while it is open: the view switch and the sort
-    menu are replaced by Rotate left, Rotate right, Edit and Info (a toggle), in that order
-    (videos get Info only). They stay while the pointer rests, and
+    menu are replaced by Edit and Info (a toggle); videos get Info only. Rotate buttons are not
+    shown (removed 2026-12-07): rotating lives in edit mode, and R / Shift+R still quick-rotate. They stay while the pointer rests, and
     step aside for edit mode, which has its own header. The title bar's other controls (menu,
     sidebar, back/forward, breadcrumb, activity, window controls) are unchanged.
   - **Over the photo, in frosted glass** (`FLOATING_GLASS`, like the name pills): a round **Back
@@ -401,13 +401,21 @@ touched by previewing.
   reaches the viewer or the grid while editing. Space is deliberately not bound to save: it would
   also activate a focused toolbar button.
 - The rule-of-thirds guides appear only while dragging the crop. The output size is always shown.
-- The edit chrome is glass, like the viewer's (changed 2026-12-06; it was two flat bordered
-  strips): the file name and "Editing · nothing changes until you save" on a glass card at the top
-  left, **Cancel** as a glass pill, **Save** (with its menu) as the one solid primary button, in
-  the same pill shape; and all the tools (aspect presets, rotate, flip, undo/redo, Reset and the
-  output size) gathered on one glass island at the bottom centre that wraps on a narrow window.
-  The layout and the keys are unchanged. The aspect control is the same segmented control as the
-  title bar's view switch, so it keeps its own shape.
+- The edit chrome is glass, like the viewer's, grouped by job (changed 2026-12-07):
+  - **Top left, history:** Undo and Redo (the same arrow, mirrored) and Reset on one glass
+    surface.
+  - **Top centre, the output size** (`3024 × 4032 px`) on its own glass island, in red when the
+    crop is too small. The top row is three columns, so it stays centred and never overlaps.
+  - **Top right, the decision:** Cancel as a glass pill, then Save as one solid pill in two halves
+    (Save | the menu chevron) with a divider from top to bottom, no press movement. Its menu has two entries,
+    each with an icon, the action and what it does to the files: "Save" (replaces the original,
+    which goes to the Trash; Ctrl+Z undoes it) and "Save as copy" (keeps the original and writes
+    `name-edited.ext` beside it).
+  - **Bottom centre, two surfaces:** the aspect presets as round pills, and the transforms
+    (rotate left/right | flip horizontal/vertical). They sit side by side and stack on a narrow
+    window.
+  - No file name or hint: the name is the breadcrumb's last segment.
+  The layout around the photo and the keys are unchanged.
 - **Save** replaces the original: the original goes to the Trash and the toast offers Undo for 6 s
   (Ctrl+Z later). **Save as copy** writes `name-edited.ext` (`-2`, `-3`, … if taken) and never
   overwrites anything; it is not undoable because nothing was lost.

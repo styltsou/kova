@@ -20,6 +20,11 @@ interface SegmentedControlProps<T extends string> {
   variant?: "icon" | "label";
   /** Stretch the options evenly across the track's width (settings-style choice). */
   fill?: boolean;
+  /**
+   * `pill`: round options and thumb on a bare track, for sitting inside a round glass surface
+   * (edit mode's crop bar). The default keeps the title bar's rounded rectangles and ring.
+   */
+  shape?: "default" | "pill";
   className?: string;
 }
 
@@ -44,12 +49,14 @@ export function SegmentedControl<T extends string>({
   ariaLabel,
   variant = "icon",
   fill = false,
+  shape = "default",
   className,
 }: SegmentedControlProps<T>) {
   const trackRef = useRef<HTMLDivElement | null>(null);
   const buttons = useRef(new Map<T, HTMLButtonElement>());
   const [thumbClip, setThumbClip] = useState<string | null>(null);
   const isIcon = variant === "icon";
+  const pill = shape === "pill";
 
   const setButton = useCallback((optionValue: T, node: HTMLButtonElement | null) => {
     if (node) buttons.current.set(optionValue, node);
@@ -68,9 +75,10 @@ export function SegmentedControl<T extends string>({
     const right = track.clientWidth - left - button.offsetWidth;
     const bottom = track.clientHeight - top - button.offsetHeight;
 
-    const clip = `inset(${top}px ${right}px ${bottom}px ${left}px round ${THUMB_RADIUS}px)`;
+    const radius = pill ? button.offsetHeight / 2 : THUMB_RADIUS;
+    const clip = `inset(${top}px ${right}px ${bottom}px ${left}px round ${radius}px)`;
     setThumbClip((previous) => (previous === clip ? previous : clip));
-  }, [value]);
+  }, [pill, value]);
 
   useLayoutEffect(() => {
     measure();
@@ -89,7 +97,8 @@ export function SegmentedControl<T extends string>({
       role="group"
       aria-label={ariaLabel}
       className={cn(
-        "relative inline-flex shrink-0 items-center gap-0.5 rounded-md bg-foreground/[0.05] p-0.5 ring-1 ring-border",
+        "relative inline-flex shrink-0 items-center gap-0.5 p-0.5",
+        pill ? "rounded-full" : "rounded-md bg-foreground/[0.05] ring-1 ring-border",
         className,
       )}
     >
@@ -104,7 +113,8 @@ export function SegmentedControl<T extends string>({
             aria-pressed={option.value === value}
             onClick={() => onValueChange(option.value)}
             className={cn(
-              "relative inline-flex h-7 items-center justify-center rounded-sm text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:z-20 focus-visible:ring-2 focus-visible:ring-ring/60",
+              "relative inline-flex h-7 items-center justify-center text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:z-20 focus-visible:ring-2 focus-visible:ring-ring/60",
+              pill ? "rounded-full" : "rounded-sm",
               option.value === value && "text-foreground",
               fill ? "min-w-0 flex-1" : "shrink-0",
               isIcon ? "size-7 [&_svg]:size-3.5" : "px-2.5 text-[12px]",
@@ -127,7 +137,11 @@ export function SegmentedControl<T extends string>({
         <div
           aria-hidden="true"
           // The active-coloured copy of the control. Clipped to the thumb, it is the thumb.
-          className="pointer-events-none absolute inset-0 z-10 bg-background transition-[clip-path] duration-[160ms] ease-in-out"
+          // On glass (pill) a background-coloured thumb would vanish; a tint shows on any surface.
+          className={cn(
+            "pointer-events-none absolute inset-0 z-10 transition-[clip-path] duration-[160ms] ease-in-out",
+            pill ? "bg-foreground/10" : "bg-background",
+          )}
           style={{ clipPath: thumbClip }}
         >
           <div className="flex h-full items-center gap-0.5 p-0.5 text-foreground">

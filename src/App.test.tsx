@@ -773,7 +773,7 @@ describe("viewer", () => {
 
     expect(screen.queryByRole("group", { name: "View" })).toBeNull();
     expect(within(header).queryByRole("button", { name: /^Sort photos/ })).toBeNull();
-    for (const name of ["Rotate left", "Rotate right", "Edit", "Image info"]) {
+    for (const name of ["Edit", "Image info"]) {
       expect(within(header).getByRole("button", { name })).toBeInTheDocument();
     }
     // Back to grid stays on the photo, top left.
@@ -1402,6 +1402,36 @@ describe("editing", () => {
 
   const output = () => screen.getByLabelText("Output size");
 
+  // The development build runs under StrictMode, which mounts, unmounts and remounts every
+  // component once. Edit mode must survive that rehearsal: it used to cancel its own session in
+  // the rehearsal's cleanup, so in `tauri:dev` pressing E opened nothing.
+  it("opens and stays open when effects run twice (the development build)", async () => {
+    const user = userEvent.setup();
+    render(
+      <StrictMode>
+        <App />
+      </StrictMode>,
+    );
+    await findHeading("Pictures");
+    await user.click(await screen.findByRole("button", { name: /^IMG_2\.jpg/ }));
+    await screen.findByRole("dialog", { name: "Viewing IMG_2.jpg" });
+
+    await user.keyboard("e");
+
+    const editor = await screen.findByRole("dialog", { name: "Editing IMG_2.jpg" });
+    expect(within(editor).getByRole("button", { name: "Cancel" })).toBeInTheDocument();
+    // Still there once every effect has settled.
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(screen.getByRole("dialog", { name: "Editing IMG_2.jpg" })).toBeInTheDocument();
+    expect(useEditStore.getState().session?.path).toBe(img2);
+
+    // A real exit still drops the session.
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(useEditStore.getState().session).toBeNull());
+  });
+
   it("opens edit mode with E, replacing the viewer chrome, with nothing to save yet", async () => {
     const { editor } = await openEditor();
 
@@ -1457,6 +1487,21 @@ describe("editing", () => {
         "replace",
         3000,
       ),
+    );
+  });
+
+  it("says in the Save menu what each option does to the files", async () => {
+    const { user } = await openEditor();
+    await user.keyboard("v");
+    // The name is the breadcrumb's last segment; the editor does not repeat it.
+    expect(screen.queryByText(/nothing changes until you save/)).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "More save options" }));
+
+    const save = await screen.findByRole("menuitem", { name: /^Save\s*Replaces the original/ });
+    expect(save).toHaveTextContent("goes to the Trash");
+    expect(screen.getByRole("menuitem", { name: /^Save as copy/ })).toHaveTextContent(
+      "writes IMG_2-edited.jpg beside it",
     );
   });
 
@@ -1627,15 +1672,17 @@ describe("editing", () => {
     await waitFor(() => expect(undoFileActions).toHaveBeenCalledWith([`rot:${img2}`]));
   });
 
-  it("the viewer toolbar has rotate buttons", async () => {
+  it("has no rotate buttons in the viewer's title bar: rotating is in edit mode, or R", async () => {
     const user = renderApp();
     await findHeading("Pictures");
     await user.click(await screen.findByRole("button", { name: /^beach\.jpg/ }));
+    await screen.findByRole("dialog", { name: "Viewing beach.jpg" });
 
-    await user.click(await screen.findByRole("button", { name: "Rotate right" }));
+    const header = screen.getByRole("banner");
+    expect(within(header).queryByRole("button", { name: /^Rotate/ })).toBeNull();
+
+    await user.keyboard("r");
     await waitFor(() => expect(rotateImages).toHaveBeenLastCalledWith([beach], true));
-    await user.click(screen.getByRole("button", { name: "Rotate left" }));
-    await waitFor(() => expect(rotateImages).toHaveBeenLastCalledWith([beach], false));
   });
 
   it("R in the grid rotates every selected photo as one undoable action", async () => {
