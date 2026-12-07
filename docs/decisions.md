@@ -719,3 +719,71 @@ below them in All photos' order.
 **Consequences:** One stat per file when a card is summarised. Windows and macOS use the later of
 creation and modification time, which a move within one volume keeps, so a moved photo does not
 come to the front there until a better source is found (docs/progress.md).
+
+
+## 2026-12-07 — Full-height sidebar and fixed leading title bar buttons
+
+**Decision (approved by the human):** The sidebar surface reaches the window's top edge with
+its rounded top-right corner. Main menu and sidebar toggle stay fixed above it. Back/forward
+slide to its far right with a 6px inset when expanded, returning beside the toggle when collapsed
+(human correction, 2026-12-07).
+The breadcrumb moves to the panel's edge; right-side tools stay fixed. This is the requested
+layout change only, not approval to begin the broader M4 polish milestone.
+
+**Motion:** Spatial consistency: one simultaneous 200ms drawer transition using the existing
+`--ease-drawer`. CSS transforms carry the panel and its already-visible rows, the gallery and
+the breadcrumb; the history arrows translate together to their expanded position. No stagger,
+bounce or animated layout dimensions. Destination widths update once,
+so the virtual grid and path fitting do not recalculate every frame. This means column count/path
+folding changes at the start of the slide. Transitions retarget from their current positions on
+interruption. Reduced motion uses the existing near-instant CSS override. Sidebar content stays
+mounted to preserve scrolling but is inert when collapsed or covered by the viewer.
+
+The elements start together; the panel carries its rows without a second entrance:
+
+| Element | Role | Starts | Duration | Motion | Relationship |
+| --- | --- | --- | --- | --- | --- |
+| Sidebar surface and rows | Lead | 0ms | 200ms | Horizontal translation | One container |
+| Gallery | Support | 0ms | 200ms | Horizontal translation | Together with panel |
+| Breadcrumb | Support | 0ms | 200ms | Horizontal translation inside clipped slot | Together with panel |
+| Header hairline | Support | 0ms | 200ms | Follows gallery's left edge | Together with gallery |
+| Back/forward pair | Support | 0ms | 200ms | Horizontal translation to panel's right edge | Together with panel |
+| Toggle glyph's pane | Support | 0ms | 200ms | Existing horizontal scale | Together with panel |
+
+Menu and sidebar toggle stay still so the panel opens beneath them. Right-side tools stay still so window
+controls remain predictable. Navigation rows have no independent motion because the panel carries
+them. Native feel check: reverse halfway through a slide and watch the panel/gallery seam, then
+check a column-count change and breadcrumb folding with a populated folder.
+
+**Alternatives considered:** Animating sidebar width (the previous implementation) continually
+reflows the virtualized gallery. Scaling a gallery layer would distort photographs and text.
+
+**Consequences:** No new dependencies or native platform changes. Browser shell checks do not
+substitute for a native Linux feel check with populated folders, or WebView2/WKWebView checks.
+
+
+## 2026-12-07 — Resizing uses the sidebar's existing border
+
+**Decision (requested by the human):** Drag the right border to set a width between 200px and
+400px, default 224px. Keep the existing hairline and highlight it in the accent colour on hover,
+tracking or keyboard focus; an invisible 8px hit area adds no visible divider. Back/forward keep
+6px from the resized edge. The min/max are implementation choices within the requested bounds.
+
+**Persistence:** Add `sidebarWidth` to the existing `kova-ui` preferences. No version bump is needed
+for this additive preference: existing merge defaults cover older settings. Validate numeric,
+finite and bounded values on restore. Persist on release or each keyboard step, not pointermove.
+
+**Motion:** Resizing is direct manipulation, so the open/close transitions are disabled while
+tracking. One animation frame updates the relevant elements' widths/transforms directly, avoiding
+an app-shell render and inherited CSS-variable update on each pointer event. Real resizing must
+reflow the grid and fit the breadcrumbs; nothing is scaled. Commit updates the shared width token
+once, then removes previews before re-enabling transitions. Escape, cancellation, lost capture,
+window blur and unmount restore the starting width. Reduced motion keeps direct tracking.
+
+**Accessibility:** A focusable vertical separator exposes bounds and current width, with 10px
+Left/Right steps, 50px Shift steps and Home/End for the bounds. Its focus indicator is the accent
+border. Pointer capture keeps tracking outside the hit area; a second pointer cannot steal it.
+
+**Validation:** Browser drag, accent border, title-bar hit area, 400px maximum at the 900px minimum
+window width, 200px minimum, keyboard steps and reload persistence checked. Native Linux feel with
+a populated gallery remains for the human; the broader M4 gate is unchanged.

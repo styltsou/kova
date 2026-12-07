@@ -13,6 +13,30 @@ Last updated: 2026-12-07
 list what is still unverified. **Do not begin M4 (polish) without approval.** The human is
 collecting UI/UX issues from a hands-on review.
 
+## Full-height sidebar (2026-12-07, requested by the human)
+
+- [x] Sidebar resizes from 200px to 400px (default 224px) by dragging its existing right border;
+      the border alone highlights in the accent colour. Width persists in `kova-ui` across reloads
+      and app restarts, with validation and an older-settings default. Keyboard resizing, pointer
+      capture, cancellation and direct tracking are implemented. History arrows follow the width.
+- [x] Browser checks: drag to 330px, reload restores 330px, top/title-bar edge resizes, maximum
+      400px at the 900px minimum window, Home to 200px, keyboard steps and accent focus border.
+- [x] Sidebar surface reaches the top of the window, retains the rounded top-right corner, and
+      slides beneath the fixed main menu and toggle. Back/forward animate together to its far right
+      (6px inset) when expanded and return beside the toggle on collapse. Breadcrumb and gallery move
+      alongside it; right-side tools stay fixed. Uses the existing 200ms drawer curve, CSS
+      transforms, interruptible transitions and the reduced-motion override. Content stays
+      mounted and is inert while collapsed or covered by the viewer.
+- [x] Required checks: Bun install, typecheck, lint, 361 frontend tests, production build; Cargo
+      fmt, workspace clippy and workspace tests. Rust's video-server tests need loopback sockets,
+      so the workspace suite was rerun outside the restricted sandbox and passed.
+- [x] Browser shell checked expanded/collapsed, quick repeated toggles, dark/light themes and the
+      900px minimum window width. Menu/toggle and right-tool positions stay fixed; history arrows move to the sidebar edge.
+- [ ] Native Linux: feel-check with a populated folder (grid and masonry), long breadcrumbs,
+      Ctrl+B, mid-slide reversals, sidebar scroll retention, reduced motion, dragging the window,
+      maximize/restore and the viewer/edit overlay. No native session was exercised for this change.
+- [ ] Windows/macOS: confirm the same layout, clipping and motion in WebView2/WKWebView.
+
 ## Platform follow-ups (2026-12-02)
 
 Linux is the first development and release target because the human uses Ubuntu and can test it

@@ -78,8 +78,16 @@
      light, a lighter violet on dark (#7437f5 on the dark background is only 3.4:1). */
   --kova-accent-text: #6427df;
   --kova-tile-radius: 6px;
-  /* Sidebar collapse. Keep in sync with SIDEBAR_DURATION in `src/lib/motion.ts`. */
+  /* Shared by the sidebar, gallery, breadcrumb, history buttons and toggle glyph. */
   --dur-sidebar: 200ms;
+  /* Default mirrors DEFAULT_SIDEBAR_WIDTH; the shell overrides it with the saved width. */
+  --sidebar-width: 224px;
+  --sidebar-resize-hit-width: 8px;
+  --titlebar-height: 44px;
+  /* Four 32px buttons, their gaps, Back's margin and the leading gutter. */
+  --titlebar-leading-width: 144px;
+  --titlebar-control-inset: 6px;
+  --sidebar-content-gap: 10px;
   --background: oklch(1 0 0);
   --foreground: oklch(0.145 0 0);
   --card: oklch(1 0 0);
@@ -223,6 +231,106 @@ body[data-photo-drag] * {
 
 body[data-photo-drag] [data-radix-popper-content-wrapper] {
   display: none;
+}
+
+/* One drawer gesture: only transforms interpolate. The gallery and breadcrumb widths
+   change once to their destination layout, so virtualization and path fitting do not run
+   on every animation frame. Transitions reverse from the current position on rapid toggles. */
+.app-sidebar {
+  width: var(--sidebar-width);
+  padding-top: calc(var(--titlebar-height) + var(--sidebar-content-gap));
+  transform: translateX(-100%);
+  transition: transform var(--dur-sidebar) var(--ease-drawer);
+}
+
+.app-titlebar {
+  height: var(--titlebar-height);
+}
+
+.app-titlebar-leading {
+  width: var(--titlebar-leading-width);
+  padding-left: var(--titlebar-control-inset);
+}
+
+.app-titlebar-history {
+  transform: translateX(0);
+  transition: transform var(--dur-sidebar) var(--ease-drawer);
+}
+
+.app-gallery {
+  width: 100%;
+  transform: translateX(0);
+  transition: transform var(--dur-sidebar) var(--ease-drawer);
+}
+
+.app-titlebar-breadcrumb {
+  width: 100%;
+  transform: translateX(0);
+  transition: transform var(--dur-sidebar) var(--ease-drawer);
+}
+
+.app-titlebar-rule {
+  transform: translateX(0);
+  transition: transform var(--dur-sidebar) var(--ease-drawer);
+}
+
+[data-sidebar-open="true"] .app-sidebar {
+  transform: translateX(0);
+}
+
+[data-sidebar-open="true"] .app-gallery {
+  width: calc(100% - var(--sidebar-width));
+  transform: translateX(var(--sidebar-width));
+}
+
+[data-sidebar-open="true"] .app-titlebar-history {
+  transform: translateX(
+    calc(var(--sidebar-width) - var(--titlebar-leading-width) - var(--titlebar-control-inset))
+  );
+}
+
+[data-sidebar-open="true"] .app-titlebar-breadcrumb {
+  width: calc(100% - (var(--sidebar-width) - var(--titlebar-leading-width)));
+  transform: translateX(calc(var(--sidebar-width) - var(--titlebar-leading-width)));
+}
+
+[data-sidebar-open="true"] .app-titlebar-rule {
+  transform: translateX(var(--sidebar-width));
+}
+
+.app-sidebar-resize {
+  left: calc(var(--sidebar-width) - var(--sidebar-resize-hit-width) / 2);
+  width: var(--sidebar-resize-hit-width);
+}
+
+/* The existing hairline is the affordance; the hit area has no visible divider or grip. */
+[data-sidebar-resizing] > .app-sidebar,
+[data-sidebar-open]:has(> .app-sidebar-resize:focus-visible) > .app-sidebar {
+  border-right-color: var(--kova-accent);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  [data-sidebar-open]:has(> .app-sidebar-resize:hover) > .app-sidebar {
+    border-right-color: var(--kova-accent);
+  }
+}
+
+/* Direct manipulation tracks the pointer, without the open/close transition trailing it. */
+[data-sidebar-resizing]
+  :is(
+    .app-sidebar,
+    .app-gallery,
+    .app-titlebar-breadcrumb,
+    .app-titlebar-history,
+    .app-titlebar-rule
+  ) {
+  transition: none;
+}
+
+[data-sidebar-resizing],
+[data-sidebar-resizing] * {
+  cursor: col-resize !important;
+  user-select: none;
 }
 
 .sidebar-toggle-fill {

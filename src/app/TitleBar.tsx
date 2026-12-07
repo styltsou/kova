@@ -160,147 +160,160 @@ export function TitleBar({
   return (
     <header
       onMouseDown={handleMouseDown}
-      className="relative z-30 flex h-11 shrink-0 items-center gap-0.5 border-b border-border/60 bg-background pl-1.5 pr-1 select-none"
+      className="app-titlebar relative z-30 flex shrink-0 items-center gap-0.5 pr-1 select-none"
     >
-      <DropdownMenu>
-        <Tip label="Main menu">
-          <DropdownMenuTrigger asChild>
-            <button type="button" aria-label="Main menu" className={iconButton}>
-              <Menu />
-            </button>
-          </DropdownMenuTrigger>
-        </Tip>
-        <DropdownMenuContent align="start" className="w-64">
-          <DropdownMenuItem onSelect={onOpenFolder}>
-            <FolderOpen />
-            Open folder…
-            <Shortcut keys="Ctrl O" className="ml-auto pl-4" />
-          </DropdownMenuItem>
-          <DropdownMenuItem disabled={!currentFolder} onSelect={() => void openSearch()}>
-            <Search />
-            Find photos…
-            <Shortcut keys="Ctrl F" className="ml-auto pl-4" />
-          </DropdownMenuItem>
-          <DropdownMenuItem
-            disabled={!currentFolder}
-            onSelect={() => {
-              if (allPhotos) refreshTree();
-              else void queryClient.invalidateQueries({ queryKey: ["folder", currentFolder] });
-            }}
-          >
-            <RefreshCw />
-            Refresh
-            <Shortcut keys="F5" className="ml-auto pl-4" />
-          </DropdownMenuItem>
-          <DropdownMenuSeparator />
-          <DropdownMenuLabel>Layout</DropdownMenuLabel>
-          <DropdownMenuRadioGroup
-            value={layout}
-            onValueChange={(value) => {
-              if (value === "grid" || value === "masonry") setLayout(value);
-            }}
-          >
-            <DropdownMenuRadioItem value="grid">Grid</DropdownMenuRadioItem>
-            <DropdownMenuRadioItem value="masonry">Masonry</DropdownMenuRadioItem>
-          </DropdownMenuRadioGroup>
-          <DropdownMenuSeparator />
-          <DropdownMenuLabel className="flex items-center">
-            Grid zoom
-            <span className="ml-auto tabular-nums" aria-label="Current grid zoom">
-              {zoomPercent}%
-            </span>
-          </DropdownMenuLabel>
-          <DropdownMenuItem
-            disabled={!canZoomIn}
-            onSelect={(event) => {
-              event.preventDefault();
-              stepGridZoom(1);
-            }}
-          >
-            <ZoomIn />
-            Zoom in
-            <Shortcut keys="Ctrl +" className="ml-auto pl-4" />
-          </DropdownMenuItem>
-          <DropdownMenuItem
-            disabled={!canZoomOut}
-            onSelect={(event) => {
-              event.preventDefault();
-              stepGridZoom(-1);
-            }}
-          >
-            <ZoomOut />
-            Zoom out
-            <Shortcut keys="Ctrl −" className="ml-auto pl-4" />
-          </DropdownMenuItem>
-          <DropdownMenuItem
-            disabled={thumbnailSize === DEFAULT_THUMBNAIL_SIZE}
-            onSelect={(event) => {
-              event.preventDefault();
-              resetThumbnailSize();
-            }}
-          >
-            <span className="size-4" aria-hidden="true" />
-            Reset zoom
-            <Shortcut keys="Ctrl 0" className="ml-auto pl-4" />
-          </DropdownMenuItem>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem onSelect={() => setSettingsOpen(true)}>
-            <Settings />
-            Settings…
-            <Shortcut keys="Ctrl ," className="ml-auto pl-4" />
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
-
-      <Tip label="Toggle sidebar" shortcut="Ctrl B">
-        <button
-          type="button"
-          aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
-          aria-expanded={!sidebarCollapsed}
-          aria-controls="app-sidebar"
-          onClick={toggleSidebar}
-          // Disabled (dimmed, no hover, out of the tab order) while a photo is open: the viewer
-          // covers the sidebar, so there is nothing to show or hide.
-          disabled={viewerPath !== null}
-          className={plainIconButton}
-        >
-          <SidebarToggleIcon expanded={!sidebarCollapsed} />
-        </button>
-      </Tip>
-
-      <Tip label="Back" shortcut="Alt ←">
-        <button
-          type="button"
-          aria-label="Back"
-          disabled={!canGoBack}
-          onClick={goBack}
-          className={cn(iconButton, "ml-1")}
-        >
-          <ArrowLeft />
-        </button>
-      </Tip>
-      <Tip label="Forward" shortcut="Alt →">
-        <button
-          type="button"
-          aria-label="Forward"
-          disabled={!canGoForward}
-          onClick={goForward}
-          className={iconButton}
-        >
-          <ArrowRight />
-        </button>
-      </Tip>
-
-      <Breadcrumb
-        folder={currentFolder}
-        file={viewerPath}
-        home={home}
-        onSelect={(path) => {
-          // The viewer sits over the folder it came from; its crumb closes the viewer.
-          if (viewerPath !== null && path === currentFolder) closeViewer();
-          else navigateTo(path);
-        }}
+      <div
+        aria-hidden="true"
+        className="app-titlebar-rule pointer-events-none absolute inset-x-0 bottom-0 border-b border-border/60"
       />
+      {/* Menu and toggle stay anchored; history slides to the expanded panel's right edge. */}
+      <div className="app-titlebar-leading flex h-full shrink-0 items-center gap-0.5">
+        <DropdownMenu>
+          <Tip label="Main menu">
+            <DropdownMenuTrigger asChild>
+              <button type="button" aria-label="Main menu" className={iconButton}>
+                <Menu />
+              </button>
+            </DropdownMenuTrigger>
+          </Tip>
+          <DropdownMenuContent align="start" className="w-64">
+            <DropdownMenuItem onSelect={onOpenFolder}>
+              <FolderOpen />
+              Open folder…
+              <Shortcut keys="Ctrl O" className="ml-auto pl-4" />
+            </DropdownMenuItem>
+            <DropdownMenuItem disabled={!currentFolder} onSelect={() => void openSearch()}>
+              <Search />
+              Find photos…
+              <Shortcut keys="Ctrl F" className="ml-auto pl-4" />
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              disabled={!currentFolder}
+              onSelect={() => {
+                if (allPhotos) refreshTree();
+                else void queryClient.invalidateQueries({ queryKey: ["folder", currentFolder] });
+              }}
+            >
+              <RefreshCw />
+              Refresh
+              <Shortcut keys="F5" className="ml-auto pl-4" />
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuLabel>Layout</DropdownMenuLabel>
+            <DropdownMenuRadioGroup
+              value={layout}
+              onValueChange={(value) => {
+                if (value === "grid" || value === "masonry") setLayout(value);
+              }}
+            >
+              <DropdownMenuRadioItem value="grid">Grid</DropdownMenuRadioItem>
+              <DropdownMenuRadioItem value="masonry">Masonry</DropdownMenuRadioItem>
+            </DropdownMenuRadioGroup>
+            <DropdownMenuSeparator />
+            <DropdownMenuLabel className="flex items-center">
+              Grid zoom
+              <span className="ml-auto tabular-nums" aria-label="Current grid zoom">
+                {zoomPercent}%
+              </span>
+            </DropdownMenuLabel>
+            <DropdownMenuItem
+              disabled={!canZoomIn}
+              onSelect={(event) => {
+                event.preventDefault();
+                stepGridZoom(1);
+              }}
+            >
+              <ZoomIn />
+              Zoom in
+              <Shortcut keys="Ctrl +" className="ml-auto pl-4" />
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              disabled={!canZoomOut}
+              onSelect={(event) => {
+                event.preventDefault();
+                stepGridZoom(-1);
+              }}
+            >
+              <ZoomOut />
+              Zoom out
+              <Shortcut keys="Ctrl −" className="ml-auto pl-4" />
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              disabled={thumbnailSize === DEFAULT_THUMBNAIL_SIZE}
+              onSelect={(event) => {
+                event.preventDefault();
+                resetThumbnailSize();
+              }}
+            >
+              <span className="size-4" aria-hidden="true" />
+              Reset zoom
+              <Shortcut keys="Ctrl 0" className="ml-auto pl-4" />
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onSelect={() => setSettingsOpen(true)}>
+              <Settings />
+              Settings…
+              <Shortcut keys="Ctrl ," className="ml-auto pl-4" />
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+
+        <Tip label="Toggle sidebar" shortcut="Ctrl B">
+          <button
+            type="button"
+            aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+            aria-expanded={!sidebarCollapsed}
+            aria-controls="app-sidebar"
+            onClick={toggleSidebar}
+            // Disabled (dimmed, no hover, out of the tab order) while a photo is open: the viewer
+            // covers the sidebar, so there is nothing to show or hide.
+            disabled={viewerPath !== null}
+            className={plainIconButton}
+          >
+            <SidebarToggleIcon expanded={!sidebarCollapsed} />
+          </button>
+        </Tip>
+
+        <div className="app-titlebar-history flex shrink-0 items-center gap-0.5">
+          <Tip label="Back" shortcut="Alt ←">
+            <button
+              type="button"
+              aria-label="Back"
+              disabled={!canGoBack}
+              onClick={goBack}
+              className={cn(iconButton, "ml-1")}
+            >
+              <ArrowLeft />
+            </button>
+          </Tip>
+          <Tip label="Forward" shortcut="Alt →">
+            <button
+              type="button"
+              aria-label="Forward"
+              disabled={!canGoForward}
+              onClick={goForward}
+              className={iconButton}
+            >
+              <ArrowRight />
+            </button>
+          </Tip>
+        </div>
+      </div>
+
+      <div className="flex min-w-0 flex-1 self-stretch items-center overflow-hidden">
+        <div className="app-titlebar-breadcrumb flex min-w-0 items-center">
+          <Breadcrumb
+            folder={currentFolder}
+            file={viewerPath}
+            home={home}
+            onSelect={(path) => {
+              // The viewer sits over the folder it came from; its crumb closes the viewer.
+              if (viewerPath !== null && path === currentFolder) closeViewer();
+              else navigateTo(path);
+            }}
+          />
+        </div>
+      </div>
 
       {activity}
 

@@ -5,6 +5,16 @@ import { parentPath } from "@/lib/format";
 import { defaultDirection } from "@/lib/sort";
 import type { SaveMode, SortDirection, SortKey, ThemeMode } from "@/types/gallery";
 
+export const MIN_SIDEBAR_WIDTH = 200;
+export const MAX_SIDEBAR_WIDTH = 400;
+export const DEFAULT_SIDEBAR_WIDTH = 224;
+
+export function clampSidebarWidth(width: number): number {
+  return Number.isFinite(width)
+    ? Math.min(MAX_SIDEBAR_WIDTH, Math.max(MIN_SIDEBAR_WIDTH, Math.round(width)))
+    : DEFAULT_SIDEBAR_WIDTH;
+}
+
 export const MIN_THUMBNAIL_SIZE = 96;
 export const MAX_THUMBNAIL_SIZE = 400;
 export const THUMBNAIL_STEP = 24;
@@ -21,6 +31,8 @@ export type SaveShortcut = "ask" | SaveMode;
 
 export interface UIState {
   sidebarCollapsed: boolean;
+  sidebarWidth: number;
+  setSidebarWidth: (width: number) => void;
   theme: ThemeMode;
   thumbnailSize: number;
   sortKey: SortKey;
@@ -118,6 +130,7 @@ export interface UIState {
 
 export const INITIAL_UI_STATE = {
   sidebarCollapsed: false,
+  sidebarWidth: DEFAULT_SIDEBAR_WIDTH,
   theme: "system" as ThemeMode,
   thumbnailSize: DEFAULT_THUMBNAIL_SIZE,
   sortKey: "name" as SortKey,
@@ -168,6 +181,7 @@ export const useUIStore = create<UIState>()(
         set({ videoVolume: Number.isFinite(volume) ? Math.min(1, Math.max(0, volume)) : 1 }),
       setVideoMuted: (videoMuted) => set({ videoMuted }),
       setVideoResume: (videoResume) => set({ videoResume }),
+      setSidebarWidth: (width) => set({ sidebarWidth: clampSidebarWidth(width) }),
       toggleSidebar: () => set((state) => ({ sidebarCollapsed: !state.sidebarCollapsed })),
       setTheme: (theme) => set({ theme }),
       setSettingsOpen: (settingsOpen) => set({ settingsOpen }),
@@ -378,6 +392,7 @@ export const useUIStore = create<UIState>()(
       storage: createJSONStorage(() => localStorage),
       partialize: (state) => ({
         sidebarCollapsed: state.sidebarCollapsed,
+        sidebarWidth: state.sidebarWidth,
         theme: state.theme,
         thumbnailSize: state.thumbnailSize,
         sortKey: state.sortKey,
@@ -416,7 +431,14 @@ export const useUIStore = create<UIState>()(
       }),
       merge: (persisted, current) => {
         const saved = persisted as Partial<UIState> | undefined;
-        return { ...current, ...saved, restoreFolder: saved?.currentFolder ?? null };
+        return {
+          ...current,
+          ...saved,
+          sidebarWidth: clampSidebarWidth(
+            typeof saved?.sidebarWidth === "number" ? saved.sidebarWidth : DEFAULT_SIDEBAR_WIDTH,
+          ),
+          restoreFolder: saved?.currentFolder ?? null,
+        };
       },
     },
   ),

@@ -501,7 +501,7 @@ describe("application shell", () => {
     expect(await screen.findByRole("menuitemradio", { name: "Masonry" })).toBeChecked();
   });
 
-  it("keeps the sidebar a floating panel in sentence case with no footer", async () => {
+  it("keeps the sidebar at window height with sentence case and no footer", async () => {
     renderApp();
     await findHeading("Pictures");
 
@@ -520,13 +520,13 @@ describe("application shell", () => {
     expect(placeLabels).toEqual(["Home", "Pictures", "Screenshots", "Documents"]);
 
     expect(screen.queryByText(/nothing leaves your machine/i)).not.toBeInTheDocument();
-    // Only the top is inset, matching the grid's padding; the panel sits flush against the
-    // left and bottom of the window.
-    expect(screen.getByLabelText("Sidebar").firstElementChild).toHaveStyle({
-      paddingTop: "10px",
-      paddingLeft: "0px",
-      paddingBottom: "0px",
-    });
+    // The panel shares the window shell with the title bar, so its surface reaches behind
+    // the leading buttons. Its navigation remains below those controls.
+    const sidebar = screen.getByRole("complementary", { name: "Sidebar" });
+    const titlebar = screen.getByRole("banner");
+    expect(sidebar.parentElement).toBe(titlebar.parentElement);
+    expect(sidebar).toContainElement(nav);
+    expect(titlebar).toContainElement(screen.getByRole("button", { name: "Main menu" }));
   });
 
   it("omits Documents from Places when it is unavailable", async () => {
@@ -541,18 +541,105 @@ describe("application shell", () => {
     const user = renderApp();
     await findHeading("Pictures");
 
-    expect(screen.getByRole("navigation", { name: "Library navigation" })).toBeInTheDocument();
+    const nav = screen.getByRole("navigation", { name: "Library navigation" });
+    const sidebar = screen.getByRole("complementary", { name: "Sidebar" });
+    const toggle = screen.getByRole("button", { name: "Collapse sidebar" });
+    const menu = screen.getByRole("button", { name: "Main menu" });
+    const back = screen.getByRole("button", { name: "Back" });
+    const forward = screen.getByRole("button", { name: "Forward" });
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
 
+    await user.click(toggle);
+
+    expect(
+      screen.queryByRole("navigation", { name: "Library navigation" }),
+    ).not.toBeInTheDocument();
+    expect(sidebar).toHaveAttribute("inert");
+    expect(sidebar).toHaveAttribute("aria-hidden", "true");
+    // Keep the content for the exit slide and preserve its scroll position on reopening.
+    expect(nav).toBeInTheDocument();
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(menu).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Back" })).toBe(back);
+    expect(screen.getByRole("button", { name: "Forward" })).toBe(forward);
+
+    await user.click(toggle);
+    expect(screen.getByRole("navigation", { name: "Library navigation" })).toBe(nav);
+    expect(sidebar).not.toHaveAttribute("inert");
+    expect(sidebar).not.toHaveAttribute("aria-hidden");
+    expect(screen.getByRole("button", { name: "Collapse sidebar" })).toBe(toggle);
+    expect(screen.getByRole("button", { name: "Main menu" })).toBe(menu);
+    expect(screen.getByRole("button", { name: "Back" })).toBe(back);
+    expect(screen.getByRole("button", { name: "Forward" })).toBe(forward);
+  });
+
+  it("resizes through the sidebar border, clamps the width and keeps it across toggles", async () => {
+    const user = renderApp();
+    await findHeading("Pictures");
+    const handle = screen.getByRole("separator", { name: "Resize sidebar" });
+    expect(handle).toHaveAttribute("aria-valuemin", "200");
+    expect(handle).toHaveAttribute("aria-valuemax", "400");
+    fireEvent.pointerDown(handle, { button: 0, pointerId: 7, clientX: 224 });
+    fireEvent.pointerMove(handle, { pointerId: 7, clientX: 550 });
+    await waitFor(() => expect(handle).toHaveAttribute("aria-valuenow", "400"));
+    // Tracking previews the layout without persisting or rerendering the app shell per move.
+    expect(useUIStore.getState().sidebarWidth).toBe(224);
+    fireEvent.pointerUp(handle, { pointerId: 7, clientX: 550 });
+    expect(handle).toHaveAttribute("aria-valuenow", "400");
+    expect(useUIStore.getState().sidebarWidth).toBe(400);
+    expect(localStorage.getItem("kova-ui")).toContain('"sidebarWidth":400');
+    expect(
+      screen.getByRole("banner").parentElement?.style.getPropertyValue("--sidebar-width"),
+    ).toBe("400px");
     await user.click(screen.getByRole("button", { name: "Collapse sidebar" }));
-
-    await waitFor(() => {
-      expect(
-        screen.queryByRole("navigation", { name: "Library navigation" }),
-      ).not.toBeInTheDocument();
-    });
-
+    expect(screen.queryByRole("separator", { name: "Resize sidebar" })).toBeNull();
     await user.click(screen.getByRole("button", { name: "Expand sidebar" }));
-    expect(screen.getByRole("navigation", { name: "Library navigation" })).toBeInTheDocument();
+    expect(screen.getByRole("separator", { name: "Resize sidebar" })).toHaveAttribute(
+      "aria-valuenow",
+      "400",
+    );
+  });
+
+  it("resizes from the keyboard with steps and minimum/maximum shortcuts", async () => {
+    const user = renderApp();
+    await findHeading("Pictures");
+    const handle = screen.getByRole("separator", { name: "Resize sidebar" });
+    await user.click(handle);
+    await user.keyboard("{End}{ArrowRight}");
+    expect(handle).toHaveAttribute("aria-valuenow", "400");
+    await user.keyboard("{Home}{ArrowLeft}{ArrowRight}{Shift>}{ArrowRight}{/Shift}");
+    expect(handle).toHaveAttribute("aria-valuenow", "260");
+    expect(useUIStore.getState().sidebarWidth).toBe(260);
+  });
+
+  it.each(["pointerCancel", "lostPointerCapture"] as const)(
+    "cancels a resize on %s",
+    async (event) => {
+      renderApp();
+      await findHeading("Pictures");
+      const handle = screen.getByRole("separator", { name: "Resize sidebar" });
+      fireEvent.pointerDown(handle, { button: 0, pointerId: 7, clientX: 224 });
+      fireEvent.pointerMove(handle, { pointerId: 7, clientX: 350 });
+      fireEvent[event](handle, { pointerId: 7 });
+      expect(useUIStore.getState().sidebarWidth).toBe(224);
+      expect(handle).toHaveAttribute("aria-valuenow", "224");
+      expect(screen.getByRole("banner").parentElement).not.toHaveAttribute("data-sidebar-resizing");
+    },
+  );
+
+  it("lets Escape cancel a resize and ignores a second pointer", async () => {
+    renderApp();
+    await findHeading("Pictures");
+    const handle = screen.getByRole("separator", { name: "Resize sidebar" });
+    fireEvent.pointerDown(handle, { button: 0, pointerId: 7, clientX: 224 });
+    fireEvent.pointerDown(handle, { button: 0, pointerId: 8, clientX: 224 });
+    fireEvent.pointerMove(handle, { pointerId: 8, clientX: 400 });
+    fireEvent.pointerUp(handle, { pointerId: 8, clientX: 400 });
+    expect(useUIStore.getState().sidebarWidth).toBe(224);
+    expect(screen.getByRole("banner").parentElement).toHaveAttribute("data-sidebar-resizing");
+    fireEvent.keyDown(handle, { key: "Escape" });
+    expect(screen.getByRole("banner").parentElement).not.toHaveAttribute("data-sidebar-resizing");
+    expect(useUIStore.getState().sidebarWidth).toBe(224);
   });
 
   it("opens Settings from the menu and switches the theme there", async () => {
@@ -883,11 +970,16 @@ describe("viewer", () => {
   it("disables the sidebar toggle while a photo is open", async () => {
     const { user } = await openFirstPhoto();
     expect(screen.getByRole("button", { name: /sidebar/i })).toBeDisabled();
+    const sidebar = document.getElementById("app-sidebar");
+    expect(sidebar).toHaveAttribute("inert");
+    expect(sidebar).toHaveAttribute("aria-hidden", "true");
 
     await user.keyboard("{Escape}");
 
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(screen.getByRole("button", { name: /sidebar/i })).toBeEnabled();
+    expect(sidebar).not.toHaveAttribute("inert");
+    expect(sidebar).not.toHaveAttribute("aria-hidden");
   });
 
   it("opens the info panel from the title bar's info button", async () => {

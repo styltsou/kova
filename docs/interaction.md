@@ -326,8 +326,13 @@ is not verified to cover native pinch on those platforms.
   hover): the viewer covers the sidebar, and Ctrl+B is already ignored there. It works again when
   the viewer closes. The main menu has no sidebar entry (removed 2026-12-07).
 - Shortcuts in tooltips and menus are drawn as keycaps, one per key (`components/ui/kbd.tsx`).
-- The title bar is one flat `background` colour (changed 2026-12-06; it was a gradient down to a
-  slightly darker tint), with its hairline border below.
+- The sidebar extends behind the main menu, sidebar toggle and back/forward buttons (changed
+  2026-12-07). Menu and toggle stay fixed while its surface slides beneath them. Back/forward
+  slide together to the sidebar's far right when expanded, keeping a 6px edge inset, and return
+  beside the toggle when collapsed. They share the panel's 200ms drawer transition. The breadcrumb
+  shifts to the sidebar's right edge when expanded and fits the remaining width; activity, tools
+  and window controls stay anchored to the right. The main title bar uses the flat `background`
+  colour, with a hairline below only the main content area.
 - There is **no "up one folder" button** (the breadcrumb covers it), **no Kova logo**, **no
   second title row**, and **no bottom status bar**.
 - Transient state (background work, live-update failure) appears only in the title bar and only
@@ -380,9 +385,29 @@ is not verified to cover native pinch on those platforms.
 
 ## Sidebar
 
-- A docked panel: inset 10px from the title bar (the same as the grid's outer padding), flush
-  with the window's left and bottom edges, with only the top-right corner rounded, a hairline
-  top/right border and no footer.
+- Drag the existing right border to resize, from **200px to 400px** (default **224px**).
+  Its hairline becomes the accent colour on pointer hover, during resizing or keyboard focus;
+  there is no added visible separator or grip. The invisible 8px hit area runs the full height,
+  including the title bar. Width persists across collapse/expand, reload and app restart in the
+  existing `kova-ui` preferences. Older settings use the default; restored values are validated.
+- The resize edge is keyboard focusable: Left/Right change width by 10px, Shift by 50px,
+  Home/End choose minimum/maximum. During dragging it tracks directly, coalesced once per frame,
+  without open/close easing or a store write per move. Release saves once. Escape, pointer cancel,
+  lost capture, window blur or unmount cancels and restores the previous width. No momentum or bounce.
+  The history arrows, breadcrumb and gallery follow the live width. Resizing is unavailable when
+  collapsed or when a photo is open.
+
+- A full-height docked panel, flush with the window's top, left and bottom edges, with only the
+  top-right corner rounded, a hairline top/right border and no footer (changed 2026-12-07).
+  Its navigation starts 10px below the title bar; its surface continues behind the leading
+  title bar buttons. Menu and toggle stay fixed; history arrows slide to its right edge. Collapsed
+  content stays mounted to preserve scrolling, but is inert and hidden from assistive technology; it is also inert while the viewer covers it.
+- Opening and closing is one simultaneous 200ms `ease-drawer` slide: sidebar surface and rows
+  together, gallery alongside, breadcrumb shifting within a clipped slot, history arrows moving
+  to the panel's right edge. No child stagger or bounce. CSS transform transitions reverse from
+  their current position on rapid toggles. Gallery and breadcrumb widths change once to the destination layout rather than
+  recalculating the virtual grid/path on every animation frame. Reduced motion makes the layout
+  change immediate.
 - The sidebar toggle shows its state through its icon, not a background: the inner pane of the
   panel glyph widens from the left when the sidebar is open (`SidebarToggleIcon`).
 - Section headings are sentence case ("Places", "Pinned", "Recent", "Folders"), never

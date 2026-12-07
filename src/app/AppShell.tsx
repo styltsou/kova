@@ -4,6 +4,7 @@ import { FolderOpen, Images } from "lucide-react";
 import { Activity } from "@/app/Activity";
 import { SelectionPill } from "@/app/SelectionPill";
 import { Sidebar } from "@/app/Sidebar";
+import { SidebarResizeHandle } from "@/app/SidebarResizeHandle";
 import { TitleBar } from "@/app/TitleBar";
 import { Toaster } from "@/components/shared/toaster";
 import { useToastStore } from "@/features/trash/toast-store";
@@ -32,6 +33,7 @@ import { chooseFolder } from "@/lib/dialog";
 import { sortGalleryItems } from "@/lib/sort";
 import { cn } from "@/lib/utils";
 import { useUIStore } from "@/stores/ui-store";
+import type { CSSProperties } from "react";
 import type { FileEntry, SortOptions } from "@/types/gallery";
 
 // Not needed for the first screen: parsed after it, so startup does less work.
@@ -54,6 +56,8 @@ export function AppShell() {
   const sortKey = useUIStore((state) => state.sortKey);
   const sortDirection = useUIStore((state) => state.sortDirection);
   const viewerPath = useUIStore((state) => state.viewerPath);
+  const sidebarCollapsed = useUIStore((state) => state.sidebarCollapsed);
+  const sidebarWidth = useUIStore((state) => state.sidebarWidth);
   // The title bar's slot for the open photo's tools; the viewer renders into it.
   const [viewerTools, setViewerTools] = useState<HTMLElement | null>(null);
   const pendingOpenPath = useUIStore((state) => state.pendingOpenPath);
@@ -253,11 +257,20 @@ export function AppShell() {
 
   return (
     <div
+      data-sidebar-open={!sidebarCollapsed}
+      style={{ "--sidebar-width": `${sidebarWidth}px` } as CSSProperties}
       className={cn(
         "relative flex h-full min-h-0 flex-col overflow-hidden bg-background text-foreground",
         !windowState.maximized && !windowState.fullscreen && "border border-border/80",
       )}
     >
+      <Sidebar
+        dirs={dirsQuery.data}
+        currentFolder={currentFolder}
+        onNavigate={navigateTo}
+        onOpenFolder={openFolderDialog}
+      />
+      {!sidebarCollapsed && viewerPath === null ? <SidebarResizeHandle /> : null}
       <TitleBar
         viewerToolsRef={setViewerTools}
         currentFolder={currentFolder}
@@ -281,14 +294,7 @@ export function AppShell() {
       <div className="relative min-h-0 flex-1">
         {/* The grid stays mounted (and inert) under the viewer so scroll and selection survive. */}
         <div inert={viewerPath !== null} className="flex h-full min-h-0">
-          <Sidebar
-            dirs={dirsQuery.data}
-            currentFolder={currentFolder}
-            onNavigate={navigateTo}
-            onOpenFolder={openFolderDialog}
-          />
-
-          <main className="flex min-w-0 flex-1 flex-col">
+          <main className="app-gallery flex min-w-0 shrink-0 flex-col">
             {allPhotos && !searching && tree.truncated ? (
               <p role="status" className="border-b border-border/60 px-3 py-1.5 text-xs">
                 Showing the first {tree.entries.length.toLocaleString()} photos. Open a subfolder to

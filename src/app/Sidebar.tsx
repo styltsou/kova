@@ -1,19 +1,13 @@
-import * as m from "motion/react-m";
 import type { ReactNode } from "react";
 import { Download, FileText, FolderOpen, House, Image, Monitor, Pin, Scan, X } from "lucide-react";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Tip } from "@/components/ui/tooltip";
 import { useIsDropTarget } from "@/features/drag/drag-store";
 import { basename, displayPath } from "@/lib/format";
-import { EASE_DRAWER, SIDEBAR_DURATION } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { useUIStore } from "@/stores/ui-store";
 import type { SpecialDirs } from "@/types/gallery";
 import type { LucideIcon } from "lucide-react";
-
-const SIDEBAR_WIDTH = 224;
-/** Gap between the title bar and the panel, equal to the grid's top padding. */
-const SIDEBAR_INSET = 10;
 
 interface SidebarProps {
   dirs: SpecialDirs | undefined;
@@ -136,6 +130,7 @@ function Section({ label, children }: { label: string; children: ReactNode }) {
 
 export function Sidebar({ dirs, currentFolder, onNavigate, onOpenFolder }: SidebarProps) {
   const collapsed = useUIStore((state) => state.sidebarCollapsed);
+  const viewerOpen = useUIStore((state) => state.viewerPath !== null);
   const pinnedFolders = useUIStore((state) => state.pinnedFolders);
   const recentFolders = useUIStore((state) => state.recentFolders);
   const togglePinned = useUIStore((state) => state.togglePinned);
@@ -149,96 +144,81 @@ export function Sidebar({ dirs, currentFolder, onNavigate, onOpenFolder }: Sideb
   const showRecent = recent.length > 0;
 
   return (
-    <m.aside
+    <aside
       id="app-sidebar"
       aria-label="Sidebar"
-      aria-hidden={collapsed || undefined}
-      inert={collapsed || undefined}
-      initial={false}
-      animate={{
-        width: collapsed ? 0 : SIDEBAR_WIDTH,
-        opacity: collapsed ? 0 : 1,
-      }}
-      transition={{ duration: SIDEBAR_DURATION, ease: EASE_DRAWER }}
-      className="shrink-0 overflow-hidden"
+      aria-hidden={collapsed || viewerOpen || undefined}
+      inert={collapsed || viewerOpen || undefined}
+      data-drop-region="sidebar"
+      className="app-sidebar absolute inset-y-0 left-0 z-20 flex min-h-0 flex-col overflow-hidden rounded-tr-lg border-t border-r border-sidebar-border/80 bg-sidebar text-sidebar-foreground"
     >
-      {collapsed ? null : (
-        <div className="h-full" style={{ width: SIDEBAR_WIDTH, paddingTop: SIDEBAR_INSET }}>
-          {/* Docked to the window's left and bottom edges; only the top-right corner is rounded. */}
-          <div
-            data-drop-region="sidebar"
-            className="flex h-full min-h-0 flex-col overflow-hidden rounded-tr-lg border-t border-r border-sidebar-border/80 bg-sidebar text-sidebar-foreground"
-          >
-            <ScrollArea className="min-h-0 flex-1">
-              <nav aria-label="Library navigation" className="space-y-5 p-2.5">
-                <Section label="Places">
-                  {placeItems.length === 0 ? (
-                    <p className="px-2.5 py-1 text-xs text-muted-foreground">No places found.</p>
-                  ) : (
-                    placeItems.map((place) => (
-                      <SidebarLink
-                        key={place.path}
-                        folder={place.path}
-                        active={currentFolder === place.path}
-                        icon={place.icon}
-                        label={place.label}
-                        title={displayPath(place.path, home)}
-                        onClick={() => onNavigate(place.path)}
-                      />
-                    ))
-                  )}
-                </Section>
+      <ScrollArea className="min-h-0 flex-1">
+        <nav aria-label="Library navigation" className="space-y-5 p-2.5">
+          <Section label="Places">
+            {placeItems.length === 0 ? (
+              <p className="px-2.5 py-1 text-xs text-muted-foreground">No places found.</p>
+            ) : (
+              placeItems.map((place) => (
+                <SidebarLink
+                  key={place.path}
+                  folder={place.path}
+                  active={currentFolder === place.path}
+                  icon={place.icon}
+                  label={place.label}
+                  title={displayPath(place.path, home)}
+                  onClick={() => onNavigate(place.path)}
+                />
+              ))
+            )}
+          </Section>
 
-                {pinnedFolders.length > 0 ? (
-                  <Section label="Pinned">
-                    {pinnedFolders.map((path) => (
-                      <SidebarLink
-                        key={path}
-                        folder={path}
-                        active={currentFolder === path}
-                        icon={Pin}
-                        label={basename(path)}
-                        title={displayPath(path, home)}
-                        onClick={() => onNavigate(path)}
-                        onRemove={() => togglePinned(path)}
-                      />
-                    ))}
-                  </Section>
-                ) : null}
+          {pinnedFolders.length > 0 ? (
+            <Section label="Pinned">
+              {pinnedFolders.map((path) => (
+                <SidebarLink
+                  key={path}
+                  folder={path}
+                  active={currentFolder === path}
+                  icon={Pin}
+                  label={basename(path)}
+                  title={displayPath(path, home)}
+                  onClick={() => onNavigate(path)}
+                  onRemove={() => togglePinned(path)}
+                />
+              ))}
+            </Section>
+          ) : null}
 
-                {showRecent ? (
-                  <Section label="Recent">
-                    {recent.map((path) => (
-                      <SidebarLink
-                        key={path}
-                        folder={path}
-                        active={currentFolder === path}
-                        label={basename(path)}
-                        title={displayPath(path, home)}
-                        onClick={() => onNavigate(path)}
-                        onRemove={() => removeRecentFolder(path)}
-                        removeLabel={`Remove ${basename(path)} from Recent`}
-                      />
-                    ))}
-                  </Section>
-                ) : null}
+          {showRecent ? (
+            <Section label="Recent">
+              {recent.map((path) => (
+                <SidebarLink
+                  key={path}
+                  folder={path}
+                  active={currentFolder === path}
+                  label={basename(path)}
+                  title={displayPath(path, home)}
+                  onClick={() => onNavigate(path)}
+                  onRemove={() => removeRecentFolder(path)}
+                  removeLabel={`Remove ${basename(path)} from Recent`}
+                />
+              ))}
+            </Section>
+          ) : null}
 
-                <Section label="Folders">
-                  <SidebarLink
-                    active={false}
-                    muted
-                    icon={FolderOpen}
-                    label="Open folder…"
-                    title="Open folder"
-                    shortcut="Ctrl O"
-                    onClick={onOpenFolder}
-                  />
-                </Section>
-              </nav>
-            </ScrollArea>
-          </div>
-        </div>
-      )}
-    </m.aside>
+          <Section label="Folders">
+            <SidebarLink
+              active={false}
+              muted
+              icon={FolderOpen}
+              label="Open folder…"
+              title="Open folder"
+              shortcut="Ctrl O"
+              onClick={onOpenFolder}
+            />
+          </Section>
+        </nav>
+      </ScrollArea>
+    </aside>
   );
 }

@@ -2,6 +2,29 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { INITIAL_UI_STATE, useUIStore } from "@/stores/ui-store";
 
 describe("ui store persistence", () => {
+  it("restores the resized sidebar width on rehydration", async () => {
+    useUIStore.getState().setSidebarWidth(318);
+    const saved = localStorage.getItem("kova-ui");
+    expect(saved).toContain('"sidebarWidth":318');
+    useUIStore.setState({ sidebarWidth: 224 });
+    localStorage.setItem("kova-ui", saved ?? "");
+    await useUIStore.persist.rehydrate();
+    expect(useUIStore.getState().sidebarWidth).toBe(318);
+  });
+
+  it.each([
+    [undefined, 224],
+    ["wide", 224],
+    [Number.NaN, 224],
+    [Infinity, 224],
+    [100, 200],
+    [900, 400],
+    [318.4, 318],
+  ])("validates a saved sidebar width of %s", (sidebarWidth, expected) => {
+    const merged = useUIStore.persist.getOptions().merge?.({ sidebarWidth }, useUIStore.getState());
+    expect(merged).toMatchObject({ sidebarWidth: expected });
+  });
+
   it("adds the video defaults when migrating older settings and keeps everything else", () => {
     const options = useUIStore.persist.getOptions();
     const migrated = options.migrate?.(
