@@ -4,7 +4,7 @@ import { itemPath, type GalleryItem } from "@/features/grid/items";
 import { useEditStore } from "@/features/edit/edit-store";
 import { undoLastAction } from "@/features/trash/actions";
 import { isEditableTarget } from "@/lib/shortcuts";
-import { THUMBNAIL_STEP, useUIStore } from "@/stores/ui-store";
+import { useUIStore } from "@/stores/ui-store";
 
 interface AppShortcutOptions {
   items: GalleryItem[];
@@ -79,13 +79,13 @@ export function useAppShortcuts({ items, onOpenFolder }: AppShortcutOptions): vo
 
       if (modifier && (event.key === "=" || event.key === "+")) {
         event.preventDefault();
-        store.setThumbnailSize(store.thumbnailSize + THUMBNAIL_STEP);
+        store.stepGridZoom(1);
         return;
       }
 
       if (modifier && event.key === "-") {
         event.preventDefault();
-        store.setThumbnailSize(store.thumbnailSize - THUMBNAIL_STEP);
+        store.stepGridZoom(-1);
         return;
       }
 

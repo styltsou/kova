@@ -45,13 +45,13 @@ import {
   startWindowDrag,
   toggleMaximizeWindow,
 } from "@/lib/window";
+import { steppedThumbnailSize } from "@/features/grid/layout";
 import { getSortOption, SORT_OPTIONS } from "@/lib/sort";
 import { cn } from "@/lib/utils";
 import {
   DEFAULT_THUMBNAIL_SIZE,
   MAX_THUMBNAIL_SIZE,
   MIN_THUMBNAIL_SIZE,
-  THUMBNAIL_STEP,
   useUIStore,
   type ViewMode,
 } from "@/stores/ui-store";
@@ -110,8 +110,24 @@ export function TitleBar({
   const refreshTree = useUIStore((state) => state.refreshTree);
   const setSettingsOpen = useUIStore((state) => state.setSettingsOpen);
   const thumbnailSize = useUIStore((state) => state.thumbnailSize);
-  const setThumbnailSize = useUIStore((state) => state.setThumbnailSize);
   const resetThumbnailSize = useUIStore((state) => state.resetThumbnailSize);
+  const stepGridZoom = useUIStore((state) => state.stepGridZoom);
+  const gridWidth = useUIStore((state) => state.gridWidth);
+  // A zoom step is one column; it is unavailable when no column count is left in that direction.
+  const canZoom = (direction: 1 | -1) =>
+    gridWidth > 0
+      ? steppedThumbnailSize(
+          gridWidth,
+          thumbnailSize,
+          direction,
+          MIN_THUMBNAIL_SIZE,
+          MAX_THUMBNAIL_SIZE,
+        ) !== null
+      : direction === 1
+        ? thumbnailSize < MAX_THUMBNAIL_SIZE
+        : thumbnailSize > MIN_THUMBNAIL_SIZE;
+  const canZoomIn = canZoom(1);
+  const canZoomOut = canZoom(-1);
   const viewerPath = useUIStore((state) => state.viewerPath);
   const closeViewer = useUIStore((state) => state.closeViewer);
   const canGoBack = useUIStore((state) => state.historyIndex > 0);
@@ -188,10 +204,10 @@ export function TitleBar({
             </span>
           </DropdownMenuLabel>
           <DropdownMenuItem
-            disabled={thumbnailSize >= MAX_THUMBNAIL_SIZE}
+            disabled={!canZoomIn}
             onSelect={(event) => {
               event.preventDefault();
-              setThumbnailSize(thumbnailSize + THUMBNAIL_STEP);
+              stepGridZoom(1);
             }}
           >
             <ZoomIn />
@@ -199,10 +215,10 @@ export function TitleBar({
             <DropdownMenuShortcut>Ctrl +</DropdownMenuShortcut>
           </DropdownMenuItem>
           <DropdownMenuItem
-            disabled={thumbnailSize <= MIN_THUMBNAIL_SIZE}
+            disabled={!canZoomOut}
             onSelect={(event) => {
               event.preventDefault();
-              setThumbnailSize(thumbnailSize - THUMBNAIL_STEP);
+              stepGridZoom(-1);
             }}
           >
             <ZoomOut />

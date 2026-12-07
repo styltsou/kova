@@ -49,3 +49,36 @@ export function computeGridLayout(
 
   return { columns, tileSize, contentWidth };
 }
+
+/**
+ * The thumbnail size one grid zoom step away: exactly one column fewer (`direction` 1, larger
+ * tiles) or one more (-1) than `thumbnailSize` gives at this width. A fixed size step would often
+ * land inside the same column count and visibly do nothing. Returns null when there is no such
+ * step within `[min, max]`, or when the grid is not measured yet.
+ *
+ * Of the sizes that give the target column count, the middle one is chosen, so a small window
+ * resize afterwards does not immediately tip the grid into the next count.
+ */
+export function steppedThumbnailSize(
+  measuredWidth: number,
+  thumbnailSize: number,
+  direction: 1 | -1,
+  min: number,
+  max: number,
+  gap = GRID_GAP,
+): number | null {
+  if (measuredWidth <= 0) return null;
+  const { columns, contentWidth } = computeGridLayout(measuredWidth, thumbnailSize, gap);
+  const target = columns - direction;
+  if (target < 1) return null;
+
+  // Sizes in (lower, upper] give `target` columns.
+  const upper = (contentWidth + gap) / target - gap;
+  const lower = (contentWidth + gap) / (target + 1) - gap;
+  const low = Math.max(Math.floor(lower) + 1, min);
+  const high = Math.min(Math.floor(upper), max);
+  if (low > high) return null;
+
+  const size = Math.min(high, Math.max(low, Math.round((lower + upper) / 2)));
+  return computeGridLayout(measuredWidth, size, gap).columns === target ? size : null;
+}

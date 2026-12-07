@@ -128,6 +128,12 @@ export function GalleryView({
   }, [scrollElement]);
 
   const { columns, tileSize } = computeGridLayout(size.width, thumbnailSize);
+  // The zoom keys and menu step by whole columns, which needs this width (see `stepGridZoom`).
+  const setGridWidth = useUIStore((state) => state.setGridWidth);
+  useEffect(() => {
+    setGridWidth(size.width);
+  }, [setGridWidth, size.width]);
+  useEffect(() => () => setGridWidth(0), [setGridWidth]);
   const { rows, rowOfIndex } = useMemo(
     () => buildRows(items, columns, grouped),
     [items, columns, grouped],

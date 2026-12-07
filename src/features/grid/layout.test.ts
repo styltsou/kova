@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { computeGridLayout } from "@/features/grid/layout";
+import { computeGridLayout, steppedThumbnailSize } from "@/features/grid/layout";
 
 describe("computeGridLayout", () => {
   it("fits the requested number of tiles across a desktop viewport", () => {
@@ -34,5 +34,51 @@ describe("computeGridLayout", () => {
     const layout = computeGridLayout(70, 96);
     expect(layout.tileSize).toBe(96);
     expect(layout.columns).toBe(1);
+  });
+});
+
+describe("steppedThumbnailSize", () => {
+  const MIN = 96;
+  const MAX = 400;
+  const columnsAt = (width: number, size: number) => computeGridLayout(width, size).columns;
+
+  it("changes the grid by exactly one column on every step, both ways, at any width", () => {
+    for (const width of [640, 1048, 1366, 1918, 2550]) {
+      for (const direction of [1, -1] as const) {
+        let size = 180;
+        let columns = columnsAt(width, size);
+        let steps = 0;
+        for (;;) {
+          const next = steppedThumbnailSize(width, size, direction, MIN, MAX);
+          if (next === null) break;
+          expect(next).toBeGreaterThanOrEqual(MIN);
+          expect(next).toBeLessThanOrEqual(MAX);
+          expect(columnsAt(width, next)).toBe(columns - direction);
+          size = next;
+          columns -= direction;
+          steps += 1;
+          expect(steps).toBeLessThan(100);
+        }
+        // It stops only where no further column count fits the size range.
+        const beyond = columns - direction;
+        const reachable = Array.from({ length: MAX - MIN + 1 }, (_, i) => MIN + i).some(
+          (candidate) => beyond >= 1 && columnsAt(width, candidate) === beyond,
+        );
+        expect(reachable).toBe(false);
+      }
+    }
+  });
+
+  it("lands in the middle of a column count's sizes, so a small resize keeps the count", () => {
+    const width = 1366;
+    const size = steppedThumbnailSize(width, 180, 1, MIN, MAX);
+    expect(size).not.toBeNull();
+    const columns = columnsAt(width, size as number);
+    expect(columnsAt(width - 20, size as number)).toBe(columns);
+    expect(columnsAt(width + 20, size as number)).toBe(columns);
+  });
+
+  it("has no step before the grid is measured", () => {
+    expect(steppedThumbnailSize(0, 180, 1, MIN, MAX)).toBeNull();
   });
 });

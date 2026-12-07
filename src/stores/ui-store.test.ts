@@ -80,3 +80,33 @@ describe("scroll restoration intent", () => {
     expect(store().restoreScroll).toBe(false);
   });
 });
+
+describe("grid zoom steps", () => {
+  beforeEach(() => {
+    useUIStore.setState({ ...INITIAL_UI_STATE });
+  });
+
+  it("steps by whole columns once the grid has a width", async () => {
+    const { computeGridLayout } = await import("@/features/grid/layout");
+    const columns = () =>
+      computeGridLayout(useUIStore.getState().gridWidth, useUIStore.getState().thumbnailSize)
+        .columns;
+    useUIStore.getState().setGridWidth(1366);
+    const start = columns();
+
+    useUIStore.getState().stepGridZoom(1);
+    expect(columns()).toBe(start - 1);
+    useUIStore.getState().stepGridZoom(1);
+    expect(columns()).toBe(start - 2);
+    useUIStore.getState().stepGridZoom(-1);
+    useUIStore.getState().stepGridZoom(-1);
+    useUIStore.getState().stepGridZoom(-1);
+    expect(columns()).toBe(start + 1);
+  });
+
+  it("never saves the grid's width", () => {
+    useUIStore.getState().setGridWidth(1366);
+    const saved = localStorage.getItem("kova-ui") ?? "";
+    expect(saved).not.toContain("gridWidth");
+  });
+});

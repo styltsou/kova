@@ -159,6 +159,12 @@ re-register as the listing changes and their order is not stable.
 
 Ctrl+scroll and trackpad pinch (the page must not scroll), Ctrl `+` / `-`, Ctrl `0`
 to reset, and the main menu. There is no zoom slider.
+- Ctrl `+` / `-` and the menu's Zoom in / Zoom out step by **one column** each press (changed
+  2026-12-07; they used to add or remove 24 px, which often landed inside the same column count
+  and visibly did nothing). The size chosen is the middle of the new column count's range, so a
+  small window resize afterwards keeps the count. Zoom in / out is disabled when no further column
+  count fits the 96–400 px size range. Before any grid is shown (nothing open) they fall back to
+  the 24 px step. Ctrl+scroll and pinch stay continuous.
 The webview itself must not zoom: gestures and zoom shortcuts outside the grid must not resize the
 application interface.
 On Linux, GTK touchpad pinch events are consumed before WebKit's native page magnification and
