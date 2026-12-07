@@ -550,9 +550,10 @@ built yet.
   photo is already in is not a target, and dropping anywhere else does nothing. Only the target
   under the pointer is highlighted: a folder card in the grid does not also light up that folder's
   sidebar row.
-- A folder card under the photo makes room for it: its prints part, each moving away from the
-  middle, rising more than on hover and tilting a little further, and the card is outlined in the
-  accent colour. The glass front stays still (changed 2026-12-07: tipping it open in 3D did not
+- A folder card under the photo makes room for it: its prints part only slightly, each moving a
+  little away from the middle, rising a touch more than on hover and tilting barely further, so
+  they stay inside the folder (toned down 2026-12-07), and the card is outlined in the accent
+  colour. The glass front stays still (changed 2026-12-07: tipping it open in 3D did not
   look good). A sidebar row is outlined and tinted. While dragging, sidebar rows meet across
   their 2 px gaps (an invisible hit area), so moving from row to row never leaves a target.
 - Dropping: the photo, already at print size, goes into the folder, settling a little smaller as

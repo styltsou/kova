@@ -72,7 +72,7 @@ const FANS: Record<number, readonly PrintPlace[]> = {
 /** The left edge of a print standing in the middle of the folder, in percent of the tile. */
 const FAN_CENTRE = 27;
 /** How far prints part for a drop: percent of their own width per percent they stand off centre. */
-const SPREAD = 0.7;
+const SPREAD = 0.2;
 
 /** A print is about this share of the tile on its longer side; picks the thumbnail bucket. */
 const PRINT_SHARE = 0.5;
@@ -274,9 +274,9 @@ function Print({
         "[transition:opacity_200ms_var(--ease-out),transform_180ms_ease]",
         "motion-safe:group-hover:[transform:translateY(calc(var(--lift)*-1))_rotate(var(--tilt))]",
         "motion-safe:group-hover:[transition:opacity_200ms_var(--ease-out),transform_240ms_ease_var(--delay)]",
-        // A photo held over the folder: the prints part, rising and fanning out a little more, to
-        // make room for it. The glass front stays still.
-        "motion-safe:group-data-[drop-active]:[transform:translate(var(--spread),calc(var(--lift)*-1.4))_rotate(calc(var(--tilt)*1.6))]",
+        // A photo held over the folder: the prints part, only slightly (they must stay inside the
+        // folder), to make room for it. The glass front stays still.
+        "motion-safe:group-data-[drop-active]:[transform:translate(var(--spread),calc(var(--lift)*-1.15))_rotate(calc(var(--tilt)*1.1))]",
         "motion-safe:group-data-[drop-active]:[transition:opacity_200ms_var(--ease-out),transform_200ms_var(--ease-out)_var(--delay)]",
         loaded || carried ? "opacity-100" : "opacity-0",
       )}
