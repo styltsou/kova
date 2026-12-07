@@ -1,13 +1,19 @@
 import { SegmentedControl, type SegmentedOption } from "@/components/shared/segmented-control";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Switch } from "@/components/ui/switch";
-import { useUIStore } from "@/stores/ui-store";
+import { useUIStore, type SaveShortcut } from "@/stores/ui-store";
 import type { ThemeMode } from "@/types/gallery";
 
 const THEME_OPTIONS: readonly SegmentedOption<ThemeMode>[] = [
   { value: "system", label: "System" },
   { value: "light", label: "Light" },
   { value: "dark", label: "Dark" },
+];
+
+const SAVE_OPTIONS: readonly SegmentedOption<SaveShortcut>[] = [
+  { value: "ask", label: "Ask" },
+  { value: "replace", label: "Replace" },
+  { value: "copy", label: "Save as copy" },
 ];
 
 interface SettingRowProps {
@@ -38,6 +44,9 @@ export function SettingsDialog() {
   const setShowVideos = useUIStore((state) => state.setShowVideos);
   const playVideosOnHover = useUIStore((state) => state.playVideosOnHover);
   const setPlayVideosOnHover = useUIStore((state) => state.setPlayVideosOnHover);
+
+  const saveShortcut = useUIStore((state) => state.saveShortcut);
+  const setSaveShortcut = useUIStore((state) => state.setSaveShortcut);
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -76,6 +85,20 @@ export function SettingsDialog() {
               onCheckedChange={setPlayVideosOnHover}
             />
           </div>
+        </div>
+        <div className="border-t border-border/60 p-4">
+          <h3 className="text-[11px] font-medium tracking-wide text-muted-foreground">
+            When saving edits with Ctrl+S
+          </h3>
+          <SegmentedControl
+            className="mt-2 w-full"
+            ariaLabel="When saving edits with Ctrl+S"
+            value={saveShortcut}
+            options={SAVE_OPTIONS}
+            onValueChange={setSaveShortcut}
+            variant="label"
+            fill
+          />
         </div>
       </DialogContent>
     </Dialog>

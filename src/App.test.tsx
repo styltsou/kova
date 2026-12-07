@@ -1493,27 +1493,23 @@ describe("editing", () => {
     );
   });
 
-  it("says in the Save menu what each option does to the files", async () => {
+  it("saves a copy from its button, which is not undoable", async () => {
     const { user } = await openEditor();
     await user.keyboard("v");
-    // The name is the breadcrumb's last segment; the editor does not repeat it.
-    expect(screen.queryByText(/nothing changes until you save/)).toBeNull();
+    // The re-read after saving finds the new file beside the original.
+    const listing = await listFolder(data.pictures, { key: "name", direction: "asc" });
+    const original = listing.images.find((image) => image.path === img2)!;
+    const copy = {
+      ...original,
+      name: "IMG_2-edited.jpg",
+      path: `${data.pictures}/IMG_2-edited.jpg`,
+    };
+    vi.mocked(listFolder).mockResolvedValueOnce({
+      ...listing,
+      images: [...listing.images, copy],
+    });
 
-    await user.click(screen.getByRole("button", { name: "More save options" }));
-
-    const save = await screen.findByRole("menuitem", { name: /^Save\s*Replaces the original/ });
-    expect(save).toHaveTextContent("goes to the Trash");
-    expect(screen.getByRole("menuitem", { name: /^Save as copy/ })).toHaveTextContent(
-      "writes IMG_2-edited.jpg beside it",
-    );
-  });
-
-  it("saves a copy from the Save menu, which is not undoable", async () => {
-    const { user } = await openEditor();
-    await user.keyboard("v");
-
-    await user.click(screen.getByRole("button", { name: "More save options" }));
-    await user.click(await screen.findByRole("menuitem", { name: /Save as copy/ }));
+    await user.click(screen.getByRole("button", { name: "Save as copy" }));
 
     await waitFor(() =>
       expect(saveEdit).toHaveBeenCalledWith(
@@ -1525,6 +1521,46 @@ describe("editing", () => {
     );
     expect(await screen.findByText("Saved a copy as IMG_2-edited.jpg.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Undo" })).not.toBeInTheDocument();
+    expect(
+      await screen.findByRole("dialog", { name: "Viewing IMG_2-edited.jpg" }),
+    ).toBeInTheDocument();
+  });
+
+  it("Ctrl+S asks, and Escape returns to editing without saving", async () => {
+    const { user } = await openEditor();
+    await user.keyboard("v");
+
+    await user.keyboard("{Control>}s{/Control}");
+    expect(await screen.findByRole("dialog", { name: "Save changes" })).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Save changes" })).toBeNull());
+    expect(screen.getByRole("dialog", { name: "Editing IMG_2.jpg" })).toBeInTheDocument();
+    expect(saveEdit).not.toHaveBeenCalled();
+  });
+
+  it("Ctrl+S remembers the choice when asked to", async () => {
+    const { user } = await openEditor();
+    await user.keyboard("v");
+    await user.keyboard("{Control>}s{/Control}");
+    await user.click(await screen.findByRole("checkbox", { name: "Remember my choice" }));
+    await user.click(screen.getByRole("button", { name: "Replace" }));
+
+    await waitFor(() => expect(saveEdit).toHaveBeenCalledTimes(1));
+    expect(useUIStore.getState().saveShortcut).toBe("replace");
+  });
+
+  it("Ctrl+S saves straight away once a choice is set", async () => {
+    useUIStore.getState().setSaveShortcut("copy");
+    const { user } = await openEditor();
+    await user.keyboard("v");
+
+    await user.keyboard("{Control>}s{/Control}");
+
+    await waitFor(() =>
+      expect(saveEdit).toHaveBeenCalledWith(img2, expect.anything(), "copy", 3000),
+    );
+    expect(screen.queryByRole("dialog", { name: "Save changes" })).toBeNull();
   });
 
   it("an aspect preset draws a crop and the output size follows it", async () => {

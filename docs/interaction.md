@@ -347,6 +347,7 @@ is not verified to cover native pinch on those platforms.
   hairline ring and a soft shadow, rather than by a lighter `popover` fill.
 - **Videos**: **Show videos** (default on; off hides videos in both views) and **Play videos on
   hover** (default on) are switches that apply immediately and are persisted.
+- **When saving edits with Ctrl+S**: Ask (default) / Replace / Save as copy, persisted.
 - Settings is the home for app-wide options: add them here, not as title-bar controls.
 
 ## Surfaces and cursors
@@ -426,8 +427,8 @@ touched by previewing.
 - Tools: rotate left/right, flip horizontal/vertical, a draggable crop frame with eight handles,
   aspect presets (Free, Original, 1:1, 4:3, 3:2, 16:9), undo/redo of edit steps, and Reset.
   Presets are landscape on a wide image and portrait on a tall one; rotating a locked crop swaps it.
-- Keys in edit mode: **Enter** saves over the original, **Esc** cancels (unsaved changes are
-  discarded without a prompt), **R / Shift+R** rotate, **H** / **V** flip, **arrows** nudge the
+- Keys in edit mode: **Enter** saves over the original, **Ctrl+S** saves as chosen (below),
+  **Esc** cancels (unsaved changes are discarded without a prompt), **R / Shift+R** rotate, **H** / **V** flip, **arrows** nudge the
   crop 1 px (**Shift**: 10 px), **Ctrl+Z / Ctrl+Shift+Z** undo / redo an *edit step*. Nothing else
   reaches the viewer or the grid while editing. Space is deliberately not bound to save: it would
   also activate a focused toolbar button.
@@ -437,11 +438,9 @@ touched by previewing.
     surface.
   - **Top centre, the output size** (`3024 × 4032 px`) on its own glass island, in red when the
     crop is too small. The top row is three columns, so it stays centred and never overlaps.
-  - **Top right, the decision:** Cancel as a glass pill, then Save as one solid pill in two halves
-    (Save | the menu chevron) with a divider from top to bottom, no press movement. Its menu has two entries,
-    each with an icon, the action and what it does to the files: "Save" (replaces the original,
-    which goes to the Trash; Ctrl+Z undoes it) and "Save as copy" (keeps the original and writes
-    `name-edited.ext` beside it).
+  - **Top right, the decision:** Cancel and Save as copy as glass pills, then Save as the one
+    solid pill. No menu (changed 2026-12-07). Tooltips and descriptions never explain the
+    mechanics (Trash, file names).
   - **Bottom centre, two surfaces:** the aspect presets as round pills, and the transforms
     (rotate left/right | flip horizontal/vertical). They sit side by side and stack on a narrow
     window.
@@ -449,7 +448,11 @@ touched by previewing.
   The layout around the photo and the keys are unchanged.
 - **Save** replaces the original: the original goes to the Trash and the toast offers Undo for 6 s
   (Ctrl+Z later). **Save as copy** writes `name-edited.ext` (`-2`, `-3`, … if taken) and never
-  overwrites anything; it is not undoable because nothing was lost.
+  overwrites anything; it is not undoable because nothing was lost. The viewer then moves to the
+  copy.
+- **Ctrl+S** asks "Replace" or "Save as copy" (Cancel or Escape returns to editing). **Remember
+  my choice** (off by default) makes Ctrl+S do that from then on. **Settings → When saving edits
+  with Ctrl+S** (Ask / Replace / Save as copy) changes it. Enter and the buttons never ask.
 - A save is refused if the file changed on disk since editing began, and a failed save keeps the
   edit open so nothing is lost.
 - Saving keeps the format. Metadata that could not be kept is reported in the toast, not hidden.

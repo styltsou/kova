@@ -3,7 +3,7 @@ import { steppedThumbnailSize } from "@/features/grid/layout";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { parentPath } from "@/lib/format";
 import { defaultDirection } from "@/lib/sort";
-import type { SortDirection, SortKey, ThemeMode } from "@/types/gallery";
+import type { SaveMode, SortDirection, SortKey, ThemeMode } from "@/types/gallery";
 
 export const MIN_THUMBNAIL_SIZE = 96;
 export const MAX_THUMBNAIL_SIZE = 400;
@@ -16,6 +16,8 @@ const MAX_HISTORY = 50;
 
 export type ViewMode = "folders" | "allPhotos";
 export type GridLayoutMode = "grid" | "masonry";
+/** What Ctrl+S does in edit mode. */
+export type SaveShortcut = "ask" | SaveMode;
 
 export interface UIState {
   sidebarCollapsed: boolean;
@@ -50,6 +52,8 @@ export interface UIState {
   pendingOpenPath: string | null;
   /** The Settings dialog is open. Transient: never persisted. */
   settingsOpen: boolean;
+  saveShortcut: SaveShortcut;
+  setSaveShortcut: (saveShortcut: SaveShortcut) => void;
   pinnedFolders: string[];
   recentFolders: string[];
   /** Show videos in folders and All photos. */
@@ -135,6 +139,7 @@ export const INITIAL_UI_STATE = {
   viewerPath: null,
   pendingOpenPath: null,
   settingsOpen: false,
+  saveShortcut: "ask" as SaveShortcut,
   pinnedFolders: [] as string[],
   recentFolders: [] as string[],
   showVideos: true,
@@ -166,6 +171,7 @@ export const useUIStore = create<UIState>()(
       toggleSidebar: () => set((state) => ({ sidebarCollapsed: !state.sidebarCollapsed })),
       setTheme: (theme) => set({ theme }),
       setSettingsOpen: (settingsOpen) => set({ settingsOpen }),
+      setSaveShortcut: (saveShortcut) => set({ saveShortcut }),
       setThumbnailSize: (size) => set({ thumbnailSize: clampThumbnailSize(size) }),
       scaleThumbnailSize: (factor) =>
         set((state) => ({
@@ -388,6 +394,7 @@ export const useUIStore = create<UIState>()(
         playVideosOnHover: state.playVideosOnHover,
         videoVolume: state.videoVolume,
         videoMuted: state.videoMuted,
+        saveShortcut: state.saveShortcut,
       }),
       // Version 3 added the All photos settings, 4 the layout and 5 the video settings; everything
       // saved earlier is kept. Version 6 resets the video volume: version 5 could save a volume

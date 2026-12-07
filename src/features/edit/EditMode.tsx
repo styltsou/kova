@@ -1,15 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { PointerEvent as ReactPointerEvent, ReactNode } from "react";
 import {
-  ChevronDown,
-  CopyPlus,
   FlipHorizontal2,
   FlipVertical2,
   Loader2,
   Redo2,
   RotateCcw,
   RotateCw,
-  Save,
   Undo2,
 } from "lucide-react";
 import {
@@ -32,16 +29,11 @@ import {
   type EditSession,
   type Snapshot,
 } from "@/features/edit/edit-store";
+import { SaveChoiceDialog } from "@/features/edit/SaveChoiceDialog";
 import { cssTransform } from "@/features/edit/transform";
 import { saveEditedPhoto } from "@/features/trash/actions";
 import { SegmentedControl } from "@/components/shared/segmented-control";
 import { Tip } from "@/components/ui/tooltip";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { useElementSize } from "@/hooks/use-element-size";
 import { FLOATING_GLASS, FLOATING_GLASS_HOVER } from "@/lib/glass";
 import { mediaUrl } from "@/lib/urls";
@@ -73,7 +65,8 @@ interface Drag {
 
 interface EditModeProps {
   entry: FileEntry;
-  onExit: () => void;
+  /** Leaves edit mode. After Save as copy it is given the new file's path. */
+  onExit: (copyPath?: string) => void;
 }
 
 /**
@@ -87,6 +80,7 @@ export function EditMode({ entry, onExit }: EditModeProps) {
 
   const [measureRef, stage] = useElementSize<HTMLDivElement>();
   const [dragging, setDragging] = useState(false);
+  const [asking, setAsking] = useState(false);
   const drag = useRef<Drag | null>(null);
 
   // Leaving edit mode for any reason (including the viewer closing) drops the session. In the
@@ -118,7 +112,7 @@ export function EditMode({ entry, onExit }: EditModeProps) {
       );
       if (result) {
         store.getState().cancel();
-        onExit();
+        onExit(mode === "copy" ? result.path : undefined);
       } else {
         store.getState().setSaving(false);
       }
@@ -132,6 +126,15 @@ export function EditMode({ entry, onExit }: EditModeProps) {
     onExit();
   }, [onExit, store]);
 
+  // Ctrl+S does what Settings says, asking first unless a choice was remembered.
+  const saveByShortcut = useCallback(() => {
+    const current = store.getState().session;
+    if (!current || current.saving || !isDirty(current) || !outputPixels(current)) return;
+    const preference = useUIStore.getState().saveShortcut;
+    if (preference === "ask") setAsking(true);
+    else void save(preference);
+  }, [save, store]);
+
   // Keyboard: Esc cancels, Enter saves, R / Shift+R rotate, H / V flip, arrows nudge the crop
   // (Shift = 10 px), Ctrl+Z / Ctrl+Shift+Z undo and redo edit steps. Captured and stopped so the
   // viewer and grid never see these keys.
@@ -139,8 +142,8 @@ export function EditMode({ entry, onExit }: EditModeProps) {
     const handleKeyDown = (event: KeyboardEvent) => {
       const current = store.getState().session;
       if (!current) return;
-      // The Settings dialog (a portal above edit mode) owns the keyboard while it is open.
-      if (useUIStore.getState().settingsOpen) return;
+      // A dialog above edit mode (Settings, the Ctrl+S question) owns the keyboard while open.
+      if (asking || useUIStore.getState().settingsOpen) return;
 
       const modifier = event.ctrlKey || event.metaKey;
       const key = event.key.toLowerCase();
@@ -158,6 +161,11 @@ export function EditMode({ entry, onExit }: EditModeProps) {
       if (modifier && key === "y") {
         claim();
         store.getState().redo();
+        return;
+      }
+      if (modifier && key === "s") {
+        claim();
+        saveByShortcut();
         return;
       }
       if (modifier || event.altKey) return;
@@ -203,7 +211,7 @@ export function EditMode({ entry, onExit }: EditModeProps) {
 
     window.addEventListener("keydown", handleKeyDown, true);
     return () => window.removeEventListener("keydown", handleKeyDown, true);
-  }, [cancel, save, store]);
+  }, [asking, cancel, save, saveByShortcut, store]);
 
   const geometry = useMemo(() => {
     if (!session) return null;
@@ -348,60 +356,32 @@ export function EditMode({ entry, onExit }: EditModeProps) {
             Cancel
           </button>
 
-          {/* One solid pill in two halves: Save, and the menu with Save as copy. No press
-              movement; the halves share one height and the divider runs from top to bottom. */}
-          <div
+          <button
+            type="button"
+            onClick={() => void save("copy")}
+            disabled={!canSave}
             className={cn(
-              "flex h-9 items-stretch overflow-hidden rounded-full bg-primary text-primary-foreground shadow-[0_1px_3px_rgb(0_0_0/0.2)]",
-              !canSave && "opacity-40",
+              FLOATING_GLASS,
+              FLOATING_GLASS_HOVER,
+              "inline-flex h-9 items-center rounded-full px-4 pb-0.5 text-[13px] font-medium whitespace-nowrap text-foreground outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-40",
             )}
           >
-            <Tip
-              label={dirty ? "Save over the original (it goes to the Trash)" : "No changes to save"}
-              shortcut="Enter"
+            Save as copy
+          </button>
+
+          <Tip label={dirty ? "Save" : "No changes to save"} shortcut="Enter">
+            <button
+              type="button"
+              onClick={() => void save("replace")}
+              disabled={!canSave}
+              className="inline-flex h-9 items-center gap-1.5 rounded-full bg-primary px-4 pb-0.5 text-[13px] font-medium text-primary-foreground shadow-[0_1px_3px_rgb(0_0_0/0.2)] outline-none transition-colors hover:bg-primary/85 focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40"
             >
-              <button
-                type="button"
-                onClick={() => void save("replace")}
-                disabled={!canSave}
-                className="flex items-center gap-1.5 pr-3.5 pb-0.5 pl-4 text-[13px] leading-none font-medium outline-none transition-colors hover:bg-primary-foreground/10 focus-visible:bg-primary-foreground/15 disabled:pointer-events-none"
-              >
-                {session.saving ? (
-                  <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
-                ) : null}
-                Save
-              </button>
-            </Tip>
-            <span aria-hidden="true" className="w-px self-stretch bg-primary-foreground/25" />
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <button
-                  type="button"
-                  aria-label="More save options"
-                  disabled={!canSave}
-                  // The rounded end takes room on the right, so the chevron sits a touch left of
-                  // the half's centre to look centred.
-                  className="flex w-9 items-center justify-center pr-1 outline-none transition-colors hover:bg-primary-foreground/10 focus-visible:bg-primary-foreground/15 disabled:pointer-events-none aria-expanded:bg-primary-foreground/10"
-                >
-                  <ChevronDown className="size-4" aria-hidden="true" />
-                </button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" sideOffset={6} className="w-72 p-1.5">
-                <SaveOption
-                  icon={<Save />}
-                  title="Save"
-                  description="Replaces the original, which goes to the Trash. Ctrl+Z undoes it."
-                  onSelect={() => void save("replace")}
-                />
-                <SaveOption
-                  icon={<CopyPlus />}
-                  title="Save as copy"
-                  description={`Keeps the original and writes ${editedName(entry.name)} beside it.`}
-                  onSelect={() => void save("copy")}
-                />
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </div>
+              {session.saving ? (
+                <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
+              ) : null}
+              Save
+            </button>
+          </Tip>
         </div>
       </div>
 
@@ -502,6 +482,17 @@ export function EditMode({ entry, onExit }: EditModeProps) {
           </ToolButton>
         </div>
       </div>
+
+      {asking ? (
+        <SaveChoiceDialog
+          onClose={() => setAsking(false)}
+          onChoose={(mode, remember) => {
+            setAsking(false);
+            if (remember) useUIStore.getState().setSaveShortcut(mode);
+            void save(mode);
+          }}
+        />
+      ) : null}
     </div>
   );
 }
@@ -578,35 +569,6 @@ function ToolButton({
 /** A hairline between groups on one glass surface. */
 function Divider() {
   return <span aria-hidden="true" className="mx-0.5 h-5 w-px shrink-0 bg-foreground/15" />;
-}
-
-/** One entry of the Save menu: an icon, the action, and what it does to the files. */
-function SaveOption({
-  icon,
-  title,
-  description,
-  onSelect,
-}: {
-  icon: ReactNode;
-  title: string;
-  description: string;
-  onSelect: () => void;
-}) {
-  return (
-    <DropdownMenuItem onSelect={onSelect} className="items-start gap-2.5 rounded-md px-2 py-2">
-      <span className="mt-0.5 text-muted-foreground [&_svg]:size-4">{icon}</span>
-      <span className="flex min-w-0 flex-col gap-0.5">
-        <span className="text-[13px] leading-5 font-medium">{title}</span>
-        <span className="text-[12px] leading-4 text-muted-foreground">{description}</span>
-      </span>
-    </DropdownMenuItem>
-  );
-}
-
-/** `IMG_2.jpg` -> `IMG_2-edited.jpg`, the name Save as copy writes (Rust adds `-2`, … if taken). */
-function editedName(name: string): string {
-  const dot = name.lastIndexOf(".");
-  return dot > 0 ? `${name.slice(0, dot)}-edited${name.slice(dot)}` : `${name}-edited`;
 }
 
 export type { EditSession };

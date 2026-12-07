@@ -105,6 +105,16 @@ export function Viewer({ path, images, metadata, toolsSlot }: ViewerProps) {
     if (editing && !entry) useEditStore.getState().cancel();
   }, [editing, entry]);
 
+  // After Save as copy the viewer moves to the copy, once the refreshed listing contains it.
+  // Stepping elsewhere in the meantime wins.
+  const [savedCopy, setSavedCopy] = useState<{ from: string; to: string } | null>(null);
+  useEffect(() => {
+    if (!savedCopy) return;
+    if (path === savedCopy.from && !images.some((image) => image.path === savedCopy.to)) return;
+    setSavedCopy(null);
+    if (path === savedCopy.from) openViewer(savedCopy.to);
+  }, [savedCopy, path, images, openViewer]);
+
   // Each image starts fitted. `view === null` means "fit", which follows window resizes.
   useEffect(() => {
     setView(null);
@@ -673,7 +683,12 @@ export function Viewer({ path, images, metadata, toolsSlot }: ViewerProps) {
           copyIcon={<Copy className="size-3.5" aria-hidden="true" />}
         />
       </div>
-      {editing && entry ? <EditMode entry={entry} onExit={() => undefined} /> : null}
+      {editing && entry ? <EditMode
+          entry={entry}
+          onExit={(copyPath) => {
+            if (copyPath) setSavedCopy({ from: entry.path, to: copyPath });
+          }}
+        /> : null}
 
       {/* The photo's tools live in the title bar, which is about this photo while it is open.
           Rotate is not among them: it lives in edit mode, and R / Shift+R still quick-rotate here.
