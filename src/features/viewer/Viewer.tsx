@@ -683,12 +683,14 @@ export function Viewer({ path, images, metadata, toolsSlot }: ViewerProps) {
           copyIcon={<Copy className="size-3.5" aria-hidden="true" />}
         />
       </div>
-      {editing && entry ? <EditMode
+      {editing && entry ? (
+        <EditMode
           entry={entry}
           onExit={(copyPath) => {
             if (copyPath) setSavedCopy({ from: entry.path, to: copyPath });
           }}
-        /> : null}
+        />
+      ) : null}
 
       {/* The photo's tools live in the title bar, which is about this photo while it is open.
           Rotate is not among them: it lives in edit mode, and R / Shift+R still quick-rotate here.

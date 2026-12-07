@@ -1,7 +1,6 @@
-import { FolderX, Loader2, TriangleAlert, X } from "lucide-react";
+import { FolderX, Loader2, TriangleAlert } from "lucide-react";
 import { Tip } from "@/components/ui/tooltip";
 import { formatCount } from "@/lib/format";
-import { useUIStore } from "@/stores/ui-store";
 import type { ApiError, EditProgress, MetadataProgress } from "@/types/gallery";
 
 interface ActivityProps {
@@ -18,8 +17,8 @@ interface ActivityProps {
 }
 
 /**
- * Quiet, transient status that lives in the title bar: the selection, background work, and a
- * live-update failure. It renders nothing at all when there is nothing to say.
+ * Quiet, transient status that lives in the title bar: background work and a live-update
+ * failure. It renders nothing at all when there is nothing to say.
  */
 export function Activity({
   watchError,
@@ -30,9 +29,6 @@ export function Activity({
   liveOff = false,
   skippedCount = 0,
 }: ActivityProps) {
-  const selectedCount = useUIStore((state) => state.selectedPaths.length);
-  const clearSelection = useUIStore((state) => state.clearSelection);
-
   const work: string[] = [];
   if (findingCount !== null) work.push(`Finding photos… ${findingCount.toLocaleString()}`);
   if (editProgress) {
@@ -91,22 +87,6 @@ export function Activity({
             <span className="sr-only">{work.join(", ")}</span>
           </span>
         </Tip>
-      ) : null}
-
-      {selectedCount > 0 ? (
-        <span className="flex h-6 items-center gap-1 rounded-md bg-kova-accent/10 pl-2 pr-0.5 text-[12px] font-medium tabular-nums text-kova-accent-text">
-          <span aria-live="polite">{formatCount(selectedCount, "item")} selected</span>
-          <Tip label="Clear selection" shortcut="Esc">
-            <button
-              type="button"
-              aria-label="Clear selection"
-              onClick={clearSelection}
-              className="flex size-5 items-center justify-center rounded-sm hover:bg-kova-accent/15"
-            >
-              <X className="size-3" />
-            </button>
-          </Tip>
-        </span>
       ) : null}
     </div>
   );

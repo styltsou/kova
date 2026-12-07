@@ -12,8 +12,6 @@ import {
   Maximize2,
   Menu,
   Minus,
-  PanelLeftClose,
-  PanelLeftOpen,
   RefreshCw,
   Settings,
   Square,
@@ -25,6 +23,7 @@ import { Breadcrumb } from "@/app/Breadcrumb";
 import { iconButton, plainIconButton } from "@/components/shared/title-bar-button";
 import { SidebarToggleIcon } from "@/components/shared/sidebar-toggle-icon";
 import { SegmentedControl } from "@/components/shared/segmented-control";
+import { Shortcut } from "@/components/ui/kbd";
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -34,7 +33,6 @@ import {
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
-  DropdownMenuShortcut,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Tip } from "@/components/ui/tooltip";
@@ -172,7 +170,7 @@ export function TitleBar({
           <DropdownMenuItem onSelect={onOpenFolder}>
             <FolderOpen />
             Open folder…
-            <DropdownMenuShortcut>Ctrl O</DropdownMenuShortcut>
+            <Shortcut keys="Ctrl O" className="ml-auto pl-4" />
           </DropdownMenuItem>
           <DropdownMenuItem
             disabled={!currentFolder}
@@ -183,7 +181,7 @@ export function TitleBar({
           >
             <RefreshCw />
             Refresh
-            <DropdownMenuShortcut>F5</DropdownMenuShortcut>
+            <Shortcut keys="F5" className="ml-auto pl-4" />
           </DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuLabel>Layout</DropdownMenuLabel>
@@ -212,7 +210,7 @@ export function TitleBar({
           >
             <ZoomIn />
             Zoom in
-            <DropdownMenuShortcut>Ctrl +</DropdownMenuShortcut>
+            <Shortcut keys="Ctrl +" className="ml-auto pl-4" />
           </DropdownMenuItem>
           <DropdownMenuItem
             disabled={!canZoomOut}
@@ -223,7 +221,7 @@ export function TitleBar({
           >
             <ZoomOut />
             Zoom out
-            <DropdownMenuShortcut>Ctrl −</DropdownMenuShortcut>
+            <Shortcut keys="Ctrl −" className="ml-auto pl-4" />
           </DropdownMenuItem>
           <DropdownMenuItem
             disabled={thumbnailSize === DEFAULT_THUMBNAIL_SIZE}
@@ -234,20 +232,13 @@ export function TitleBar({
           >
             <span className="size-4" aria-hidden="true" />
             Reset zoom
-            <DropdownMenuShortcut>Ctrl 0</DropdownMenuShortcut>
-          </DropdownMenuItem>
-          <DropdownMenuSeparator />
-          {/* The viewer covers the sidebar, so there is nothing to show or hide while it is open. */}
-          <DropdownMenuItem disabled={viewerPath !== null} onSelect={toggleSidebar}>
-            {sidebarCollapsed ? <PanelLeftOpen /> : <PanelLeftClose />}
-            {sidebarCollapsed ? "Show sidebar" : "Hide sidebar"}
-            <DropdownMenuShortcut>Ctrl B</DropdownMenuShortcut>
+            <Shortcut keys="Ctrl 0" className="ml-auto pl-4" />
           </DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem onSelect={() => setSettingsOpen(true)}>
             <Settings />
             Settings…
-            <DropdownMenuShortcut>Ctrl ,</DropdownMenuShortcut>
+            <Shortcut keys="Ctrl ," className="ml-auto pl-4" />
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>

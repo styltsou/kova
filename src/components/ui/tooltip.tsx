@@ -1,5 +1,6 @@
 import * as React from "react";
 import { cn } from "cn";
+import { Shortcut } from "@/components/ui/kbd";
 import { GLASS } from "@/lib/glass";
 import { Tooltip as TooltipPrimitive } from "radix-ui";
 
@@ -73,7 +74,7 @@ function Tip({
       <TooltipTrigger asChild>{children}</TooltipTrigger>
       <TooltipContent side={side} align={align}>
         {label}
-        {shortcut ? <span className="text-muted-foreground">{shortcut}</span> : null}
+        {shortcut ? <Shortcut keys={shortcut} className="-mr-1" /> : null}
       </TooltipContent>
     </Tooltip>
   );

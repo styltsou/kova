@@ -272,14 +272,21 @@ is not verified to cover native pinch on those platforms.
   only `h1`), activity, view toggle, sort, window controls. There is no pin button for now
   (hidden 2026-12-06 until it has a better place); pinning still works from the sidebar.
 - While a photo is open the sidebar toggle is disabled (dimmed like other disabled controls, no
-  hover) and "Hide sidebar" in the main menu is disabled too: the viewer covers the sidebar, and
-  Ctrl+B is already ignored there. They work again when the viewer closes.
+  hover): the viewer covers the sidebar, and Ctrl+B is already ignored there. It works again when
+  the viewer closes. The main menu has no sidebar entry (removed 2026-12-07).
+- Shortcuts in tooltips and menus are drawn as keycaps, one per key (`components/ui/kbd.tsx`).
 - The title bar is one flat `background` colour (changed 2026-12-06; it was a gradient down to a
   slightly darker tint), with its hairline border below.
 - There is **no "up one folder" button** (the breadcrumb covers it), **no Kova logo**, **no
   second title row**, and **no bottom status bar**.
-- Transient state (selection count, background work, live-update failure) appears only in the
-  title bar and only while relevant. Photo counts are not shown in the folder view.
+- Transient state (background work, live-update failure) appears only in the title bar and only
+  while relevant. The selection count is a floating pill at the bottom centre (changed
+  2026-12-07): accent-coloured glass with a clear button, to its left a Move circle in the same glass (a
+  placeholder that does nothing yet, asked for 2026-12-07), and to its right Move to Trash as its own red-tinted glass circle (coloured glass keeps the neutral glass's edge and
+  near its transparency)
+  (photos only; not shown when only folders are selected). Both rise together, half its
+  height in 160ms and leaving in 120ms (fade only with reduced motion), hidden while the viewer
+  is open. A toast sits above it. Photo counts are not shown in the folder view.
 - Folder cards show `N photos · M folders` (or `Empty`); counts come from the lazy
   `folder_summary` command.
 - Folder cards are drawn as a folder that fills the whole tile (approved 2026-12-06): a neutral back
@@ -335,6 +342,7 @@ is not verified to cover native pinch on those platforms.
 
 ## Settings
 
+- The header is the title alone: no description and no divider under it.
 - A modal opened from **Settings…** in the main menu or **Ctrl+,**. It layers above the grid, the
   viewer and edit mode; Escape or the close button dismisses it, and the viewer/edit key handlers
   ignore keys while it is open.
@@ -364,8 +372,9 @@ is not verified to cover native pinch on those platforms.
   `rounded-sm`/`rounded-md`; the sidebar, docked to an edge, carries no shadow, only a hairline
   border.
 - The toast is one floating glass pill, bottom centre (a rounded card if its text wraps); an
-  error toast uses `ERROR_GLASS` with a red icon. Its Undo and dismiss buttons are round, with the
-  same 14% hover tint as the viewer's glass buttons; on an error toast the dismiss button is red
+  error toast uses `ERROR_GLASS` with a red icon. Its Undo and dismiss buttons are round. Undo has an
+  accent tint (12%, 22% on hover); dismiss has the same 14% hover tint as the viewer's glass
+  buttons; on an error toast the dismiss button is red
   (its ✕, and a red tint on hover).
 - The grid keeps the same space (`GRID_PADDING`, 10px, the sidebar's inner gutter) from the title
   bar, the sidebar (or the window edge when it is collapsed) and the bottom. On the right the
@@ -408,11 +417,11 @@ is not verified to cover native pinch on those platforms.
   - `ease` (plain) — hover and colour changes only; an enter curve makes a hover feel sluggish.
   - Tailwind's `ease-out` and `ease-in-out` utilities resolve to these strong curves.
 - Durations: 100ms press feedback; 150ms hover, popovers, tooltips and dropdowns; 160ms the
-  segmented thumb; 200ms panels and sidebar. UI motion stays at or under 200ms, with one
-  exception: the toast (after Emil Kowalski's Sonner) rises from its own height below its place
-  while fading in over 350ms, and leaves the same way in 150ms; a toast that replaces another
-  comes in while the old one leaves (`AnimatePresence` `popLayout`). With reduced motion it only
-  fades.
+  segmented thumb; 200ms panels and sidebar. UI motion stays at or under 200ms. The toast moves
+  like the selection pill (changed 2026-12-07): it rises half its height while fading in over
+  160ms and leaves the same way in 120ms. A toast that replaces another changes in place: the
+  pill eases to the new size in 150ms while the new content fades in. Pressing Undo keeps the
+  toast up until the result replaces it. With reduced motion there is only the fade.
 - `transition-colors` is the default for hovers; never `transition-all`.
 - `prefers-reduced-motion` collapses durations (base rule in `theme.css`), and Motion runs with
   `reducedMotion="user"`.

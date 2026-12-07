@@ -45,6 +45,7 @@ function SidebarLink({
   icon: Icon,
   label,
   title,
+  shortcut,
   muted,
   onClick,
   onRemove,
@@ -54,6 +55,7 @@ function SidebarLink({
   icon?: LucideIcon;
   label: string;
   title?: string;
+  shortcut?: string;
   muted?: boolean;
   onClick: () => void;
   onRemove?: () => void;
@@ -61,7 +63,7 @@ function SidebarLink({
 }) {
   return (
     <div className="group/row relative">
-      <Tip label={title ?? label} side="right">
+      <Tip label={title ?? label} shortcut={shortcut} side="right">
         <button
           type="button"
           aria-current={active ? "page" : undefined}
@@ -202,7 +204,8 @@ export function Sidebar({ dirs, currentFolder, onNavigate, onOpenFolder }: Sideb
                     muted
                     icon={FolderOpen}
                     label="Open folder…"
-                    title="Open folder · Ctrl O"
+                    title="Open folder"
+                    shortcut="Ctrl O"
                     onClick={onOpenFolder}
                   />
                 </Section>

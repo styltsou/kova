@@ -2,6 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import { useQueryClient } from "@tanstack/react-query";
 import { FolderOpen, Images } from "lucide-react";
 import { Activity } from "@/app/Activity";
+import { SelectionPill } from "@/app/SelectionPill";
 import { Sidebar } from "@/app/Sidebar";
 import { TitleBar } from "@/app/TitleBar";
 import { Toaster } from "@/components/shared/toaster";
@@ -288,6 +289,7 @@ export function AppShell() {
         ) : null}
       </div>
 
+      <SelectionPill items={items} />
       <Toaster />
       <Suspense fallback={null}>
         <SettingsDialog />

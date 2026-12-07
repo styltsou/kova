@@ -358,7 +358,7 @@ describe("application shell", () => {
     expect(screen.getByText("1 item selected")).toBeInTheDocument();
 
     await user.keyboard("{Escape}");
-    expect(screen.queryByText(/items? selected/)).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText(/items? selected/)).not.toBeInTheDocument());
   });
 
   it("selects every item with Ctrl+A", async () => {
@@ -786,16 +786,10 @@ describe("viewer", () => {
     expect(within(header).queryByRole("button", { name: "Rotate left" })).toBeNull();
   });
 
-  it("disables the sidebar toggle while a photo is open, in the bar and in the menu", async () => {
+  it("disables the sidebar toggle while a photo is open", async () => {
     const { user } = await openFirstPhoto();
     expect(screen.getByRole("button", { name: /sidebar/i })).toBeDisabled();
 
-    await user.click(screen.getByRole("button", { name: "Main menu" }));
-    expect(await screen.findByRole("menuitem", { name: /sidebar/i })).toHaveAttribute(
-      "aria-disabled",
-      "true",
-    );
-    await user.keyboard("{Escape}");
     await user.keyboard("{Escape}");
 
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
@@ -984,7 +978,7 @@ describe("viewer", () => {
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     });
     expect(tile).toHaveAttribute("aria-pressed", "false");
-    expect(screen.queryByText(/items? selected/)).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText(/items? selected/)).not.toBeInTheDocument());
     expect(useUIStore.getState().focusedPath).toBe(`${data.pictures}/IMG_2.jpg`);
   });
 
@@ -1169,7 +1163,7 @@ describe("selection contract (docs/interaction.md)", () => {
     await user.click(beach);
     expect(checkState(beach)).toBe("hidden");
     expect(checkState(img10)).toBe("hidden");
-    expect(screen.queryByText(/items? selected/)).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText(/items? selected/)).not.toBeInTheDocument());
 
     await user.click(img10);
     expect(await screen.findByRole("dialog", { name: "Viewing IMG_10.jpg" })).toBeInTheDocument();
@@ -1192,7 +1186,7 @@ describe("selection contract (docs/interaction.md)", () => {
 
     await user.keyboard("{Escape}");
 
-    expect(screen.queryByText(/items? selected/)).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText(/items? selected/)).not.toBeInTheDocument());
     expect(checkState(img2)).toBe("hidden");
     expect(checkState(beach)).toBe("hidden");
 
@@ -1242,6 +1236,17 @@ describe("trash and undo", () => {
     await screen.findByRole("dialog", { name: title });
     return user;
   }
+
+  it("moves the selected photos to the Trash from the selection pill", async () => {
+    const user = renderApp();
+    await findHeading("Pictures");
+    await user.keyboard("{Control>}a{/Control}");
+
+    await user.click(await screen.findByRole("button", { name: "Move to Trash" }));
+
+    // The folder in the selection is left alone.
+    await waitFor(() => expect(trashImages).toHaveBeenCalledWith([beach, img2, img10]));
+  });
 
   it("moves the viewed photo to the Trash, advances to the next one, and offers Undo", async () => {
     await openViewerOn(/^IMG_2\.jpg/, "Viewing IMG_2.jpg");

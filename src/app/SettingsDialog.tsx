@@ -1,5 +1,5 @@
 import { SegmentedControl, type SegmentedOption } from "@/components/shared/segmented-control";
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Switch } from "@/components/ui/switch";
 import { useUIStore, type SaveShortcut } from "@/stores/ui-store";
 import type { ThemeMode } from "@/types/gallery";
@@ -50,10 +50,9 @@ export function SettingsDialog() {
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogContent>
-        <header className="border-b border-border/60 py-3 pr-12 pl-4">
+      <DialogContent aria-describedby={undefined}>
+        <header className="pt-3 pr-12 pl-4">
           <DialogTitle>Settings</DialogTitle>
-          <DialogDescription>Changes apply immediately.</DialogDescription>
         </header>
         <div className="p-4">
           <h3 className="text-[11px] font-medium tracking-wide text-muted-foreground">
