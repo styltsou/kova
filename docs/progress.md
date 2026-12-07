@@ -4,7 +4,7 @@
 > Update it after every meaningful task. Do not mark a task complete unless its checks actually
 > ran and passed.
 
-Last updated: 2026-12-06
+Last updated: 2026-12-07
 
 ## Current milestone
 
@@ -292,6 +292,105 @@ counts already did. The design was prototyped in a plain browser page before the
 - Direction (human, 2026-12-06): move away from fade gradients in general. The title bar is now
   one flat colour. Left on purpose: the folder card's glass front (glass that is clearer at the
   top). Say if it should go too.
+
+## Local photo search (2026-12-07, approved by the human)
+
+Approved 2026-12-07 (`docs/proposals/local-retrieval/`), task by task. T0 recorded the approval in
+the blueprint and `AGENTS.md`. T1 chose the model direction
+([`t1-results.md`](proposals/local-retrieval/t1-results.md)); T6 is done and **waiting at its
+gate** for review in the native window.
+
+- Spike: `spikes/embedding-t1/`, outside the Cargo workspace (adds `ort`, `tokenizers`,
+  `fast_image_resize`; not part of the app build or its checks).
+- EmbeddingGemma 2 is ported exactly (cosine 1.000000 against transformers.js) but takes ~3–11 s
+  per image on this laptop's CPU. SigLIP 2 base takes ~0.1 s with somewhat weaker screenshot search.
+- Model files live in `~/.cache/kova-t1*`, outside the repository.
+- [x] Human picked a direction (2026-12-07): interchangeable models from a short tested list;
+      SigLIP 2 base first, EmbeddingGemma 2 later (PRD §2.2).
+- [x] T2 index feasibility (2026-12-07): [`t2-results.md`](proposals/local-retrieval/t2-results.md).
+      One SQLite catalog, vectors as 16-bit floats (~2.3 KB per photo), exact in-memory search
+      (~6 ms at 50k photos, ~27 ms at 200k), BLAKE3 hashes. Spike: `spikes/index-t2/`.
+- [x] Human approved T2 (2026-12-07), including the `blake3` dependency.
+- [x] T3 catalog, searchable folders and reconciliation (2026-12-07):
+      [`t3-results.md`](proposals/local-retrieval/t3-results.md). `gallery-core/src/retrieval/`,
+      41 tests: moves keep vectors (also between folders), nothing removed on partial or
+      unavailable walks, symlink and folder-swap reads refused, content ids never reused.
+      Not wired into Tauri or the UI.
+- [x] Human approved T3 (2026-12-07).
+- [x] T4 model installation, runtime and background worker (2026-12-07):
+      [`t4-results.md`](proposals/local-retrieval/t4-results.md). New crate `crates/search-model`
+      (`ort`, `tokenizers`, `fast_image_resize`, `ureq`; approved). The app starts the worker at
+      launch; it stays inert until a model is installed and a folder chosen (`search-dev` until
+      there is UI). Real pass: ~0.2 s per photo, 40–84 MB after idle unload, +32 MB binary.
+- [x] Human approved T4 (2026-12-07). Still open from it: browsing while a pass runs, checked in
+      the native window.
+- [x] T5 search API and action integration (2026-12-07):
+      [`t5-results.md`](proposals/local-retrieval/t5-results.md). Commands, DTOs, the
+      `search-status` event and TypeScript wrappers, with no UI yet. Exact scoped ranking, with
+      results checked against the disk. The newest search wins, and queries are answered while a
+      pass runs or is paused. Trash, undo, save and rotate update search at once. Real model:
+      warm queries take ~16 ms; Hit@5 is 0.93, the same as T1.
+- [x] Human approved T5 (2026-12-07).
+- [x] T6 search, setup and settings UI (2026-12-07):
+      [`t6-results.md`](proposals/local-retrieval/t6-results.md). Placement, entry, Escape order
+      and the setup dialog were decided by the human first; the behaviour is in
+      `docs/interaction.md` (Photo search). The view is temporary over the folder (Ctrl+F, the
+      title-bar button, Find photos…). Settings → Photo search manages the model and folders. 19
+      new frontend tests; no Rust changes.
+- [ ] Human reviews T6 in the native Linux window before T7 (checklist below).
+
+### Next: T7, Linux folder opening (not started)
+
+Technical plan §9 and PRD §7. A way to choose **Open with Kova** on a folder in the file manager,
+without Kova becoming the default folder handler. `kova some/folder` and handing a second launch to
+the running window already work; what is missing is the desktop registration.
+
+- Done when: cold and already-running opening work with spaces and non-ASCII names; file URIs and
+  invalid targets are tested; install and uninstall are checked on a real package.
+- Opening a folder this way never downloads the model or makes the folder searchable.
+- Needs approval to change `docs/interaction.md` ("Open with": Kova "does not claim folders").
+
+After it: T8 (integration and release evidence: required checks, native safety, performance and
+quality report). T9 (indexing while Kova is closed) is optional and not in this release.
+
+### To check by hand (never yet seen in the native window)
+
+- [ ] Setup dialog, then the first real HTTPS download of the model (~400 MB): progress, cancel,
+      resume, and the "ready" toast. Only a local-file install has run so far.
+- [ ] Searching while the first pass runs, and whether browsing, scrolling and the viewer stay
+      smooth during it (open since T4).
+- [ ] The search bar at narrow window widths and in dark mode; keyboard focus (field, Arrow Down
+      into results) and the Escape order in WebKitGTK; Ctrl+F.
+- [ ] Trash, rotate, edit and Ctrl+Z from search results on real files (use a copy of a folder).
+- [ ] Packaged offline smoke test: installed `.deb`/AppImage, model installed from the setup
+      dialog, then network off; a pass completes and search answers.
+- [ ] Review the 30 labelled queries behind the quality figures (T1; not reviewed by the human).
+
+### Fixed after T6 (2026-12-07)
+
+- [x] Pausing now ends the running pass at the next photo and unloads the model. A search while
+      paused loads it again until it is idle.
+- [x] The global Pause is remembered across restarts (an empty `search-paused` file next to the
+      folder list). Confirming the setup dialog ends an earlier pause.
+- [x] `search_add_folder` returns `coveredBy`, as the TypeScript type says.
+
+### Unmeasured at large library sizes
+
+- [ ] While a pass runs, each search rebuilds the in-memory index, and coverage counts are read
+      again every 2 s.
+- [ ] Queries wait while the worker lists a folder (up to 120 s, then an error).
+
+### Not built yet
+
+- [ ] Indexing time estimate in setup (PRD §4).
+- [ ] Settings: verify contents thoroughly, rebuild index, clear search index, disable search and
+      remove its data, storage used, **Locate folder…** (PRD §4, §8).
+- [ ] Undoing a Trash re-prepares the photo: its stored vector is dropped when it is trashed.
+- [ ] The second model (EmbeddingGemma 2, "Best quality") and model switching (PRD §2.2). No task
+      is scheduled for it.
+- [ ] Porting gaps (search): Windows file IDs for move detection, WTF-8 path keys, a real-path
+      check without `/proc`, no-follow opens outside Linux glibc, background priority, free-space
+      check and memory trim outside Linux glibc, ONNX Runtime binaries for Windows/macOS.
 
 ## Folder previews from subfolders (2026-12-07, requested by the human)
 

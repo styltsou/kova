@@ -287,7 +287,8 @@ Do not implement:
 -   Color/exposure adjustments.
 -   Filters.
 -   Batch move/copy.
--   AI image search.
+-   AI image search, except the optional local photo search approved on
+    2026-12-07 (`docs/proposals/local-retrieval/`), built task by task.
 -   Duplicate detection.
 -   Video editing, trimming, transcoding, or frame export.
 -   RAW processing.
@@ -2194,7 +2195,10 @@ feature.
 -   Paths are canonicalized.
 -   Symlink behavior is explicit.
 -   Recursive scans happen only in All photos view, only under the open
-    folder, never follow symlinks, and are bounded and cancellable.
+    folder, or for photo search, only under folders the user enabled for
+    search. They never follow symlinks, and are bounded and cancellable.
+-   Photo search downloads its model only after the user opts in; indexing
+    and queries run offline and never upload photos or queries.
 -   No network calls in core browsing.
 -   No telemetry by default.
 -   No background upload.
@@ -2467,7 +2471,8 @@ a custom player bar.
 Browsing: - Favorites. - GPS map
 view. - Slideshow. - Side-by-side compare.
 
-Smart features: - Offline semantic search using CLIP/ONNX Runtime. -
+Smart features: - Offline semantic search (approved 2026-12-07; see
+`docs/proposals/local-retrieval/`). -
 Duplicate/similar image finder using perceptual hashes.
 
 Editing: - Straighten. - Exposure/contrast/saturation. - Batch rename. -

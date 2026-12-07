@@ -4,6 +4,7 @@ mod events;
 #[cfg(target_os = "linux")]
 mod pinch;
 mod protocols;
+mod search;
 mod state;
 mod tree_session;
 mod video_server;
@@ -13,8 +14,9 @@ mod webkit_env;
 use std::path::Path;
 use std::sync::Arc;
 
-use tauri::{DragDropEvent, Manager, WindowEvent};
+use tauri::{DragDropEvent, Manager, RunEvent, WindowEvent};
 
+use crate::search::SearchState;
 use crate::state::AppState;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -58,6 +60,7 @@ pub fn run() {
                 events::thumb_progress(&handle, pending);
             });
             app.manage(AppState::new(Some(progress)));
+            app.manage(SearchState::start(app.handle().clone()));
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -78,9 +81,27 @@ pub fn run() {
             commands::reveal,
             commands::open_default,
             commands::video_base_url,
+            search::search_status,
+            search::search_photos,
+            search::cancel_search,
+            search::search_add_folder,
+            search::search_remove_folder,
+            search::search_set_folder_paused,
+            search::search_set_paused,
+            search::search_check_now,
+            search::search_install_model,
+            search::search_cancel_install,
+            search::search_remove_model,
         ])
         .register_asynchronous_uri_scheme_protocol("thumb", protocols::thumb)
         .register_asynchronous_uri_scheme_protocol("media", protocols::media)
-        .run(tauri::generate_context!())
-        .expect("error while running the Kova application");
+        .build(tauri::generate_context!())
+        .expect("error while building the Kova application")
+        .run(|app, event| {
+            if let RunEvent::Exit = event
+                && let Some(search) = app.try_state::<SearchState>()
+            {
+                search.shutdown();
+            }
+        });
 }

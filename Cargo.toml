@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/gallery-core", "crates/video-frames", "src-tauri"]
+members = ["crates/gallery-core", "crates/search-model", "crates/video-frames", "src-tauri"]
 resolver = "3"
 
 [workspace.package]

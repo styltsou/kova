@@ -11,8 +11,12 @@ function DialogContent({
   className,
   children,
   showCloseButton = true,
+  closeLabel = "Close settings",
   ...props
-}: React.ComponentProps<typeof DialogPrimitive.Content> & { showCloseButton?: boolean }) {
+}: React.ComponentProps<typeof DialogPrimitive.Content> & {
+  showCloseButton?: boolean;
+  closeLabel?: string;
+}) {
   return (
     <DialogPrimitive.Portal>
       {/* The content is nested *inside* the overlay on purpose. WebKitGTK samples the whole
@@ -37,7 +41,7 @@ function DialogContent({
           {children}
           {showCloseButton ? (
             <DialogPrimitive.Close
-              aria-label="Close settings"
+              aria-label={closeLabel}
               className="absolute top-2.5 right-2.5 inline-flex size-7 items-center justify-center rounded-md text-muted-foreground outline-none transition-colors hover:bg-foreground/[0.07] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60 [&_svg]:size-4"
             >
               <X />

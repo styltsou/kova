@@ -1,6 +1,7 @@
 use tauri::http::{Request, Response, StatusCode, header};
 use tauri::{Manager, Runtime, UriSchemeContext, UriSchemeResponder};
 
+use crate::search::SearchState;
 use crate::state::AppState;
 
 /// Serve `thumb://localhost/{bucket}/{urlsafe-base64-path}?v={mtime}-{size}`.
@@ -13,6 +14,9 @@ pub fn thumb<R: Runtime>(
 ) {
     let app = context.app_handle().clone();
     let thumbs = app.state::<AppState>().thumbs.clone();
+    if let Some(search) = app.try_state::<SearchState>() {
+        search.touch();
+    }
 
     let Some((bucket, key)) = parse_request_path(request.uri().path()) else {
         responder.respond(not_found());
@@ -98,6 +102,9 @@ pub fn media<R: Runtime>(
 ) {
     let key = request.uri().path().trim_start_matches('/').to_string();
     let service = context.app_handle().state::<AppState>().media.clone();
+    if let Some(search) = context.app_handle().try_state::<SearchState>() {
+        search.touch();
+    }
 
     let Ok(path) = gallery_core::decode_key(&key) else {
         responder.respond(not_found());

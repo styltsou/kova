@@ -12,6 +12,11 @@ import {
   openTree,
   rotateImages,
   saveEdit,
+  searchAddFolder,
+  searchInstallModel,
+  searchPhotos,
+  searchSetPaused,
+  searchStatus,
   specialDirs,
   trashImages,
   undoFileActions,
@@ -21,6 +26,7 @@ import { useEditProgressStore } from "@/features/edit/progress-store";
 import { UNDO_TOAST_MS, useToastStore } from "@/features/trash/toast-store";
 import { chooseFolder } from "@/lib/dialog";
 import { clearTreeListingCache } from "@/hooks/use-tree-listing";
+import { useSearchStore } from "@/features/search/search-store";
 import { useUIStore } from "@/stores/ui-store";
 import type { TreeMessage, TreeRow } from "@/types/gallery";
 
@@ -137,6 +143,72 @@ const data = vi.hoisted(() => {
   };
 });
 
+const searchData = vi.hoisted(() => {
+  const pictures = "/home/user/Pictures";
+  const coverage = (kind: "full" | "partial" | "none", waiting = 0) => ({
+    kind,
+    searched: kind === "none" ? 0 : 4,
+    waiting,
+    unusable: 0,
+    folders:
+      kind === "none"
+        ? []
+        : [
+            {
+              path: pictures,
+              state: "ready" as const,
+              lastCompleteCheckMs: 1_000,
+              lastCheckIncomplete: false,
+            },
+          ],
+  });
+  const hit = (path: string, name: string, score: number, modifiedAtMs: number) => ({
+    path,
+    name,
+    size: 100,
+    modifiedAtMs,
+    kind: name.endsWith(".png") ? ("png" as const) : ("jpeg" as const),
+    score,
+  });
+  return {
+    coverage,
+    status: (ready: boolean) => ({
+      model: {
+        id: "siglip2-base-224",
+        label: "SigLIP 2 base (fast)",
+        sizeBytes: 412_000_000,
+        license: "Apache-2.0",
+        attribution: "Google",
+        state: ready ? ("installed" as const) : ("absent" as const),
+        downloadedBytes: 0,
+      },
+      activity: {
+        runtime: "unloaded" as const,
+        runtimeError: null,
+        paused: false,
+        progress: null,
+        lastError: null,
+      },
+      folders: ready ? [{ path: pictures, paused: false }] : [],
+      coverage: coverage(ready ? "full" : "none"),
+      installing: false,
+    }),
+    results: (request: number, query: string) => ({
+      request,
+      query,
+      generation: 1,
+      hits: [
+        hit(`${pictures}/beach.jpg`, "beach.jpg", 0.3, 2_000),
+        hit(`${pictures}/Screenshots/shot.png`, "shot.png", 0.2, 500),
+        hit(`${pictures}/IMG_10.jpg`, "IMG_10.jpg", 0.1, 1_000),
+      ],
+      staleSkipped: 0,
+      validationExhausted: false,
+      coverage: coverage("full"),
+    }),
+  };
+});
+
 vi.mock("@/lib/bindings", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/bindings")>();
 
@@ -210,6 +282,19 @@ vi.mock("@/lib/bindings", async (importOriginal) => {
     openTree: vi.fn(),
     setTreeSort: vi.fn(async () => undefined),
     closeTree: vi.fn(async () => undefined),
+    // Photo search is not set up unless a test says otherwise.
+    searchStatus: vi.fn(async () => searchData.status(false)),
+    searchPhotos: vi.fn(async () => searchData.results(1, "beach")),
+    cancelSearch: vi.fn(async () => undefined),
+    searchAddFolder: vi.fn(async (path: string) => ({ kind: "added", path, covers: [] })),
+    searchRemoveFolder: vi.fn(async () => true),
+    searchSetFolderPaused: vi.fn(async () => true),
+    searchSetPaused: vi.fn(async () => undefined),
+    searchCheckNow: vi.fn(async () => undefined),
+    searchInstallModel: vi.fn(async () => undefined),
+    searchCancelInstall: vi.fn(async () => undefined),
+    searchRemoveModel: vi.fn(async () => undefined),
+    onSearchStatus: vi.fn(async () => () => undefined),
   };
 });
 
@@ -2081,5 +2166,274 @@ describe("videos in the grid", () => {
 
     await user.keyboard("e");
     expect(screen.queryByRole("dialog", { name: /Editing/ })).not.toBeInTheDocument();
+  });
+});
+
+describe("photo search (docs/interaction.md)", () => {
+  const beach = `${data.pictures}/beach.jpg`;
+  const shot = `${data.screenshots}/shot.png`;
+  const img10 = `${data.pictures}/IMG_10.jpg`;
+
+  beforeEach(() => {
+    vi.mocked(searchStatus).mockImplementation(async () => searchData.status(true));
+    vi.mocked(searchPhotos).mockImplementation(async (request: number, query: string) =>
+      searchData.results(request, query),
+    );
+  });
+
+  async function openSearchView() {
+    const user = renderApp();
+    await findHeading("Pictures");
+    await user.keyboard("{Control>}f{/Control}");
+    const field = await screen.findByRole("searchbox", { name: "Search photos" });
+    await waitFor(() => expect(field).toHaveFocus());
+    return { user, field };
+  }
+
+  async function searchFor(user: ReturnType<typeof userEvent.setup>, text: string) {
+    await user.type(screen.getByRole("searchbox", { name: "Search photos" }), `${text}{Enter}`);
+    await screen.findByText("3 matches");
+  }
+
+  it("Ctrl+F opens setup when search is not set up, and Not now leaves browsing as it was", async () => {
+    vi.mocked(searchStatus).mockImplementation(async () => searchData.status(false));
+    const user = renderApp();
+    await findHeading("Pictures");
+    await user.keyboard("{Control>}f{/Control}");
+
+    const dialog = await screen.findByRole("dialog", { name: "Set up photo search" });
+    // Pictures is offered and ticked; the open folder is Pictures, so it is not listed twice.
+    const pictures = await within(dialog).findByRole("checkbox", {
+      name: /\/home\/user\/Pictures/,
+    });
+    expect(pictures).toBeChecked();
+    expect(within(dialog).getAllByRole("checkbox")).toHaveLength(1);
+    expect(within(dialog).getByText(/never uploaded/)).toBeInTheDocument();
+    expect(
+      within(dialog).getByRole("button", { name: /Download 393 MB and set up/ }),
+    ).toBeEnabled();
+
+    await user.click(within(dialog).getByRole("button", { name: "Not now" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(searchAddFolder).not.toHaveBeenCalled();
+    expect(screen.queryByRole("searchbox")).not.toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Pictures" })).toBeInTheDocument();
+  });
+
+  it("setup saves only the ticked folders, then downloads the model", async () => {
+    vi.mocked(searchStatus).mockImplementation(async () => searchData.status(false));
+    const user = renderApp();
+    await findHeading("Pictures");
+    await user.click(screen.getByRole("button", { name: "Find photos" }));
+    const dialog = await screen.findByRole("dialog", { name: "Set up photo search" });
+    await within(dialog).findByRole("checkbox", { name: /Pictures/ });
+
+    await user.click(within(dialog).getByRole("button", { name: /and set up/ }));
+
+    await waitFor(() => expect(searchAddFolder).toHaveBeenCalledWith(data.pictures));
+    expect(searchSetPaused).toHaveBeenCalledWith(false);
+    expect(searchAddFolder).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(searchInstallModel).toHaveBeenCalledTimes(1));
+  });
+
+  it("does not offer the home folder pre-ticked", async () => {
+    const { setupCandidates } = await import("@/features/search/SetupDialog");
+    expect(setupCandidates(null, "/home/user", "/home/user", [])).toEqual([
+      { path: "/home/user", checked: false, origin: "open" },
+    ]);
+    expect(setupCandidates("/home/user/Pictures", "/home/user", "/srv/photos", [])).toEqual([
+      { path: "/home/user/Pictures", checked: true, origin: "pictures" },
+      { path: "/srv/photos", checked: true, origin: "open" },
+    ]);
+    // Already covered by a searchable folder: not offered again.
+    expect(setupCandidates("/home/user/Pictures", "/home/user", null, ["/home/user"])).toEqual([]);
+  });
+
+  it("opens over the folder with the field focused, and the title bar loses the view switch and sort", async () => {
+    await openSearchView();
+    expect(screen.getByRole("button", { name: "Find photos" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(screen.queryByRole("radiogroup", { name: "View" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Sort photos/ })).not.toBeInTheDocument();
+    expect(screen.getByText("Describe what you're looking for")).toBeInTheDocument();
+    expect(searchPhotos).not.toHaveBeenCalled();
+  });
+
+  it("searches on Enter only, in this folder by default, and shows ranked results with their folder", async () => {
+    const { user } = await openSearchView();
+    await user.type(screen.getByRole("searchbox"), "sunny beach");
+    expect(searchPhotos).not.toHaveBeenCalled();
+    await user.keyboard("{Enter}");
+
+    await screen.findByText("3 matches");
+    expect(searchPhotos).toHaveBeenCalledWith(1, "sunny beach", data.pictures, 100);
+    const tiles = screen
+      .getAllByRole("button")
+      .filter((button) =>
+        /^(beach\.jpg|shot\.png|IMG_10\.jpg)/.test(button.getAttribute("aria-label") ?? ""),
+      );
+    expect(tiles.map((tile) => tile.getAttribute("aria-label")?.split(",")[0])).toEqual([
+      "beach.jpg",
+      "shot.png",
+      "IMG_10.jpg",
+    ]);
+  });
+
+  it("switching to all searchable folders searches again without a folder", async () => {
+    const { user } = await openSearchView();
+    await searchFor(user, "beach");
+    await user.click(screen.getByRole("button", { name: "All searchable folders" }));
+    await waitFor(() => expect(searchPhotos).toHaveBeenLastCalledWith(2, "beach", null, 100));
+  });
+
+  it("ignores an answer that arrives after a newer search", async () => {
+    let answerFirst: (results: ReturnType<typeof searchData.results>) => void = () => undefined;
+    vi.mocked(searchPhotos)
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            answerFirst = resolve;
+          }),
+      )
+      .mockImplementationOnce(async (request: number, query: string) => ({
+        ...searchData.results(request, query),
+        hits: searchData.results(request, query).hits.slice(0, 1),
+      }));
+    const { user, field } = await openSearchView();
+    await user.type(field, "first{Enter}");
+    await user.clear(field);
+    await user.type(field, "second{Enter}");
+    await screen.findByText("1 match");
+    await act(async () => answerFirst(searchData.results(1, "first")));
+    expect(screen.getByText("1 match")).toBeInTheDocument();
+    expect(useSearchStore.getState().results?.query).toBe("second");
+  });
+
+  it("Escape clears the text first, then leaves search and restores the folder's selection", async () => {
+    const user = renderApp();
+    await findHeading("Pictures");
+    await user.keyboard("{Control>}");
+    await user.click(await screen.findByRole("button", { name: /^IMG_2\.jpg/ }));
+    await user.keyboard("{/Control}");
+    expect(screen.getByText("1 item selected")).toBeInTheDocument();
+
+    await user.keyboard("{Control>}f{/Control}");
+    const field = await screen.findByRole("searchbox");
+    await waitFor(() => expect(field).toHaveFocus());
+    // Search starts its own selection.
+    expect(useUIStore.getState().selectedPaths).toEqual([]);
+    await waitFor(() => expect(screen.queryByText(/selected/)).not.toBeInTheDocument());
+    await user.type(field, "dog");
+    await user.keyboard("{Escape}");
+    expect(field).toHaveValue("");
+    expect(screen.getByRole("searchbox")).toBeInTheDocument();
+
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("searchbox")).not.toBeInTheDocument());
+    expect(screen.getByText("1 item selected")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^IMG_2\.jpg/ })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+  });
+
+  it("outside the field, Escape clears the selection before leaving", async () => {
+    const { user } = await openSearchView();
+    await searchFor(user, "beach");
+    await user.keyboard("{Control>}");
+    await user.click(screen.getByRole("button", { name: /^shot\.png/ }));
+    await user.keyboard("{/Control}");
+    expect(screen.getByText("1 item selected")).toBeInTheDocument();
+
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByText(/selected/)).not.toBeInTheDocument());
+    expect(screen.getByRole("searchbox")).toBeInTheDocument();
+
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("searchbox")).not.toBeInTheDocument());
+  });
+
+  it("a result opens in the viewer without being selected, steps in result order, and closing returns to the results", async () => {
+    const { user } = await openSearchView();
+    await searchFor(user, "beach");
+    await user.click(screen.getByRole("button", { name: /^shot\.png/ }));
+    await screen.findByRole("dialog", { name: "Viewing shot.png" });
+    expect(useUIStore.getState().selectedPaths).toEqual([]);
+
+    await user.keyboard("{ArrowRight}");
+    await screen.findByRole("dialog", { name: "Viewing IMG_10.jpg" });
+    await user.keyboard("{ArrowLeft}{ArrowLeft}");
+    await screen.findByRole("dialog", { name: "Viewing beach.jpg" });
+
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(screen.getByRole("searchbox")).toBeInTheDocument();
+    expect(screen.getByText("3 matches")).toBeInTheDocument();
+  });
+
+  it("Delete moves selected results to the Trash through the usual pipeline, and they leave the results", async () => {
+    const { user } = await openSearchView();
+    await searchFor(user, "beach");
+    await user.keyboard("{Control>}");
+    await user.click(screen.getByRole("button", { name: /^beach\.jpg/ }));
+    await user.keyboard("{/Control}");
+    await user.keyboard("{Delete}");
+
+    await waitFor(() => expect(trashImages).toHaveBeenCalledWith([beach]));
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: /^beach\.jpg/ })).not.toBeInTheDocument(),
+    );
+    expect(screen.getByRole("button", { name: /^shot\.png/ })).toBeInTheDocument();
+    expect(await screen.findByText("Moved 1 photo to Trash")).toBeInTheDocument();
+    // The list may be out of date now; refreshing is offered, never done silently.
+    expect(screen.getByRole("button", { name: "Refresh results" })).toBeInTheDocument();
+    expect(searchPhotos).toHaveBeenCalledTimes(1);
+    void img10;
+    void shot;
+  });
+
+  it("opening another folder leaves search", async () => {
+    const { user } = await openSearchView();
+    await searchFor(user, "beach");
+    const nav = screen.getByRole("navigation", { name: "Library navigation" });
+    await user.click(within(nav).getByRole("button", { name: "Screenshots" }));
+    await findHeading("Screenshots");
+    expect(screen.queryByRole("searchbox")).not.toBeInTheDocument();
+  });
+
+  it("offers to add a folder no searchable folder covers", async () => {
+    vi.mocked(searchStatus).mockImplementation(async () => ({
+      ...searchData.status(true),
+      folders: [{ path: "/home/user/Albums", paused: false }],
+    }));
+    await openSearchView();
+    expect(await screen.findByText("This folder isn't searchable yet")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Add this folder to search" })).toBeInTheDocument();
+  });
+
+  it("says what is still being prepared instead of claiming nothing matches", async () => {
+    vi.mocked(searchPhotos).mockImplementation(async (request: number, query: string) => ({
+      ...searchData.results(request, query),
+      hits: [],
+      coverage: searchData.coverage("full", 120),
+    }));
+    const { user, field } = await openSearchView();
+    await user.type(field, "volcano{Enter}");
+    expect(await screen.findByText("No results available")).toBeInTheDocument();
+    expect(screen.getByText(/120 photos are still being prepared/)).toBeInTheDocument();
+  });
+
+  it("shows Photo search in Settings with its folders", async () => {
+    const user = renderApp();
+    await findHeading("Pictures");
+    await user.keyboard("{Control>},{/Control}");
+    const dialog = await screen.findByRole("dialog", { name: "Settings" });
+    expect(await within(dialog).findByText("Photo search")).toBeInTheDocument();
+    const folders = await within(dialog).findByRole("list", { name: "Searchable folders" });
+    expect(within(folders).getByText(data.pictures)).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "Pause" })).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "Remove model…" })).toBeInTheDocument();
   });
 });

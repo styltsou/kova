@@ -54,7 +54,13 @@ Object.defineProperty(Element.prototype, "scrollIntoView", {
   value: () => undefined,
 });
 
-beforeEach(() => {
+beforeEach(async () => {
+  // Imported here, not at the top: these import the bindings, which a test file may mock, and
+  // the mock only applies to modules loaded after it is registered.
+  const { INITIAL_SEARCH_STATE, useSearchStore } = await import("@/features/search/search-store");
+  const { useInstallStore } = await import("@/features/search/use-search-status");
+  useSearchStore.setState({ ...INITIAL_SEARCH_STATE });
+  useInstallStore.setState({ progress: null, error: null });
   localStorage.clear();
   useUIStore.setState({ ...INITIAL_UI_STATE });
   useToastStore.setState({ toast: null });

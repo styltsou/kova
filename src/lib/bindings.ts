@@ -1,4 +1,5 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
+import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type {
   ApiError,
   ExifDetails,
@@ -18,6 +19,13 @@ import type {
   SortDirection,
   SpecialDirs,
 } from "@/types/gallery";
+import type {
+  AddFolderOutcome,
+  InstallProgress,
+  SearchActivity,
+  SearchResults,
+  SearchStatus,
+} from "@/types/search";
 
 export function specialDirs(): Promise<SpecialDirs> {
   return invoke<SpecialDirs>("special_dirs");
@@ -129,4 +137,71 @@ export function errorMessage(error: unknown): string {
   if (isApiError(error)) return error.message;
   if (error instanceof Error && error.message) return error.message;
   return "Something went wrong.";
+}
+
+// --- Local photo search (T5 backend contract; no UI yet) -------------------------------------
+
+export function searchStatus(): Promise<SearchStatus> {
+  return invoke<SearchStatus>("search_status");
+}
+
+/**
+ * Search `folder` and its subfolders, or every searchable folder when `folder` is null.
+ * `request` must grow with each search sent: an older one still running rejects with
+ * `cancelled`, so a late answer never replaces a newer one.
+ */
+export function searchPhotos(
+  request: number,
+  query: string,
+  folder: string | null,
+  limit: number,
+): Promise<SearchResults> {
+  return invoke<SearchResults>("search_photos", { request, query, folder, limit });
+}
+
+/** Withdraw search `request` and every older one. */
+export function cancelSearch(request: number): Promise<void> {
+  return invoke("cancel_search", { request });
+}
+
+export function searchAddFolder(path: string): Promise<AddFolderOutcome> {
+  return invoke<AddFolderOutcome>("search_add_folder", { path });
+}
+
+/** Resolves false when the folder was not listed. */
+export function searchRemoveFolder(path: string): Promise<boolean> {
+  return invoke<boolean>("search_remove_folder", { path });
+}
+
+export function searchSetFolderPaused(path: string, paused: boolean): Promise<boolean> {
+  return invoke<boolean>("search_set_folder_paused", { path, paused });
+}
+
+/** Pause or resume all background preparation; searching keeps working. */
+export function searchSetPaused(paused: boolean): Promise<void> {
+  return invoke("search_set_paused", { paused });
+}
+
+export function searchCheckNow(): Promise<void> {
+  return invoke("search_check_now");
+}
+
+/** Resolves once the model is installed; `searchCancelInstall` rejects it with `cancelled`. */
+export function searchInstallModel(onProgress: (progress: InstallProgress) => void): Promise<void> {
+  const channel = new Channel<InstallProgress>();
+  channel.onmessage = onProgress;
+  return invoke("search_install_model", { onProgress: channel });
+}
+
+export function searchCancelInstall(): Promise<void> {
+  return invoke("search_cancel_install");
+}
+
+/** Delete the model and everything prepared with it; folder choices are kept. */
+export function searchRemoveModel(): Promise<void> {
+  return invoke("search_remove_model");
+}
+
+export function onSearchStatus(handler: (activity: SearchActivity) => void): Promise<UnlistenFn> {
+  return listen<SearchActivity>("search-status", (event) => handler(event.payload));
 }

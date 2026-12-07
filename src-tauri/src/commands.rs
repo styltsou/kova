@@ -16,6 +16,7 @@ use crate::dto::{
     UndoOutcomeDto, UndoableDto,
 };
 use crate::events;
+use crate::search::SearchState;
 use crate::state::AppState;
 use crate::tree_session::{self, TreeSession};
 
@@ -190,10 +191,11 @@ pub fn set_visible(state: State<'_, AppState>, paths: Vec<String>) {
 #[tauri::command]
 pub async fn trash_images(
     state: State<'_, AppState>,
+    search: State<'_, SearchState>,
     paths: Vec<String>,
 ) -> ApiResult<TrashOutcomeDto> {
     let ledger = state.ledger.clone();
-    tauri::async_runtime::spawn_blocking(move || {
+    let outcome = tauri::async_runtime::spawn_blocking(move || {
         let mut outcome = TrashOutcomeDto {
             trashed: Vec::new(),
             failed: Vec::new(),
@@ -216,7 +218,15 @@ pub async fn trash_images(
         outcome
     })
     .await
-    .map_err(|_| internal("trash task failed"))
+    .map_err(|_| internal("trash task failed"))?;
+    search.files_changed(
+        outcome
+            .trashed
+            .iter()
+            .map(|t| PathBuf::from(&t.path))
+            .collect(),
+    );
+    Ok(outcome)
 }
 
 /// Undo trashes and replaces by token. A token Rust did not issue, or already used, does nothing.
@@ -224,10 +234,11 @@ pub async fn trash_images(
 #[tauri::command]
 pub async fn undo_file_actions(
     state: State<'_, AppState>,
+    search: State<'_, SearchState>,
     tokens: Vec<String>,
 ) -> ApiResult<UndoOutcomeDto> {
     let ledger = state.ledger.clone();
-    tauri::async_runtime::spawn_blocking(move || {
+    let outcome = tauri::async_runtime::spawn_blocking(move || {
         let mut outcome = UndoOutcomeDto {
             restored: Vec::new(),
             failed: Vec::new(),
@@ -247,7 +258,15 @@ pub async fn undo_file_actions(
         outcome
     })
     .await
-    .map_err(|_| internal("undo task failed"))
+    .map_err(|_| internal("undo task failed"))?;
+    search.files_changed(
+        outcome
+            .restored
+            .iter()
+            .map(|r| PathBuf::from(&r.path))
+            .collect(),
+    );
+    Ok(outcome)
 }
 
 fn save_result(
@@ -272,6 +291,7 @@ fn save_result(
 #[tauri::command]
 pub async fn save_edit(
     state: State<'_, AppState>,
+    search: State<'_, SearchState>,
     path: String,
     edit: EditDto,
     mode: SaveModeDto,
@@ -281,7 +301,7 @@ pub async fn save_edit(
     let ledger = state.ledger.clone();
     let source = PathBuf::from(path);
 
-    tauri::async_runtime::spawn_blocking(move || {
+    let saved = tauri::async_runtime::spawn_blocking(move || {
         gallery_core::save_edit(&gallery_core::SaveRequest {
             source: &source,
             edit,
@@ -292,7 +312,9 @@ pub async fn save_edit(
     })
     .await
     .map_err(|_| internal("save task failed"))?
-    .map_err(ApiError::from)
+    .map_err(ApiError::from)?;
+    search.files_changed(vec![PathBuf::from(&saved.path)]);
+    Ok(saved)
 }
 
 /// Rotate photos a quarter turn through the same safe replace as a normal edit, reporting
@@ -301,13 +323,14 @@ pub async fn save_edit(
 pub async fn rotate_images(
     app: AppHandle,
     state: State<'_, AppState>,
+    search: State<'_, SearchState>,
     paths: Vec<String>,
     clockwise: bool,
 ) -> ApiResult<RotateOutcomeDto> {
     let ledger = state.ledger.clone();
     let paths: Vec<PathBuf> = paths.into_iter().map(PathBuf::from).collect();
 
-    tauri::async_runtime::spawn_blocking(move || {
+    let outcome = tauri::async_runtime::spawn_blocking(move || {
         let results = gallery_core::rotate_images(&paths, clockwise, |completed, total| {
             events::edit_progress(&app, completed, total);
         });
@@ -328,7 +351,15 @@ pub async fn rotate_images(
         outcome
     })
     .await
-    .map_err(|_| internal("rotate task failed"))
+    .map_err(|_| internal("rotate task failed"))?;
+    search.files_changed(
+        outcome
+            .rotated
+            .iter()
+            .map(|r| PathBuf::from(&r.path))
+            .collect(),
+    );
+    Ok(outcome)
 }
 
 /// Camera, lens and exposure details for the image open in the viewer's info panel.

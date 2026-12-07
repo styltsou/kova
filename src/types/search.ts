@@ -1,0 +1,117 @@
+/**
+ * Local photo search: the backend contract (T5). Mirrors `src-tauri/src/search.rs`.
+ * No UI uses it yet; T6 builds on it.
+ */
+import type { MediaKind } from "@/types/gallery";
+
+export type SearchRuntime = "unloaded" | "loading" | "ready" | "busy" | "unloading" | "failed";
+
+export type SearchStage = "checking" | "identifying" | "embedding";
+
+export interface PassProgress {
+  stage: SearchStage;
+  /** Photos prepared so far, across all searchable folders. */
+  ready: number;
+  /** Known while embedding: photos that will be prepared in all. */
+  total: number | null;
+}
+
+/** What the background worker is doing; also sent as the `search-status` event. */
+export interface SearchActivity {
+  runtime: SearchRuntime;
+  runtimeError: string | null;
+  /** All background preparation paused; searching still works. */
+  paused: boolean;
+  progress: PassProgress | null;
+  lastError: string | null;
+}
+
+export type SearchModelState = "absent" | "partial" | "installed" | "damaged";
+
+export interface SearchModel {
+  id: string;
+  label: string;
+  sizeBytes: number;
+  license: string;
+  attribution: string;
+  state: SearchModelState;
+  /** For `partial`: what a resumed download keeps. */
+  downloadedBytes: number;
+}
+
+export interface SearchFolder {
+  path: string;
+  paused: boolean;
+}
+
+export type FolderCoverageState = "ready" | "paused" | "unavailable";
+
+export interface FolderCoverage {
+  path: string;
+  state: FolderCoverageState;
+  lastCompleteCheckMs: number | null;
+  lastCheckIncomplete: boolean;
+}
+
+export type CoverageKind = "full" | "partial" | "none";
+
+export interface Coverage {
+  /** Whether every folder in the scope is ready to search. */
+  kind: CoverageKind;
+  /** Photos a search looks at. */
+  searched: number;
+  /** Photos still being prepared. */
+  waiting: number;
+  /** Photos that could not be prepared. */
+  unusable: number;
+  folders: FolderCoverage[];
+}
+
+export interface SearchStatus {
+  model: SearchModel;
+  activity: SearchActivity;
+  folders: SearchFolder[];
+  coverage: Coverage;
+  installing: boolean;
+}
+
+export interface SearchHit {
+  path: string;
+  name: string;
+  size: number;
+  modifiedAtMs: number;
+  kind: MediaKind;
+  score: number;
+}
+
+export interface SearchResults {
+  request: number;
+  query: string;
+  /** Changes whenever the searched index was rebuilt. */
+  generation: number;
+  hits: SearchHit[];
+  /** Results dropped because the file changed or disappeared since it was prepared. */
+  staleSkipped: number;
+  /** Too many results were stale to fill the page; a later search may find more. */
+  validationExhausted: boolean;
+  coverage: Coverage;
+}
+
+export type AddFolderOutcome =
+  | { kind: "added"; path: string; covers: string[] }
+  | { kind: "addedCovered"; path: string; coveredBy: string }
+  | { kind: "alreadyListed"; path: string };
+
+export type InstallPhase = "downloading" | "verifying" | "activating";
+
+export interface InstallProgress {
+  phase: InstallPhase;
+  doneBytes: number;
+  totalBytes: number;
+}
+
+/** Most results one search returns; matches `MAX_RESULTS` in gallery-core. */
+export const SEARCH_MAX_RESULTS = 100;
+
+/** Longest query accepted, in characters; matches `MAX_QUERY_CHARS` in gallery-core. */
+export const SEARCH_MAX_QUERY_CHARS = 500;

@@ -1,0 +1,25 @@
+[package]
+name = "search-model"
+description = "Runs Kova's local photo-search models (ONNX Runtime) and downloads them over HTTPS"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+# New dependencies approved by the human on 2026-12-07 (T4). They live in this crate so that
+# gallery-core builds and tests without ONNX Runtime.
+[dependencies]
+gallery-core = { path = "../gallery-core" }
+# Bundles ONNX Runtime statically (prebuilt binaries fetched at build time). Pinned: the release
+# candidate tested in T1.
+ort = "=2.0.0-rc.15"
+# SigLIP 2's Gemma tokenizer. `onig` for its regex pre-tokenizer; no progress bar, no HTTP.
+tokenizers = { version = "0.23.2", default-features = false, features = ["onig"] }
+# The same resize as T1, so vectors match the reference.
+fast_image_resize = "6.2.0"
+image = { version = "0.25.10", default-features = false }
+# Model download: a small blocking HTTPS client, rustls, no compression.
+ureq = { version = "3", default-features = false, features = ["rustls"] }
+
+[dev-dependencies]
+tempfile = "3"

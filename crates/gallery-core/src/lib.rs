@@ -12,6 +12,7 @@ pub mod media;
 mod memory;
 pub mod meta;
 pub mod model;
+pub mod retrieval;
 pub mod save;
 pub mod scan;
 pub mod thumbs;

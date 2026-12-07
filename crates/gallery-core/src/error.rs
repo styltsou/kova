@@ -16,6 +16,9 @@ pub enum ErrorCode {
     SaveFailed,
     Cancelled,
     InvalidEdit,
+    /// Photo search cannot run: no model installed, or no searchable folder.
+    SearchUnavailable,
+    InvalidQuery,
     Internal,
 }
 
@@ -35,6 +38,8 @@ impl ErrorCode {
             Self::SaveFailed => "saveFailed",
             Self::Cancelled => "cancelled",
             Self::InvalidEdit => "invalidEdit",
+            Self::SearchUnavailable => "searchUnavailable",
+            Self::InvalidQuery => "invalidQuery",
             Self::Internal => "internal",
         }
     }
@@ -66,6 +71,10 @@ pub enum CoreError {
     SaveFailed(String),
     #[error("invalid edit: {0}")]
     InvalidEdit(String),
+    #[error("search unavailable: {0}")]
+    SearchUnavailable(String),
+    #[error("invalid query: {0}")]
+    InvalidQuery(String),
     #[error("cancelled")]
     Cancelled,
     #[error("internal error: {0}")]
@@ -89,6 +98,8 @@ impl CoreError {
             Self::RestoreFailed(_) => ErrorCode::RestoreFailed,
             Self::SaveFailed(_) => ErrorCode::SaveFailed,
             Self::InvalidEdit(_) => ErrorCode::InvalidEdit,
+            Self::SearchUnavailable(_) => ErrorCode::SearchUnavailable,
+            Self::InvalidQuery(_) => ErrorCode::InvalidQuery,
             Self::Cancelled => ErrorCode::Cancelled,
             Self::Internal(_) => ErrorCode::Internal,
             Self::Io(error) => match error.kind() {
@@ -114,6 +125,8 @@ impl CoreError {
             ErrorCode::RestoreFailed => Self::RestoreFailed(message),
             ErrorCode::SaveFailed => Self::SaveFailed(message),
             ErrorCode::InvalidEdit => Self::InvalidEdit(message),
+            ErrorCode::SearchUnavailable => Self::SearchUnavailable(message),
+            ErrorCode::InvalidQuery => Self::InvalidQuery(message),
             ErrorCode::Cancelled => Self::Cancelled,
             ErrorCode::Internal => Self::Internal(message),
         }
@@ -139,6 +152,8 @@ impl CoreError {
             Self::SaveFailed(message) if !message.is_empty() => message.clone(),
             Self::SaveFailed(_) => "The changes could not be saved.".into(),
             Self::InvalidEdit(_) => "That edit cannot be applied to this image.".into(),
+            // Authored for the user (retrieval/search.rs).
+            Self::SearchUnavailable(message) | Self::InvalidQuery(message) => message.clone(),
             Self::Cancelled => "The operation was cancelled.".into(),
             Self::Internal(_) => "Something went wrong.".into(),
             Self::Io(error) => match error.kind() {

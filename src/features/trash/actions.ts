@@ -2,6 +2,7 @@ import { errorMessage, rotateImages, saveEdit, trashImages, undoFileActions } fr
 import { queryClient } from "@/lib/query-client";
 import { basename, formatCount } from "@/lib/format";
 import { useEditProgressStore } from "@/features/edit/progress-store";
+import { useSearchStore } from "@/features/search/search-store";
 import { useToastStore } from "@/features/trash/toast-store";
 import { useUndoStore } from "@/features/trash/undo-store";
 import { useUIStore } from "@/stores/ui-store";
@@ -45,6 +46,7 @@ export async function trashPhotos(paths: string[]): Promise<TrashOutcome> {
   if (outcome.trashed.length > 0) {
     useUndoStore.getState().push(outcome.trashed.map((entry) => entry.token));
     refreshListings();
+    useSearchStore.getState().removePaths(outcome.trashed.map((entry) => entry.path));
   }
 
   if (outcome.failed.length > 0) {
@@ -91,6 +93,7 @@ export async function rotatePhotos(
       useUndoStore.getState().push(tokens);
       refreshListings();
     }
+    useSearchStore.getState().touchPaths(outcome.rotated.map((entry) => entry.path));
 
     if (outcome.failed.length > 0) {
       toasts.show({
@@ -128,6 +131,8 @@ export async function saveEditedPhoto(
   try {
     const result = await saveEdit(path, edit, mode, expectedModifiedMs);
     refreshListings();
+    if (mode === "replace") useSearchStore.getState().touchPaths([result.path]);
+    else useSearchStore.getState().markOutdated();
 
     const caveat = result.warnings.length > 0 ? ` ${result.warnings.join(" ")}` : "";
     if (mode === "replace" && result.token) {
@@ -160,6 +165,9 @@ export async function undoLastAction(): Promise<void> {
   try {
     const outcome = await undoFileActions(batch);
     refreshListings();
+    // A restored photo is back on disk but not in these results; a replaced one changed again.
+    useSearchStore.getState().touchPaths(outcome.restored.map((entry) => entry.path));
+    if (outcome.restored.length > 0) useSearchStore.getState().markOutdated();
 
     if (outcome.failed.length > 0) {
       // Rust keeps a token whose undo failed, so the same action can be retried.

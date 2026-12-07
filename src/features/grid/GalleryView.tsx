@@ -70,6 +70,11 @@ interface GalleryViewProps {
   onOpenFolderDialog: () => void;
   /** All photos: `items` are every photo under the folder. */
   allPhotos?: boolean;
+  /**
+   * Search results: `items` are ranked matches, captioned with their folder, never grouped.
+   * `folderPath` is then the results' own key, so each search starts at the top.
+   */
+  search?: boolean;
   /** Told which photos are on screen, whenever that set changes. */
   onVisiblePathsChange?: (paths: string[]) => void;
 }
@@ -84,6 +89,7 @@ export function GalleryView({
   onOpenFolder,
   onOpenFolderDialog,
   allPhotos = false,
+  search = false,
   onVisiblePathsChange,
 }: GalleryViewProps) {
   const thumbnailSize = useUIStore((state) => state.thumbnailSize);
@@ -91,11 +97,11 @@ export function GalleryView({
   const focusedPath = useUIStore((state) => state.focusedPath);
   const viewerOpen = useUIStore((state) => state.viewerPath !== null);
   const groupByFolder = useUIStore((state) => state.groupByFolder);
-  const folderCaptions = allPhotos && !groupByFolder;
-  const grouped = allPhotos && groupByFolder;
+  const folderCaptions = search || (allPhotos && !groupByFolder);
+  const grouped = !search && allPhotos && groupByFolder;
   const layoutMode = useUIStore((state) => state.layout);
   // Each view remembers its own scroll position for the same folder.
-  const scrollKey = allPhotos ? `all:${folderPath}` : folderPath;
+  const scrollKey = search ? `search:${folderPath}` : allPhotos ? `all:${folderPath}` : folderPath;
 
   const [measureRef, size] = useElementSize<HTMLDivElement>();
   const scrollRef = useRef<HTMLDivElement | null>(null);
@@ -245,6 +251,15 @@ export function GalleryView({
   const [scrollTop, setScrollTop] = useState(0);
   const scrollFrame = useRef(0);
   useEffect(() => () => window.cancelAnimationFrame(scrollFrame.current), []);
+  // Unmounting (search opening over the folder) keeps the place, for a return with
+  // `restoreScroll`.
+  useEffect(
+    () => () => {
+      const current = previousScroll.current;
+      if (current) scrollPositions.set(current.path, current.offset);
+    },
+    [],
+  );
   const viewportHeight = size.height;
 
   // When the layout changes (shapes arrived, window resized, a new sort), hold the focused photo,

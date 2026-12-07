@@ -127,7 +127,7 @@ fn file_dto(file: FileEntry) -> Option<FileEntryDto> {
     })
 }
 
-fn kind_str(kind: MediaKind) -> &'static str {
+pub(crate) fn kind_str(kind: MediaKind) -> &'static str {
     match kind {
         MediaKind::Jpeg => "jpeg",
         MediaKind::Png => "png",

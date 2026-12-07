@@ -4,7 +4,7 @@ These behaviours were **decided by the human** while using the app. They are pro
 decisions, not implementation details. Do not change them without explicit approval, and when
 one does change, update this file and the tests listed beside it in the same change.
 
-Last updated: 2026-12-02.
+Last updated: 2026-12-07 (photo search, approved with T6).
 
 ## Opening and selecting (grid)
 
@@ -108,11 +108,61 @@ They only move grid *focus* to the photo being shown, so closing returns to that
 | F5 | Refresh (in All photos: search the tree again) |
 | Ctrl+1 / Ctrl+2 | Folders view / All photos |
 | Ctrl+, | Open Settings (also **Settings…** in the main menu); Escape closes it |
+| Ctrl+F | Find photos: opens search over the current folder, or its setup when search is not set up; in search it returns to the field (see Photo search) |
 | Ctrl+O, Ctrl+B | Open folder, toggle sidebar |
 
 The viewer owns the keyboard while open (grid shortcuts are ignored except Ctrl+O). Its key
 handler runs in the capture phase and stops propagation, because the grid's window shortcuts
 re-register as the listing changes and their order is not stable.
+
+## Photo search
+
+Decided 2026-12-07 (T6, `docs/proposals/local-retrieval/`). Search is a temporary view over the
+folder, not a third view mode.
+
+- **Entry:** **Ctrl+F**, the search button in the title bar (left of the view switch, pressed
+  while searching), or **Find photos…** in the main menu. Each opens search over the current
+  folder, or the setup dialog when no model is installed or no folder is searchable. Ignored while
+  the viewer, Settings or the setup dialog is open.
+- **Layout:** a compact heading at the top of the content area replaces the grid. It holds the
+  field (search icon, a clear button, a spinner while searching), a **Close search** button, the
+  scope switch, the result count and coverage, and **Refresh results** when newer results may
+  exist. The title bar keeps its breadcrumb; its view switch and sort are hidden while searching
+  (results are ranked, not sorted). No second title bar, no bottom bar.
+- **Searching:** Enter sends the query; nothing runs while typing. A new submission replaces the
+  previous one, and an older answer never overwrites a newer one. Results are capped at 100
+  ("Top 100 matches"); scores are never shown.
+- **Scope:** **This folder and subfolders** (default, the folder search was opened from) or
+  **All searchable folders**, a segmented switch. Changing it re-runs the query shown. A folder no
+  searchable folder covers says so and offers **Add this folder to search** and **Search all
+  searchable folders**.
+- **Coverage:** the heading says when only part of the folder is searchable, how many photos are
+  still being prepared, which folders are unavailable, and how many photos could not be
+  prepared. With no results it says "No results available" and, while photos are still being
+  prepared, that a later search may find more. It never says no photo matches.
+- **Results** are ordinary tiles, captioned with their folder's name like All photos without
+  grouping. Results are a snapshot: indexing never reshuffles them. **Refresh results** (or F5)
+  runs the query again when indexing has progressed or files changed.
+- **Selection and opening** follow the grid contract unchanged. Search starts with an empty
+  selection; the folder's selection, focus and scroll are kept aside and restored on leaving.
+  The viewer steps through results in result order; closing it returns to the results.
+- **Actions** use the existing pipelines: Delete, R, E, saving and Ctrl+Z work as in the grid. A
+  photo moved to the Trash leaves the results at once; a rotated or saved photo's thumbnail is
+  reloaded.
+- **Escape:** in the field, it clears the text, then (empty field) leaves search. Outside the
+  field it clears the selection first, then leaves search. Menus, dialogs, the viewer and edit
+  mode keep their own Escape.
+- **Leaving:** Escape, **Close search**, or opening any folder or view (sidebar, breadcrumb,
+  Back/Forward, Ctrl+1/Ctrl+2, the viewer's folder link). Navigating away does not restore the
+  previous selection; Escape and Close search do.
+- **Setup dialog:** what search does and that nothing is uploaded; the model, its download size,
+  licence and attribution; the folders to search (Pictures and the open folder, each with its
+  full path; the open folder is not pre-ticked when it is Home or a filesystem root, and not
+  listed when Pictures covers it; **Add another folder…**). Nothing is read until **Download …
+  and set up** / **Set up search**; **Not now** changes nothing. The download then runs in the
+  background (title bar activity, Settings), and a toast says when search is ready.
+- **Background work** shows only in the title bar's activity spinner and its tooltip
+  ("Downloading the search model: 120 MB of 393 MB", "Preparing photos for search: 1,200 of 3,000").
 
 ## Scroll position
 
@@ -269,7 +319,8 @@ is not verified to cover native pinch on those platforms.
 
 - The window is frameless; `TitleBar` draws everything. Left to right: main menu, sidebar
   toggle, back/forward, plain breadcrumb (no hover background; the folder name is the page's
-  only `h1`), activity, view toggle, sort, window controls. There is no pin button for now
+  only `h1`), activity, Find photos, view toggle, sort, window controls (view toggle and sort are
+  hidden while searching). There is no pin button for now
   (hidden 2026-12-06 until it has a better place); pinning still works from the sidebar.
 - While a photo is open the sidebar toggle is disabled (dimmed like other disabled controls, no
   hover): the viewer covers the sidebar, and Ctrl+B is already ignored there. It works again when
@@ -356,6 +407,13 @@ is not verified to cover native pinch on those platforms.
 - **Videos**: **Show videos** (default on; off hides videos in both views) and **Play videos on
   hover** (default on) are switches that apply immediately and are persisted.
 - **When saving edits with Ctrl+S**: Ask (default) / Replace / Save as copy, persisted.
+- **Photo search**: before setup, a short explanation and **Set up photo search…**. After it: the
+  model (size and state; Download / Resume download / Cancel / **Remove model…**, which asks once
+  and says photos and folder choices are kept), what the background work is doing with **Check for
+  changes** and **Pause/Resume** (a pause frees the model's memory, lasts across restarts and
+  leaves searching available; confirming the setup dialog ends it), counts (ready, waiting, couldn't be prepared), and the searchable
+  folders, each with its state or last check, a pause toggle and **Stop searching this folder**,
+  plus **Add folder…**. The dialog scrolls when it is taller than the window.
 - Settings is the home for app-wide options: add them here, not as title-bar controls.
 
 ## Surfaces and cursors
@@ -487,6 +545,10 @@ file never stops the others (each outcome is reported).
 
 - `src/App.test.tsx` → `describe("selection contract (docs/interaction.md)")` and the `viewer`
   and `application shell` blocks.
+- `src/App.test.tsx` → `describe("photo search (docs/interaction.md)")`: entry and setup, Enter
+  only, scope, latest request wins, Escape order and restored selection, viewer order, Trash from
+  results, leaving on navigation, coverage wording, Settings. `src/features/search/search.test.ts`
+  covers the wording helpers.
 - `src/features/edit/*.test.ts` and `describe("editing")` in `src/App.test.tsx` → algebra and crop
   parity with Rust, edit session history, and every edit/rotate flow.
 - `crates/gallery-core/tests/editing.rs` and `tests/crash.rs` → saving, metadata, failure

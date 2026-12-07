@@ -139,7 +139,13 @@ in UX. Root reattachment to a different drive requires fresh reconciliation even
 
 ## 5. Model installation and lifecycle
 
-Ship a reviewed manifest identifying repository revision, artifact relative paths, byte sizes,
+Kova ships a catalog of supported models (decided 2026-12-07, PRD §2.2): one manifest per model, and
+one Rust implementation per model family behind a small interface (embed query, embed image,
+profile identity). The first release ships SigLIP 2 base only; EmbeddingGemma 2 follows once
+installation and switching work. A switch builds the new profile's index alongside the old one,
+then removes the old model and vectors after the new index is complete (see §3, profiles).
+
+Each manifest identifies repository revision, artifact relative paths, byte sizes,
 cryptographic digests, selected modalities, license notices and supported runtime configuration.
 Do not fetch a mutable `main` revision in the release path or trust filename existence as readiness.
 

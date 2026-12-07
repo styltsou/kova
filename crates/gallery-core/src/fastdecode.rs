@@ -10,7 +10,7 @@
 //! correctness never depends on the fast path.
 
 use std::fs::File;
-use std::io::BufReader;
+use std::io::{BufReader, Cursor};
 use std::path::Path;
 
 use image::imageops::FilterType;
@@ -43,10 +43,43 @@ pub fn decode_at_least(
     full_decode(path, lift_limits)
 }
 
+/// [`decode_at_least`] for an encoded image already in memory, with the default decoder limits.
+/// Used where the bytes must be checked (hashed) before they are decoded.
+pub fn decode_bytes_at_least(
+    bytes: &[u8],
+    kind: MediaKind,
+    min_width: u32,
+    min_height: u32,
+) -> CoreResult<DynamicImage> {
+    if kind.is_video() {
+        return Err(CoreError::UnsupportedFormat(
+            "videos can't be decoded as images".into(),
+        ));
+    }
+    if kind == MediaKind::Jpeg
+        && let Some(image) = scaled_jpeg_from(Cursor::new(bytes), min_width, min_height)
+    {
+        return Ok(image);
+    }
+    ImageReader::new(Cursor::new(bytes))
+        .with_guessed_format()
+        .map_err(|error| CoreError::DecodeFailed(error.to_string()))?
+        .decode()
+        .map_err(|error| CoreError::CorruptImage(error.to_string()))
+}
+
 /// The JPEG fast path. `None` means "use the full decode instead", never an error.
 fn scaled_jpeg(path: &Path, min_width: u32, min_height: u32) -> Option<DynamicImage> {
     let file = File::open(path).ok()?;
-    let mut decoder = Decoder::new(BufReader::new(file));
+    scaled_jpeg_from(BufReader::new(file), min_width, min_height)
+}
+
+fn scaled_jpeg_from(
+    reader: impl std::io::Read,
+    min_width: u32,
+    min_height: u32,
+) -> Option<DynamicImage> {
+    let mut decoder = Decoder::new(reader);
     decoder.read_info().ok()?;
     let info = decoder.info()?;
 

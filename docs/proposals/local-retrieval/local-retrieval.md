@@ -1,8 +1,9 @@
 # Local photo retrieval — UX and product requirements
 
 Status: **draft for discussion, not approved for implementation**. Created 2026-12-02. Product
-direction for identity, scope and background work decided on 2026-12-07 (§2.1); implementation is
-still not approved.
+direction for identity, scope and background work decided on 2026-12-07 (§2.1). Implementation
+approved on 2026-12-07, task by task, starting with the T1 feasibility gate. T1 results:
+[t1-results.md](t1-results.md). T2 results: [t2-results.md](t2-results.md).
 
 Read in order:
 
@@ -70,6 +71,26 @@ estimates into performance promises until measured.
 5. **Prove the model first.** The inference feasibility task (T1) runs on its own, and no catalog,
    indexing or UI work starts until its retrieval-quality results are reviewed.
 
+### 2.2 Search models: a short tested list, chosen by the user (decided 2026-12-07)
+
+After T1 ([results](t1-results.md)), search models are interchangeable:
+
+- Kova ships a short list of models it has tested. Each entry pins the exact download (revision,
+  files, sizes, checksums, licence) and has its own preprocessing implemented and tested in Rust.
+  Users cannot add arbitrary models.
+- **Fast:** SigLIP 2 base (about 410 MB). Indexes a library in minutes on a laptop CPU; good on
+  photos, weaker on screenshots. The default, and the only model in the first release.
+- **Best quality:** EmbeddingGemma 2 (about 540 MB at 8-bit). Better on screenshots, text inside
+  images and long or multilingual queries, but hours to index on a laptop CPU. Added once the
+  installer and model switching work.
+- Every stored vector records the model profile that made it; search uses one profile at a time and
+  never compares vectors across profiles.
+- Setup downloads Fast, measures it on a few of the user's photos, and shows an estimate for the
+  selected folders. Best quality is offered with its own estimate on request, not downloaded up front.
+- Switching models in Settings downloads the new model and builds its index in the background. The
+  old index keeps answering searches until the new one is complete; then the old model and its
+  vectors are removed.
+
 ## 3. Terms and boundaries
 
 - **Open folder:** the location currently being browsed. Opening does not enable indexing.
@@ -86,15 +107,18 @@ view under the folder in the breadcrumb.
 
 ## 4. First use and searchable-folder management
 
-Proposed entry: **Find photos…** in the main menu, with a proposed **Ctrl+F** shortcut on Linux.
-The search field belongs to an explicitly entered search surface in the existing content area. A
-compact heading there shows query, scope, and coverage; do not add a second permanent title bar or a
-bottom status bar. Final placement needs a UX review before implementation.
+Entry (decided 2026-12-07, with T6): **Find photos…** in the main menu, **Ctrl+F**, and a search
+button in the title bar. The search field belongs to an explicitly entered search surface in the
+existing content area. A compact heading there shows query, scope, and coverage; no second
+permanent title bar or bottom status bar. First use opens a setup dialog. Escape clears the field's
+text, then the selection, then leaves search. The implemented behaviour is recorded in the
+[interaction contract](../../interaction.md#photo-search).
 
 On first use:
 
-1. Explain briefly: search runs locally; initial setup downloads a model; photos and queries are not
-   uploaded. Show the actual download size from the selected bundle manifest.
+1. Explain briefly: search runs locally; initial setup downloads a search model; photos and queries
+   are not uploaded. Show the actual download size from the model's manifest. Fast is pre-selected;
+   where more than one model ships, the others are listed with their size and trade-off (§2.2).
 2. Offer the folders to make searchable: the Pictures folder and the open folder, pre-selected, each
    shown with its full location and a note that subfolders are included. The user can untick either
    or add another. Nothing is indexed until the user confirms; dismissing setup continues ordinary
@@ -102,11 +126,13 @@ On first use:
    pre-selected when it is the home folder or a filesystem root, and is not listed separately when
    Pictures already covers it.
 3. If the model is missing, offer **Download model**. Folder consent may be saved before downloading,
-   but photo decoding and indexing wait until setup is complete.
+   but photo decoding and indexing wait until setup is complete. Once installed, Kova measures the
+   model on a few photos from the selected folders and shows an estimated indexing time.
 4. Download and indexing progress are nonmodal and cancellable/pausable as applicable. Browsing remains
    usable throughout. Search becomes useful as eligible embeddings are committed.
 
-Settings gains a proposed **Photo search** section with model installation, storage used, searchable
+Settings gains a proposed **Photo search** section with the search model (current choice, size, and
+switching per §2.2), storage used, searchable
 folders, availability, last completed check, preparation counts, and controls to pause/resume, check
 for changes, verify contents thoroughly, rebuild the index, and stop indexing a folder.
 

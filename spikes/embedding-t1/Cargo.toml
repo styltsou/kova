@@ -1,0 +1,25 @@
+# T1 feasibility spike for local photo search (docs/proposals/local-retrieval/technical-plan.md).
+# Deliberately outside the Cargo workspace: the app's build and checks do not see these
+# dependencies until T1 is accepted. Not shipped.
+[package]
+name = "embedding-t1"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[dependencies]
+anyhow = "1"
+fast_image_resize = { version = "6.2.0", features = ["image"] }
+image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "webp"] }
+gallery-core = { path = "../../crates/gallery-core" }
+ndarray = "0.17"
+ort = "=2.0.0-rc.15"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokenizers = "0.23.2"
+
+[profile.release]
+opt-level = 3
+debug = 0

@@ -2,6 +2,8 @@ import { useEffect } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { itemPath, type GalleryItem } from "@/features/grid/items";
 import { useEditStore } from "@/features/edit/edit-store";
+import { openSearch } from "@/features/search/open-search";
+import { useSearchStore } from "@/features/search/search-store";
 import { undoLastAction } from "@/features/trash/actions";
 import { isEditableTarget } from "@/lib/shortcuts";
 import { useUIStore } from "@/stores/ui-store";
@@ -49,10 +51,22 @@ export function useAppShortcuts({ items, onOpenFolder }: AppShortcutOptions): vo
       // The viewer owns the keyboard while it is open.
       if (store.viewerPath) return;
 
+      // Find photos: opens search (or its setup), or returns to the search field. Settings and
+      // other dialogs keep the key.
+      if (modifier && key === "f" && !event.shiftKey && !event.altKey) {
+        if (store.settingsOpen || useSearchStore.getState().setupOpen) return;
+        event.preventDefault();
+        void openSearch();
+        return;
+      }
+
       if (isEditableTarget(event.target)) return;
+      const search = useSearchStore.getState();
 
       if (modifier && (key === "1" || key === "2")) {
         event.preventDefault();
+        // Leaving search returns to the folder; then the chosen view applies.
+        search.leave();
         store.setViewMode(key === "1" ? "folders" : "allPhotos");
         return;
       }
@@ -70,10 +84,21 @@ export function useAppShortcuts({ items, onOpenFolder }: AppShortcutOptions): vo
         return;
       }
 
+      // Escape clears the selection first; in search, the next one leaves it (approved
+      // 2026-12-07). Dialogs and menus handle their own Escape before it gets here.
       if (key === "escape") {
-        if (store.selectedPaths.length === 0) return;
-        event.preventDefault();
-        store.clearSelection();
+        if (store.selectedPaths.length > 0) {
+          event.preventDefault();
+          store.clearSelection();
+          return;
+        }
+        const inPopup =
+          event.target instanceof Element &&
+          event.target.closest('[role="menu"], [role="dialog"], [role="listbox"]') !== null;
+        if (search.active && !inPopup && !store.settingsOpen && !search.setupOpen) {
+          event.preventDefault();
+          search.leave();
+        }
         return;
       }
 
@@ -115,7 +140,8 @@ export function useAppShortcuts({ items, onOpenFolder }: AppShortcutOptions): vo
 
       if (event.key === "F5" && !event.shiftKey) {
         event.preventDefault();
-        if (store.viewMode === "allPhotos") store.refreshTree();
+        if (search.active) search.refresh();
+        else if (store.viewMode === "allPhotos") store.refreshTree();
         else void queryClient.invalidateQueries({ queryKey: ["folder", store.currentFolder] });
       }
     };

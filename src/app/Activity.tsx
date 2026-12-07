@@ -14,6 +14,8 @@ interface ActivityProps {
   liveOff?: boolean;
   /** All photos: folders and files the search could not read. */
   skippedCount?: number;
+  /** Photo search's background work (model download, preparing photos), else null. */
+  searchWork?: string | null;
 }
 
 /**
@@ -28,8 +30,10 @@ export function Activity({
   findingCount = null,
   liveOff = false,
   skippedCount = 0,
+  searchWork = null,
 }: ActivityProps) {
   const work: string[] = [];
+  if (searchWork) work.push(searchWork);
   if (findingCount !== null) work.push(`Finding photos… ${findingCount.toLocaleString()}`);
   if (editProgress) {
     work.push(`Rotating photos ${editProgress.completed} of ${editProgress.total}`);

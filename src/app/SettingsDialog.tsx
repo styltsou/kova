@@ -1,6 +1,7 @@
 import { SegmentedControl, type SegmentedOption } from "@/components/shared/segmented-control";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Switch } from "@/components/ui/switch";
+import { SearchSettings } from "@/features/search/SearchSettings";
 import { useUIStore, type SaveShortcut } from "@/stores/ui-store";
 import type { ThemeMode } from "@/types/gallery";
 
@@ -50,7 +51,7 @@ export function SettingsDialog() {
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogContent aria-describedby={undefined}>
+      <DialogContent aria-describedby={undefined} className="max-h-[88vh] overflow-y-auto">
         <header className="pt-3 pr-12 pl-4">
           <DialogTitle>Settings</DialogTitle>
         </header>
@@ -99,6 +100,7 @@ export function SettingsDialog() {
             fill
           />
         </div>
+        <SearchSettings />
       </DialogContent>
     </Dialog>
   );

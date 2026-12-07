@@ -8,6 +8,8 @@ authors.workspace = true
 
 [dependencies]
 base64 = "0.23.1"
+# retrieval: content hashes for the search catalog (approved 2026-12-07, T2).
+blake3 = "1.8"
 dirs = "6"
 image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "gif", "webp", "bmp", "tiff"] }
 imagesize = "0.15.0"

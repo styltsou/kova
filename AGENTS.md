@@ -25,6 +25,17 @@ being built task by task. M4 polish still needs explicit approval.
 on 2026-12-03 for Linux, Windows and macOS. Build it task by task, and stop at the playback gate
 after wave 2 until the human has checked playback on Linux.
 
+**Local photo search** (`docs/proposals/local-retrieval/`) was approved on 2026-12-07. Build it task
+by task, starting with T1 (inference feasibility). T1 is a gate: no catalog, indexing or UI work
+until its results have been reviewed by the human. T1 was reviewed on
+2026-12-07: interchangeable models, SigLIP 2 base first (`t1-results.md`, PRD §2.2). T2 (index
+feasibility) was approved on 2026-12-07. T3 (catalog, searchable folders, reconciliation in
+`gallery-core/src/retrieval/`) was approved on 2026-12-07. T4 (model installer, runtime and
+background worker; new crate `crates/search-model`) was approved on 2026-12-07. T5 (search API and
+action integration) was approved on 2026-12-07. T6 (search, setup and settings UI; placement, entry,
+Escape order and setup dialog decided on 2026-12-07) is done (`t6-results.md`) and waits at its
+gate: the human reviews it in the native Linux window before T7.
+
 M3 delivered: the edit algebra and crop geometry, edit mode (crop, rotate, flip, aspect presets,
 undo/redo), Save and Save as copy, quick rotate, safe replace-saving through the Trash, metadata
 preservation, and Rust-issued undo tokens. See `docs/decisions.md` for the deliberate deviations

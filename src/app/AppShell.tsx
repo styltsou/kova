@@ -9,6 +9,10 @@ import { Toaster } from "@/components/shared/toaster";
 import { useToastStore } from "@/features/trash/toast-store";
 import { WindowResizeHandles } from "@/components/shared/window-resize-handles";
 import { GalleryView } from "@/features/grid/GalleryView";
+import { SearchView, searchItems } from "@/features/search/SearchView";
+import { SetupDialog } from "@/features/search/SetupDialog";
+import { useSearchStore } from "@/features/search/search-store";
+import { useSearchEvents, useSearchWork } from "@/features/search/use-search-status";
 import { buildGalleryItems, buildTreeItems, imagePaths, itemPath } from "@/features/grid/items";
 import { useAppShortcuts } from "@/hooks/use-app-shortcuts";
 import { useEditProgressEvents } from "@/hooks/use-edit-progress";
@@ -57,6 +61,10 @@ export function AppShell() {
     () => ({ key: sortKey, direction: sortDirection }),
     [sortKey, sortDirection],
   );
+
+  // Search shows its ranked results over the folder, which stays loaded underneath.
+  useSearchEvents();
+  const searching = useSearchStore((state) => state.active);
 
   const dirsQuery = useSpecialDirs();
   const allPhotos = useUIStore((state) => state.viewMode === "allPhotos");
@@ -112,12 +120,27 @@ export function AppShell() {
   );
   const [visiblePaths, setVisiblePaths] = useState<string[]>([]);
   const wantedPaths = useMemo(() => {
-    if (!allPhotos) return [];
+    if (!allPhotos || searching) return [];
     return viewerPath ? [viewerPath, ...visiblePaths] : visiblePaths;
-  }, [allPhotos, viewerPath, visiblePaths]);
+  }, [allPhotos, searching, viewerPath, visiblePaths]);
   const treeMetadata = useVisibleMetadata(wantedPaths, treeVersions);
 
-  const items = allPhotos ? treeItems : folderItems;
+  const searchResults = useSearchStore((state) => state.results);
+  const searchGalleryItems = useMemo(
+    () => searchItems(searchResults?.hits ?? [], showVideos),
+    [searchResults, showVideos],
+  );
+  const searchVersions = useMemo(
+    () => new Map((searchResults?.hits ?? []).map((hit) => [hit.path, hit.modifiedAtMs])),
+    [searchResults],
+  );
+  const searchWanted = useMemo(() => {
+    if (!searching) return [];
+    return viewerPath ? [viewerPath, ...visiblePaths] : visiblePaths;
+  }, [searching, viewerPath, visiblePaths]);
+  const searchMetadata = useVisibleMetadata(searchWanted, searchVersions);
+
+  const items = searching ? searchGalleryItems : allPhotos ? treeItems : folderItems;
   // Masonry needs every photo's shape, so All photos reads them all while it is on.
   const masonry = useUIStore((state) => state.layout === "masonry");
   const treePaths = useMemo(() => imagePaths(treeItems), [treeItems]);
@@ -131,10 +154,24 @@ export function AppShell() {
     () => (aspects && aspects.size > 0 ? new Map([...aspects, ...treeMetadata]) : treeMetadata),
     [aspects, treeMetadata],
   );
-  const metadata = allPhotos ? treeShapes : folderMetadata;
+  const searchPaths = useMemo(() => imagePaths(searchGalleryItems), [searchGalleryItems]);
+  const searchAspects = useAspectRatios(
+    searching && masonry,
+    `search:${searchResults?.request ?? 0}`,
+    searchPaths,
+    searchVersions,
+  );
+  const searchShapes = useMemo(
+    () =>
+      searchAspects && searchAspects.size > 0
+        ? new Map([...searchAspects, ...searchMetadata])
+        : searchMetadata,
+    [searchAspects, searchMetadata],
+  );
+  const metadata = searching ? searchShapes : allPhotos ? treeShapes : folderMetadata;
   const scanning = allPhotos && tree.status === "scanning";
   // While a search is running the rows are partial, so nothing is dropped from the selection.
-  const itemsComplete = !allPhotos || tree.status === "ready";
+  const itemsComplete = searching || !allPhotos || tree.status === "ready";
 
   const viewerImages = useMemo(
     () => items.flatMap((item): FileEntry[] => (item.kind === "image" ? [item.entry] : [])),
@@ -148,6 +185,7 @@ export function AppShell() {
   );
   const thumbPending = useThumbProgress();
   const editProgress = useEditProgressEvents();
+  const searchWork = useSearchWork();
 
   const openFolderDialog = useCallback(async () => {
     try {
@@ -234,6 +272,7 @@ export function AppShell() {
             findingCount={scanning ? Math.max(tree.progress.images, tree.entries.length) : null}
             liveOff={allPhotos && !tree.live}
             skippedCount={allPhotos && tree.status === "ready" ? tree.skippedDirs : 0}
+            searchWork={searchWork}
           />
         }
       />
@@ -249,13 +288,21 @@ export function AppShell() {
           />
 
           <main className="flex min-w-0 flex-1 flex-col">
-            {allPhotos && tree.truncated ? (
+            {allPhotos && !searching && tree.truncated ? (
               <p role="status" className="border-b border-border/60 px-3 py-1.5 text-xs">
                 Showing the first {tree.entries.length.toLocaleString()} photos. Open a subfolder to
                 see the rest.
               </p>
             ) : null}
-            {currentFolder ? (
+            {currentFolder && searching ? (
+              <SearchView
+                items={items}
+                metadata={metadata}
+                onOpenFolder={navigateTo}
+                onOpenFolderDialog={openFolderDialog}
+                onVisiblePathsChange={setVisiblePaths}
+              />
+            ) : currentFolder ? (
               <GalleryView
                 folderPath={shownPath ?? currentFolder}
                 items={items}
@@ -294,6 +341,7 @@ export function AppShell() {
       <Suspense fallback={null}>
         <SettingsDialog />
       </Suspense>
+      <SetupDialog />
 
       <WindowResizeHandles
         enabled={windowState.resizable && !windowState.maximized && !windowState.fullscreen}
