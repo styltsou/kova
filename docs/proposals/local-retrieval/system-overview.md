@@ -65,6 +65,33 @@ Native file IDs accelerate same-filesystem move recognition. They are optional h
 volume/filesystem, and can be reused or change after copies, remounts, or replacement. Never use an
 inode or native ID alone as proof that content is unchanged.
 
+### 3.1 Recognizing a file, cheapest check first (decided 2026-12-07)
+
+| Step | Check                                                        | Cost                 | Settles                                                               |
+| ---- | ------------------------------------------------------------ | -------------------- | --------------------------------------------------------------------- |
+| 1    | Same path, size and full-precision modification time         | One `stat`           | Unchanged file at a known location (the metadata cache's rule today)  |
+| 2    | Same on-disk file ID (Linux: device + inode), size and mtime | One `stat`           | A rename or same-drive move, including one made while Kova was closed |
+| 3    | Content hash of the full file                                | Reading the file     | Copies, cross-drive moves, and file-ID matches whose content changed  |
+| 4    | Embedding                                                    | A model run per file | Only content the index has never seen                                 |
+
+Each step only runs when the one before cannot settle the question. Step 3 is computed in the same
+read that feeds the decoder, so for new files it adds almost nothing; it costs a separate read only
+when a file must be re-identified. Because embeddings belong to content, losing track of a location
+costs I/O, never inference. A step-2 match is a candidate: it must also agree on size and
+modification time, and is confirmed by hash during thorough verification.
+
+While Kova runs, the watcher reports a move inside a watched tree as a paired from/to event; the
+catalog updates the path without reading the file. A move out of every searchable folder appears only
+as a removal.
+
+Kova does not write identifiers into photos (for example extended attributes). They would survive
+some moves better, but retrieval must never modify originals, sync tools often strip them, and the
+write itself changes the file's change time.
+
+Deferred: metadata-only edits (a date fix, a rating written into the file) change the full-file hash
+and cause a re-embed. Hashing only the encoded image data would avoid that; revisit after measuring
+how often it happens.
+
 ## 4. Main flows
 
 ### Enable and prepare
@@ -92,7 +119,39 @@ locations only after a complete, successful scan. An inaccessible or truncated s
 
 Watch events reduce latency while the app is open. They do not replace reconciliation. Scan completion,
 watch startup, overflow, and concurrent edits need explicit coordination; a successful scan is not an
-eternal snapshot. No background daemon is proposed for this release.
+eternal snapshot.
+
+### Work while Kova is closed (decided 2026-12-07)
+
+No background daemon in this release. Indexing runs while Kova is open and catches up at launch.
+
+Detecting what changed while Kova was closed does not need a daemon:
+
+| Platform | How launch catch-up finds changes                                                                       |
+| -------- | ------------------------------------------------------------------------------------------------------- |
+| Linux    | Walk the searchable folders and `stat` each photo. inotify only reports while running; fanotify needs root |
+| macOS    | Replay FSEvents since the last stored event ID, falling back to a walk when the history is unavailable    |
+| Windows  | Read the NTFS change journal since the last stored position, falling back to a walk                     |
+
+The All photos work measured a warm-cache walk of 300,000 photos at about 83 ms on 8 threads. Cold
+caches, hard disks and network drives are slower and unmeasured. The macOS and Windows paths are
+future porting work; Linux ships the walk.
+
+What a daemon would add is embedding new photos before Kova opens, so search is complete at launch.
+Its costs: memory held while the user is not using Kova (or reloading the model on every batch), a
+startup mechanism per platform (systemd user unit, launchd agent, Windows scheduled task or service),
+two processes sharing one index, keeping daemon and app versions in step, and users asking why Kova is
+running. Operating-system indexers (Spotlight, Windows Search, GNOME LocalSearch) pay these costs as
+part of the OS; a third-party app should not until it has to.
+
+Build so the daemon is packaging, not a rewrite:
+
+- The indexer lives in `gallery-core` with no UI or Tauri dependency, and takes its work from a job
+  queue persisted in the retrieval database, so any process can resume it.
+- The database runs in WAL mode, and indexing is guarded by a single-writer lease, so a second
+  process can later index while the app only reads and queries.
+- A later opt-in **Keep indexing when Kova is closed** setting would run the same binary headless,
+  started by the platform's user-session mechanism, idle-throttled and on AC power by default.
 
 ## 5. Inference options
 
@@ -143,7 +202,9 @@ usage or process memory. Model weight precision and vector dimension are indepen
 
 ## 7. Data placement and lifecycle
 
-- **Configuration:** enabled roots and preferences in an app-owned config/data location.
+- **Configuration:** enabled roots and preferences in an app-owned config/data location. The
+  suggested Pictures root is resolved with the platform's standard-folder API (XDG user dirs on
+  Linux), never a hardcoded `~/Pictures`.
 - **Downloaded model:** app-owned data directory, revision-scoped, retained until explicit removal.
 - **Retrieval database:** app-owned cache directory, reconstructible from roots and model. Recover from
   cache eviction without losing root preferences. Expensive regeneration must be explained in UX.

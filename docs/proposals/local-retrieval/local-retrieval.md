@@ -1,6 +1,8 @@
 # Local photo retrieval — UX and product requirements
 
-Status: **draft for discussion, not approved for implementation**. Created 2026-12-02.
+Status: **draft for discussion, not approved for implementation**. Created 2026-12-02. Product
+direction for identity, scope and background work decided on 2026-12-07 (§2.1); implementation is
+still not approved.
 
 Read in order:
 
@@ -36,14 +38,37 @@ made while the app is closed. No inference backend or detailed interaction is ap
 | Retrieval                                      | Natural-language query → supported local images                                    | Proposed default                     |
 | Model                                          | EmbeddingGemma 2, text and vision only                                             | Candidate; feasibility gate required |
 | Platform                                       | Ship Linux first; preserve boundaries for Windows/macOS                            | Proposed default                     |
-| Indexing                                       | Explicitly enabled folders, recursively; opt-in model download                     | Proposed default                     |
+| Indexing                                       | Explicitly enabled folders, recursively; Pictures pre-selected at setup; opt-in model download | Decided 2026-12-07         |
 | Search scope                                   | Current folder and subfolders by default; explicit “All searchable folders” option | Needs product confirmation           |
-| Background work                                | Runs while Kova is open; resumable after restart                                  | Proposed default                     |
+| Background work                                | Runs while Kova is open; catches up on launch; resumable after restart; no daemon in this release | Decided 2026-12-07      |
 | Similar-image queries                          | Later addition using the same index where compatible                               | Deferred                             |
 | Videos, audio, generated answers, OCR pipeline | Outside this release                                                               | Proposed exclusion                   |
 
 Collection size, reference hardware, and acceptable first-index duration are unknown. Do not turn
 estimates into performance promises until measured.
+
+### 2.1 Decisions recorded 2026-12-07
+
+1. **No managed library and no whole-computer index.** Kova does not import photos into a central
+   folder: that would contradict the folder-first product. It does not index the whole disk either:
+   most images there are icons, caches and assets, the first pass would take hours, and it would
+   surprise people. Search covers a list of **searchable folders** the user chooses.
+2. **Pictures is the suggested starting point.** The setup dialog pre-selects the user's Pictures
+   folder (the platform's standard location) and the folder currently open, names both in full, and
+   indexes only what the user confirms. Browsing still works everywhere. Searching in a folder no
+   searchable folder covers offers **Add this folder to search**.
+3. **A photo is tied to its content, not its path.** Kova recognizes a file by the cheapest check
+   that settles the question: unchanged path, size and modification time first; the file's on-disk
+   ID (to spot renames and moves made while Kova was closed); and a content hash last. The embedding
+   belongs to the content. When Kova loses track of a file, the cost is reading it again, not
+   running the model again. Kova never writes IDs or tags into photos to track them.
+4. **No background daemon in this release.** Indexing runs while Kova is open and catches up when it
+   starts. Noticing what changed while Kova was closed is cheap: a folder walk on Linux, and the
+   system's change log on macOS and Windows. A daemon would mainly embed new photos before Kova opens.
+   The indexer is built so an opt-in **Keep indexing when Kova is closed** mode can be added later as
+   packaging, if launch catch-up proves annoying in real use (see the system overview, §4).
+5. **Prove the model first.** The inference feasibility task (T1) runs on its own, and no catalog,
+   indexing or UI work starts until its retrieval-quality results are reviewed.
 
 ## 3. Terms and boundaries
 
@@ -70,8 +95,12 @@ On first use:
 
 1. Explain briefly: search runs locally; initial setup downloads a model; photos and queries are not
    uploaded. Show the actual download size from the selected bundle manifest.
-2. Offer **Enable search in this folder**, identifying its full location and inclusion of subfolders.
-   Enabling a root is an explicit action; dismissing setup continues ordinary browsing.
+2. Offer the folders to make searchable: the Pictures folder and the open folder, pre-selected, each
+   shown with its full location and a note that subfolders are included. The user can untick either
+   or add another. Nothing is indexed until the user confirms; dismissing setup continues ordinary
+   browsing. A missing Pictures folder is simply not offered. The open folder is offered but not
+   pre-selected when it is the home folder or a filesystem root, and is not listed separately when
+   Pictures already covers it.
 3. If the model is missing, offer **Download model**. Folder consent may be saved before downloading,
    but photo decoding and indexing wait until setup is complete.
 4. Download and indexing progress are nonmodal and cancellable/pausable as applicable. Browsing remains
@@ -138,6 +167,10 @@ changes that preserve those attributes. **Verify contents thoroughly** rereads a
 files; it is slower. Neither operation promises a permanent snapshot of files other programs may
 continue modifying.
 
+Renaming or moving a photo within the searchable folders keeps its search data: Kova recognizes it
+at the new location without running the model again, whether the move happened while Kova was open
+or closed. A copy reuses the original's search data once its content is confirmed identical.
+
 Indexing never automatically searches the rest of the machine for a moved file. A file moved outside
 all enabled roots disappears from this search once its old location is reconciled. It becomes eligible
 again when its new location is enabled and discovered.
@@ -172,6 +205,7 @@ the OS/file manager. This proposal does not include managed Apple Photos librari
 
 1. Fresh install, declined setup, failed download, or missing index: folder browsing still works.
 2. Opt-in names the indexed location and never expands silently to Home, other Places, or the disk.
+   Pre-selected folders are indexed only after the user confirms them.
 3. A useful, human-reviewed set of text queries retrieves expected photos within the agreed top-k;
    the same evaluation detects regressions across quantization and preprocessing changes.
 4. Partial preparation, stale checks, scan limits, and unavailable roots are distinguishable from a
@@ -189,7 +223,10 @@ the OS/file manager. This proposal does not include managed Apple Photos librari
 
 | Question                                                        | Starting recommendation                                                              |
 | --------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
-| Expected collection size and storage types                      | Benchmark 10k, 50k, and 200k catalog entries; ask which reflects actual use          |
+| Expected collection size and storage types                      | Benchmark 10k, 50k, and 200k catalog entries; ask which reflects actual use, and whether photos live under Pictures, elsewhere in Home, or on external drives |
+| Library model                                                   | **Decided:** searchable folders; no import, no whole-disk index (§2.1)               |
+| Default searchable folders                                      | **Decided:** Pictures and the open folder pre-selected, confirmed by the user (§2.1) |
+| Indexing while Kova is closed                                   | **Decided:** not in this release; daemon-ready design, opt-in mode later (§2.1)      |
 | Minimum/reference machine and acceptable initial-index duration | Record real CPU/RAM/storage before setting budgets                                   |
 | First-release search scopes                                     | Current subtree plus explicitly selected all-enabled scope                           |
 | Similar-image input                                             | Defer until text-to-image retrieval is validated                                     |

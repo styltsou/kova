@@ -55,7 +55,9 @@ Byte-identical copies remain distinct locations with shared embeddings. Metadata
 produce new full-byte hashes and unnecessary inference; pixel-equivalence reuse is deferred.
 
 Use a separate versioned SQLite retrieval database. Define migration transactions, busy handling,
-short writes, reader access and crash recovery before UI wiring. Keep root preferences outside this
+short writes, reader access and crash recovery before UI wiring. Run it in WAL mode and guard
+indexing writes with a single-writer lease recorded in the database (holder, process ID, expiry), so
+a later headless indexer can write while the app reads and queries (system overview, §4). Keep root preferences outside this
 disposable database so clearing/evicting it cannot erase consent settings. Do not hold a database lock
 while downloading, hashing, decoding or running inference.
 
@@ -100,8 +102,10 @@ checks while running cover degraded watchers; choose/check the interval in the s
 
 1. Re-resolve the location and eligibility immediately before opening it. Reject scope escapes and
    symlink substitutions using a platform-appropriate safe-open strategy; specify this before coding.
-2. Capture the current observation, stream a full content hash, and obtain the image input. Hashing
-   and decoding must refer to the same stable input bytes: use an immutable bounded snapshot, or
+2. Capture the current observation, stream a full content hash, and obtain the image input. Hash
+   the bytes in the same read that feeds the decoder, so a new file is read once. BLAKE3 is the
+   proposed hash; it is a new dependency and needs approval with T2. Hashing and decoding must refer
+   to the same stable input bytes: use an immutable bounded snapshot, or
    detect a changed input and retry. Record the chosen approach and disk/memory budget in the spike.
 3. Reuse an existing compatible embedding for that content, or run the validated processor/inference
    pipeline. Enforce image dimensions, encoded size, decoded allocation, token/context and batch caps.
@@ -117,6 +121,12 @@ rechecks the restored content and can reuse its compatible vector. Failed action
 publish a replacement. Preserve all existing Rust-issued recovery-token rules.
 
 ### 4.3 Offline changes, identity and verification
+
+Identity checks run cheapest first, as decided in the system overview (§3.1): observation match →
+native file ID → content hash → inference. During reconciliation, pair each newly seen location with
+a location missing from the same scan when device, file ID, size and modification time all agree;
+move the catalog row and keep its content association without reading the file. Watcher move pairs
+(inotify `IN_MOVED_FROM`/`IN_MOVED_TO` with a shared cookie) update the path directly while running.
 
 Same-volume native-ID matches are move candidates; unchanged bytes can retain their embedding. For a
 copy or cross-volume move, hashing the new location can discover an existing content vector. A move
@@ -192,6 +202,10 @@ inference and verification last. Pause index admission while expensive foregroun
 resources. Active inference can finish at a documented boundary if provider cancellation is unavailable.
 Keep query priority from starving background jobs indefinitely when foreground work is light.
 
+Indexing runs only while Kova is open in this release; launch catch-up reconciles enabled roots
+(Linux: a bounded walk). Keep the indexer free of UI and Tauri dependencies and drive it only from
+the persisted job queue, so a later opt-in headless mode can reuse it unchanged.
+
 Persist completed observations/vectors and resumable job intent. On restart, expire in-progress leases,
 revalidate source observations, and resume bounded work. Do not deserialize native sessions or trust
 stale jobs. Pausing root/index work differs from cancelling a query or cancelling a model download.
@@ -242,6 +256,11 @@ gate; this draft does not launch agents or authorize concurrent edits.
 | T6 — Search/setup/settings UX          | Approved flows and empty/partial/error states; keyboard/selection/viewer regression tests; interaction doc updated with implementation                                                     | Review in native Linux window                          |
 | T7 — Linux folder opening              | Approved non-default folder action; cold/warm opening, quoting/URI and invalid-target tests; install/uninstall verification                                                                | Review OS integration separately                       |
 | T8 — Integration and release evidence  | Full required checks; native safety/recovery/performance/quality report and remaining limitations                                                                                          | Stop at release gate; no automatic M4 or other-OS work |
+| T9 — Optional background indexing      | Not in this release. Opt-in headless indexer from the same binary; Linux systemd user unit; idle/power throttling; lease handover with the app                                             | Only if launch catch-up proves inadequate in real use  |
+
+T1 is a standalone gate. Whether the model retrieves the right photos in Rust, at acceptable speed and
+memory, is the largest unknown, and every later task depends on it. Do not start T2 until T1's
+quality and performance results have been reviewed.
 
 Windows and macOS ports are separate future tasks covering native path identity, launch events,
 permissions, runtime distribution, safe-save/Trash semantics and real installed-app tests. Portability
