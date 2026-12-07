@@ -165,7 +165,10 @@ export function Sidebar({ dirs, currentFolder, onNavigate, onOpenFolder }: Sideb
       {collapsed ? null : (
         <div className="h-full" style={{ width: SIDEBAR_WIDTH, paddingTop: SIDEBAR_INSET }}>
           {/* Docked to the window's left and bottom edges; only the top-right corner is rounded. */}
-          <div className="flex h-full min-h-0 flex-col overflow-hidden rounded-tr-lg border-t border-r border-sidebar-border/80 bg-sidebar text-sidebar-foreground">
+          <div
+            data-drop-region="sidebar"
+            className="flex h-full min-h-0 flex-col overflow-hidden rounded-tr-lg border-t border-r border-sidebar-border/80 bg-sidebar text-sidebar-foreground"
+          >
             <ScrollArea className="min-h-0 flex-1">
               <nav aria-label="Library navigation" className="space-y-5 p-2.5">
                 <Section label="Places">

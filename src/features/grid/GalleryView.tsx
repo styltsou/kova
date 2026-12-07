@@ -35,6 +35,7 @@ import { useFolderPreviewPaths } from "@/hooks/use-folder-summary";
 import type { MetadataMap } from "@/hooks/use-metadata";
 import { canPlayVideo } from "@/lib/video";
 import { thumbnailBucket, thumbnailUrl } from "@/lib/urls";
+import type { FileEntry } from "@/types/gallery";
 import { useUIStore } from "@/stores/ui-store";
 import type { ApiError } from "@/types/gallery";
 
@@ -527,15 +528,26 @@ export function GalleryView({
         : null;
     const item = tile ? items[Number(tile.dataset.galleryIndex)] : undefined;
     if (!tile || item?.kind !== "image") return;
-    const { path, modifiedAtMs } = item.entry;
-    pressPhoto(event, {
-      entry: item.entry,
-      tile,
-      // The image the tile already shows, so the ghost needs no new request.
+
+    const photo = (entry: FileEntry, element: HTMLElement | null) => ({
+      entry,
+      tile: element,
+      // The image its tile already shows, so the ghost needs no new request.
       thumbnail:
-        tile.querySelector("img")?.getAttribute("src") ??
-        thumbnailUrl(path, modifiedAtMs, thumbnailBucket(tileSize)),
+        element?.querySelector("img")?.getAttribute("src") ??
+        thumbnailUrl(entry.path, entry.modifiedAtMs, thumbnailBucket(tileSize)),
     });
+    // Grabbing a selected photo takes every selected photo with it (folders stay).
+    const selected = new Set(useUIStore.getState().selectedPaths);
+    const grid = event.currentTarget;
+    const others = selected.has(item.entry.path)
+      ? items.flatMap((other, index) =>
+          other.kind === "image" && other !== item && selected.has(other.entry.path)
+            ? [photo(other.entry, grid.querySelector(`[data-gallery-index="${index}"]`))]
+            : [],
+        )
+      : [];
+    pressPhoto(event, { ...photo(item.entry, tile), tile, others });
   };
 
   const selectItem = (event: MouseEvent<HTMLButtonElement>, item: GalleryItem) => {

@@ -1,6 +1,6 @@
 import {
   errorMessage,
-  moveFile,
+  moveFiles,
   rotateImages,
   saveEdit,
   trashImages,
@@ -21,6 +21,7 @@ import {
   type FileEntry,
   type FileFailure,
   type FolderSummary,
+  type MoveOutcome,
   type SaveMode,
   type SaveResult,
   type TrashOutcome,
@@ -119,27 +120,43 @@ function addToFolderCard(folder: string, entry: FileEntry) {
   });
 }
 
-/** Move one photo into another folder and offer Undo. Resolves with whether it moved. */
-export async function movePhoto(entry: FileEntry, folder: string): Promise<boolean> {
+/**
+ * Move photos into another folder and offer Undo for all of them as one action. They move in the
+ * order given, so the last is the newest arrival. Resolves with the original paths that moved.
+ */
+export async function movePhotos(entries: FileEntry[], folder: string): Promise<string[]> {
   const toasts = useToastStore.getState();
-  addToFolderCard(folder, entry);
+  for (const entry of entries) addToFolderCard(folder, entry);
+  const paths = entries.map((entry) => entry.path);
+
+  let outcome: MoveOutcome;
   try {
-    const outcome = await moveFile(entry.path, folder);
-    useUndoStore.getState().push([outcome.token]);
-    useSearchStore.getState().removePaths([outcome.path]);
-    toasts.show({
-      kind: "info",
-      message: `Moved ${entry.name} to ${basename(folder)}`,
-      actionLabel: "Undo",
-      action: () => void undoLastAction(),
-    });
-    await refreshListings();
-    return true;
+    outcome = await moveFiles(paths, folder);
   } catch (error) {
-    toasts.show({ kind: "error", message: `Couldn't move. ${errorMessage(error)}` });
-    void refreshListings();
-    return false;
+    outcome = { moved: [], failed: failureFor(paths, error) };
   }
+
+  const moved = outcome.moved.map((entry) => entry.path);
+  const undo = moved.length > 0 ? { actionLabel: "Undo", action: () => void undoLastAction() } : {};
+  if (moved.length > 0) {
+    useUndoStore.getState().push(outcome.moved.map((entry) => entry.token));
+    useSearchStore.getState().removePaths(moved);
+  }
+
+  if (outcome.failed.length > 0) {
+    const done = moved.length > 0 ? `${formatCount(moved.length, "photo")} moved. ` : "";
+    const lead =
+      entries.length === 1
+        ? "Couldn't move."
+        : `${done}${formatCount(outcome.failed.length, "photo")} couldn't be moved.`;
+    toasts.show({ kind: "error", message: `${lead} ${firstFailure(outcome.failed)}`, ...undo });
+  } else {
+    const what = entries.length === 1 ? entries[0]?.name : formatCount(moved.length, "photo");
+    toasts.show({ kind: "info", message: `Moved ${what} to ${basename(folder)}`, ...undo });
+  }
+
+  await refreshListings();
+  return moved;
 }
 
 /**

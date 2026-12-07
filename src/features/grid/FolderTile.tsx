@@ -126,7 +126,8 @@ export function FolderTile({
         // The folder is the whole tile. `@container`: its radii and the prints' corners scale with
         // the tile (cqw).
         "@container group relative block size-full select-none rounded-tile text-left",
-        "outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
+        // Keyboard focus is drawn along the folder's silhouette (below), not around the tile.
+        "outline-none",
       )}
     >
       <span
@@ -206,6 +207,17 @@ export function FolderTile({
           <path d={FOLDER_PATH} vectorEffect="non-scaling-stroke" />
         </svg>
       ) : null}
+
+      {/* Keyboard focus: the silhouette, tab included, just outside the selection outline. */}
+      <svg
+        aria-hidden="true"
+        data-testid="folder-focus-outline"
+        viewBox="0 0 100 100"
+        preserveAspectRatio="none"
+        className="pointer-events-none absolute inset-0 z-30 hidden size-full overflow-visible fill-none stroke-ring [stroke-width:5] group-focus-visible:block"
+      >
+        <path d={FOLDER_PATH} vectorEffect="non-scaling-stroke" />
+      </svg>
 
       <SelectionCheck selected={selected} selectionMode={selectionMode} />
     </button>

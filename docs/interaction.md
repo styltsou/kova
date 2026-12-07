@@ -364,8 +364,8 @@ is not verified to cover native pinch on those platforms.
   the glass. Hovering darkens the back slightly and lifts the prints by different amounts, one after
   another: with three, the middle one rises first and highest; on leaving they settle back
   together, a little faster (plain `ease`; no lift with reduced motion). A
-  selected folder is outlined along its silhouette, tab included, in the accent colour; keyboard
-  focus keeps the usual offset ring. While the summary loads the card shows the empty folder and its
+  selected folder is outlined along its silhouette, tab included, in the accent colour; keyboard focus is drawn along the same silhouette, tab included, in the ring colour and a little
+  wider (changed 2026-12-07; it was a rectangle around the tile). While the summary loads the card shows the empty folder and its
   name, and each print fades in once its thumbnail has loaded; a print that keeps failing is left
   out. Previews load through `thumb://` and count as on screen for the thumbnail queue while the
   card is mounted.
@@ -535,8 +535,7 @@ file never stops the others (each outcome is reported).
 
 ## Dragging photos onto folders
 
-Approved 2026-12-07. One photo or video at a time; several at once and dragging folders are not
-built yet.
+Approved 2026-12-07, for one or several photos and videos. Dragging folders is not built yet.
 
 - Press a photo tile with the primary button and move 6 px to lift the photo. Less movement is a
   normal click. Ctrl and Shift presses and touch never drag.
@@ -544,7 +543,7 @@ built yet.
   held under the pointer at the point where it was grabbed. It lifts off at the same size (no
   growth; removed 2026-12-07), its soft shadow coming up in 160ms; there is no label. It keeps that size while dragged and shrinks only over a
   target: to the size of a print over a folder card, to a small 44 px chip over a sidebar row,
-  and back to the tile's size on leaving it (180ms). Its tile stays behind, faded. The cursor is a
+  and back to the tile's size on leaving it (180ms). Between targets of one list it keeps their size: anywhere over the sidebar (headings, gaps, padding) it stays a chip, with only the row under the pointer highlighted; leaving a folder card it keeps print size for 120ms, so crossing the gap to the next card does not make it grow and shrink. Over a photo tile it returns to full size at once. Its tile stays behind, faded. The cursor is a
   closed hand everywhere and tooltips are hidden.
 - Drop targets are folder cards and the sidebar's Places, Pinned and Recent rows. The folder the
   photo is already in is not a target, and dropping anywhere else does nothing. Only the target
@@ -567,8 +566,14 @@ built yet.
 - Moving keeps the file's name and date. It never overwrites: a taken name refuses the move with
   an error toast, and the card is put right. A moved photo shows `Moved <name> to <folder>` with
   **Undo**; Ctrl+Z works as for Trash.
-- Dragging one of several selected photos does not start a drag; a toast says it is not supported
-  yet. An unselected photo can be dragged while others are selected.
+- **Several at once** (2026-12-07): grabbing any selected photo takes every selected photo
+  (selected folders stay behind). All of them stack under the grabbed one (up to 40 drawn, so a
+  huge selection stays quick), each tilted a few degrees. The others gather in from their tiles in 180ms, leaving from where each tile is on screen and closing on the pointer, so a fast drag does not pull the spread along with it (no gathering with reduced motion). There is a count badge at the top corner
+  that keeps its size. The stack scales over targets like a single photo, and all their tiles
+  fade. One drop moves them all, the grabbed one last so it leads the folder card; Undo and Ctrl+Z
+  undo them as one action. Photos already in the target folder stay. A photo that cannot move (a
+  taken name, say) never stops the others, and the toast says how many failed.
+- Grabbing an unselected photo drags only that one and leaves the selection alone.
 
 Dragging a folder or photo from outside onto the window opens it (see Opening from outside).
 

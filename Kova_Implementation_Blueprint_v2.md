@@ -272,8 +272,9 @@ explicitly enables a future "show unsupported files" feature.
 -   Video support: video files listed with photos, real thumbnails,
     duration, muted hover-to-play in the grid, playback in the viewer
     (see `docs/proposals/video.md`).
--   Moving one photo or video by dragging it onto a folder card or a
-    sidebar folder, never overwriting, with undo (approved 2026-12-07).
+-   Moving photos and videos, one or a selection, by dragging them onto a
+    folder card or a sidebar folder, never overwriting, with undo
+    (approved 2026-12-07).
 
 ## 2.5 Explicit non-goals
 
@@ -288,7 +289,7 @@ Do not implement:
 -   Side-by-side comparison.
 -   Color/exposure adjustments.
 -   Filters.
--   Batch move/copy.
+-   Batch copy, and batch move other than dragging onto a folder.
 -   AI image search, except the optional local photo search approved on
     2026-12-07 (`docs/proposals/local-retrieval/`), built task by task.
 -   Duplicate detection.

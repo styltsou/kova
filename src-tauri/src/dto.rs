@@ -253,10 +253,17 @@ pub struct TrashOutcomeDto {
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct MoveOutcomeDto {
+pub struct MovedDto {
     pub path: String,
     pub new_path: String,
     pub token: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MoveOutcomeDto {
+    pub moved: Vec<MovedDto>,
+    pub failed: Vec<FileFailureDto>,
 }
 
 #[derive(Debug, Clone, Serialize)]

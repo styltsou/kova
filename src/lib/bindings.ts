@@ -102,8 +102,8 @@ export function trashImages(paths: string[]): Promise<TrashOutcome> {
   return invoke<TrashOutcome>("trash_images", { paths });
 }
 
-export function moveFile(path: string, folder: string): Promise<MoveOutcome> {
-  return invoke<MoveOutcome>("move_file", { path, folder });
+export function moveFiles(paths: string[], folder: string): Promise<MoveOutcome> {
+  return invoke<MoveOutcome>("move_files", { paths, folder });
 }
 
 export function undoFileActions(tokens: string[]): Promise<UndoOutcome> {

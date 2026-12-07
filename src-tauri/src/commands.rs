@@ -11,7 +11,7 @@ use tauri::{AppHandle, State};
 
 use crate::dto::{
     ApiError, EditDto, ExifDetailsDto, FileFailureDto, FolderListingDto, FolderSummaryDto,
-    ImageMetaDto, LaunchTargetDto, MoveOutcomeDto, OpenTreeResultDto, RotateOutcomeDto,
+    ImageMetaDto, LaunchTargetDto, MoveOutcomeDto, MovedDto, OpenTreeResultDto, RotateOutcomeDto,
     SaveModeDto, SaveResultDto, SortOptionsDto, SpecialDirsDto, TrashOutcomeDto, TreeMessageDto,
     UndoFailureDto, UndoOutcomeDto, UndoableDto,
 };
@@ -229,29 +229,45 @@ pub async fn trash_images(
     Ok(outcome)
 }
 
-/// Move one photo or video into another folder. Never overwrites. The returned token undoes it.
+/// Move photos and videos into another folder, in the order given. Never overwrites. Each moved
+/// file gets a token that undoes it; one that fails never stops the others.
 #[tauri::command]
-pub async fn move_file(
+pub async fn move_files(
     state: State<'_, AppState>,
     search: State<'_, SearchState>,
-    path: String,
+    paths: Vec<String>,
     folder: String,
 ) -> ApiResult<MoveOutcomeDto> {
     let ledger = state.ledger.clone();
     let thumbs = state.thumbs.clone();
     let (outcome, changed) = tauri::async_runtime::spawn_blocking(move || {
-        let receipt = gallery_core::move_media(&PathBuf::from(path), &PathBuf::from(folder))?;
-        thumbs.carry_over(&receipt.from, &receipt.to);
-        let changed = vec![receipt.from.clone(), receipt.to.clone()];
-        let outcome = MoveOutcomeDto {
-            path: receipt.from.to_string_lossy().into_owned(),
-            new_path: receipt.to.to_string_lossy().into_owned(),
-            token: ledger.record_move(receipt),
+        let folder = PathBuf::from(folder);
+        let mut outcome = MoveOutcomeDto {
+            moved: Vec::new(),
+            failed: Vec::new(),
         };
-        Ok::<_, gallery_core::CoreError>((outcome, changed))
+        let mut changed = Vec::new();
+        for path in paths {
+            match gallery_core::move_media(&PathBuf::from(&path), &folder) {
+                Ok(receipt) => {
+                    thumbs.carry_over(&receipt.from, &receipt.to);
+                    changed.extend([receipt.from.clone(), receipt.to.clone()]);
+                    outcome.moved.push(MovedDto {
+                        path: receipt.from.to_string_lossy().into_owned(),
+                        new_path: receipt.to.to_string_lossy().into_owned(),
+                        token: ledger.record_move(receipt),
+                    });
+                }
+                Err(error) => outcome.failed.push(FileFailureDto {
+                    path,
+                    error: ApiError::from(error),
+                }),
+            }
+        }
+        (outcome, changed)
     })
     .await
-    .map_err(|_| internal("move task failed"))??;
+    .map_err(|_| internal("move task failed"))?;
     search.files_changed(changed);
     Ok(outcome)
 }

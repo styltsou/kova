@@ -14,12 +14,24 @@ export interface DropTarget {
 /** In hand; flying into a folder after the drop; going back to its tile after giving up. */
 export type DragPhase = "holding" | "dropping" | "returning";
 
-export interface PhotoDrag {
+/** One photo in hand. */
+export interface DragItem {
   entry: FileEntry;
   thumbnail: string;
+  /** Where its tile stood from the grabbed one, in pixels, if it was on screen. */
+  from: { x: number; y: number } | null;
+}
+
+export interface PhotoDrag {
+  /** Tells this drag from a later one, while it is still flying in or back. */
+  id: number;
+  /** The grabbed photo first (the top of the stack), then the rest of the selection. */
+  items: DragItem[];
   /** Screen point the photo is held at: under the pointer, or where it is flying to. */
   x: number;
   y: number;
+  /** The screen point of the press that became this drag. */
+  pressed: { x: number; y: number };
   /** Where on the photo it was grabbed, as fractions of its width and height. */
   grabX: number;
   grabY: number;
@@ -29,6 +41,8 @@ export interface PhotoDrag {
   /** Scale that makes the ghost the size of its tile: its size while held over no target. */
   tileScale: number;
   over: DropTarget | null;
+  /** Scale while between targets of one list (the sidebar, or the gap between folder cards). */
+  between: number | null;
   phase: DragPhase;
   /** Returning, but the tile is gone (scrolled away): fade out instead. */
   vanish: boolean;
@@ -36,13 +50,13 @@ export interface PhotoDrag {
 
 interface DragState {
   drag: PhotoDrag | null;
-  /** A dropped photo whose move is still running; its tile is hidden meanwhile. */
-  leaving: string | null;
+  /** Dropped photos whose move is still running; their tiles are hidden meanwhile. */
+  leaving: string[];
   /** New path of a moved photo → the thumbnail it already had, shown until its own loads. */
   carried: Record<string, string>;
 }
 
-export const useDragStore = create<DragState>()(() => ({ drag: null, leaving: null, carried: {} }));
+export const useDragStore = create<DragState>()(() => ({ drag: null, leaving: [], carried: {} }));
 
 /** Whether the photo being dragged is over (or being dropped into) `folder` in `zone`. */
 export const useIsDropTarget = (folder: string, zone: DropZone) =>
@@ -59,5 +73,9 @@ export const useIsDropTarget = (folder: string, zone: DropZone) =>
 /** The photo at `path` is lifted from its tile (dragged) or on its way out (moving). */
 export const useIsLifted = (path: string) =>
   useDragStore((state) =>
-    state.leaving === path ? "leaving" : state.drag?.entry.path === path ? "lifted" : null,
+    state.leaving.includes(path)
+      ? "leaving"
+      : state.drag?.items.some((item) => item.entry.path === path)
+        ? "lifted"
+        : null,
   );

@@ -103,9 +103,8 @@ export interface FileFailure {
 }
 
 export interface MoveOutcome {
-  path: string;
-  newPath: string;
-  token: string;
+  moved: { path: string; newPath: string; token: string }[];
+  failed: FileFailure[];
 }
 
 export interface TrashOutcome {

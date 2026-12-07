@@ -73,7 +73,7 @@ pub fn run() {
             commands::folder_summary,
             commands::image_details,
             commands::trash_images,
-            commands::move_file,
+            commands::move_files,
             commands::undo_file_actions,
             commands::save_edit,
             commands::rotate_images,
