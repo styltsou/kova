@@ -279,6 +279,16 @@ counts already did. The design was prototyped in a plain browser page before the
       four rectangles: where those met at fractional pixels a faint lighter line ran across the
       whole photo along the crop's top and bottom (reported by the human; reproduced and measured
       in a browser, one row 6 levels lighter, gone with the single layer).
+- [x] Toasts are floating glass (2026-12-07): a pill in `FLOATING_GLASS` (errors in
+      `ERROR_GLASS`), round Undo and dismiss buttons, and Motion enter/exit: up from its own height
+      with a fade, 350ms in and 150ms out, replacing toasts overlapping. Not yet checked natively:
+      the motion's feel (watch it at 2-5x slow if in doubt), and blur over a busy grid.
+- [x] The accent is the website's violet (2026-12-07; decision in `docs/decisions.md`):
+      `--kova-accent #7437f5` plus `--kova-accent-text` (`#6427df` light, `#a07cff` dark) for the
+      three places the accent is words; the dark theme's accent is a lighter `#9061ff` (the dark
+      sidebar made `#7437f5` only 3.1:1). The blueprint still says `#0A84FF`. Not yet checked
+      natively: the violet on real photos (selection ring, check, folder outline). Open: the
+      website's app preview (`kova-website`, `hero-app-preview.css`) still shows the blue.
 - Direction (human, 2026-12-06): move away from fade gradients in general. The title bar is now
   one flat colour. Left on purpose: the folder card's glass front (glass that is clearer at the
   top). Say if it should go too.

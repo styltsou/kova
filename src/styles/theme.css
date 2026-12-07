@@ -43,6 +43,7 @@
   --color-foreground: var(--foreground);
   --color-background: var(--background);
   --color-kova-accent: var(--kova-accent);
+  --color-kova-accent-text: var(--kova-accent-text);
   --radius-tile: var(--kova-tile-radius);
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
@@ -71,7 +72,11 @@
 }
 
 :root {
-  --kova-accent: #0a84ff;
+  /* The website's violet. For rings, fills, icons and switches (3:1 is enough for those). */
+  --kova-accent: #7437f5;
+  /* The accent as words (links, Undo, counts), which need 4.5:1: the website's link violet on
+     light, a lighter violet on dark (#7437f5 on the dark background is only 3.4:1). */
+  --kova-accent-text: #6427df;
   --kova-tile-radius: 6px;
   /* Sidebar collapse. Keep in sync with SIDEBAR_DURATION in `src/lib/motion.ts`. */
   --dur-sidebar: 200ms;
@@ -110,6 +115,10 @@
 }
 
 .dark {
+  /* Lighter than the light theme's: the dark sidebar is a lighter grey than the app background,
+     and #7437f5 is only 3.1:1 on it (4.6:1 for this). Same hue, so still the website's violet. */
+  --kova-accent: #9061ff;
+  --kova-accent-text: #a07cff;
   --background: oklch(0.145 0 0);
   --foreground: oklch(0.985 0 0);
   --card: oklch(0.205 0 0);

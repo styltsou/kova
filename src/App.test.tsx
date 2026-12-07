@@ -1310,7 +1310,10 @@ describe("trash and undo", () => {
     await user.keyboard("{Delete}");
     await screen.findByText("Moved 1 photo to Trash");
     act(() => useToastStore.getState().dismiss());
-    expect(screen.queryByText("Moved 1 photo to Trash")).not.toBeInTheDocument();
+    // The toast animates out before it is removed.
+    await waitFor(() =>
+      expect(screen.queryByText("Moved 1 photo to Trash")).not.toBeInTheDocument(),
+    );
 
     await user.keyboard("{Control>}z{/Control}");
 

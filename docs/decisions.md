@@ -672,3 +672,27 @@ for an empty edit, so MP4 and MOV would still need the above).
 it, within the usual 15 s deadline. A file that ends without any picture now reports a missing
 decoder instead of a decode failure; both show the same placeholder. Decoders are no longer told
 of gaps. Linux only; the Windows and macOS backends are not checked for such files.
+
+## 2026-12-07 — The accent is the website's violet, not system blue
+
+**Decision:** `--kova-accent` is `#7437f5` (the kova-website violet), replacing the blueprint's
+`#0A84FF`. A second token, `--kova-accent-text`, is the accent where it is *words* (the toast's
+Undo, links in the info card, the selection count): `#6427df` (the website's link colour) on
+light and `#a07cff` on dark. In the dark theme the accent itself is also lighter, `#9061ff`
+(4.6:1 on the dark sidebar instead of 3.1:1; the light theme keeps `#7437f5`, 5.6:1 on its
+sidebar). The blueprint (§ colours, "One blue accent") is left as written; this
+entry is the deviation, approved by the human.
+
+**Context:** `#0A84FF` is macOS's system blue and looked borrowed on Linux; the website's identity
+is the violet. By contrast, `#0A84FF` as text is 3.6:1 on white, under the 4.5:1 that small text
+needs, while `#7437f5` is 5.8:1 on white. On the dark background `#7437f5` is only 3.4:1, fine for
+rings, checks, fills and switches (3:1) but not for words, hence the lighter text token.
+
+**Alternatives considered:** A single violet for everything (fails for dark-mode text); the site's
+lime highlight `#d7ff32` (a marketing highlight, loud in a gallery, so not used in the app).
+
+**Consequences:** One accent, two tokens, all in `src/styles/theme.css`. New text that uses the
+accent must use `text-kova-accent-text`, not `text-kova-accent`. The website's app preview
+(`hero-app-preview.css`, `--kova-accent`) still shows the blue and needs the same change in the
+kova-website repo to match; that repo was not touched.
+

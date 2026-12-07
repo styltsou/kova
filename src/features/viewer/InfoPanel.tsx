@@ -93,7 +93,7 @@ export function InfoPanel({
             <button
               type="button"
               onClick={openDirectory}
-              className="rounded-sm text-left break-words text-kova-accent outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring/60"
+              className="rounded-sm text-left break-words text-kova-accent-text outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring/60"
             >
               {relative === "" ? directoryName : relative.split("/").join(" › ")}
             </button>

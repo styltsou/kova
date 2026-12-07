@@ -26,7 +26,10 @@ the user asks, and once something is checked a click means "select".
 ### The check on a tile
 
 - Idle (no selection): **no check is visible, including on hover.** Hover must never reveal one.
-- A checked tile shows a filled accent check.
+- A checked tile shows a filled accent check. The accent is the website's violet (2026-12-07, see
+  `docs/decisions.md`): `text-kova-accent` for rings, fills, icons and switches, and
+  `text-kova-accent-text` for words. Both are lighter on the dark theme (`#9061ff` and `#a07cff`
+  against the light theme's `#7437f5` and `#6427df`) so they hold their contrast on the dark sidebar.
 - In selection mode every *unchecked* tile shows an empty check, always visible.
 - Implemented once in `src/features/grid/SelectionCheck.tsx`; `data-selection-check` is
   `hidden` | `empty` | `checked`.
@@ -333,12 +336,21 @@ is not verified to cover native pinch on those platforms.
 
 ## Surfaces and cursors
 
-- Menus and tooltips share one restrained surface (`src/lib/glass.ts`): mostly opaque, lightly
-  blurred, hairline ring, a barely-there shadow. **No inner highlight or gloss, and not highly
-  transparent.** Do not imitate Apple's Liquid Glass.
-- Keep it minimal: surfaces (menus, tooltips, toasts, sidebar) use `rounded-lg` at most, menu rows
-  and tooltips `rounded-sm`/`rounded-md`; panels docked to an edge (sidebar, info panel) carry no
-  shadow, only a hairline border.
+- Menus, tooltips and the viewer's info card share one restrained surface (`GLASS` in
+  `src/lib/glass.ts`): mostly opaque, lightly blurred, hairline ring, a barely-there shadow. **No
+  inner highlight or gloss, and not highly transparent.** Do not imitate Apple's Liquid Glass.
+- Controls that float over content use the clearer `FLOATING_GLASS` (changed 2026-12-06/07, at the
+  human's request): the name pills on tiles, the viewer's arrows, zoom island and video player,
+  edit mode's surfaces, and toasts. More translucent and more blurred, with a faint inner
+  highlight so the edge reads over any picture; `ERROR_GLASS` is its red-tinted form for errors.
+  They are pills or rounded cards, not `rounded-lg` boxes. Fade gradients are not used.
+- Keep it minimal: menus and the sidebar use `rounded-lg` at most, menu rows and tooltips
+  `rounded-sm`/`rounded-md`; the sidebar, docked to an edge, carries no shadow, only a hairline
+  border.
+- The toast is one floating glass pill, bottom centre (a rounded card if its text wraps); an
+  error toast uses `ERROR_GLASS` with a red icon. Its Undo and dismiss buttons are round, with the
+  same 14% hover tint as the viewer's glass buttons; on an error toast the dismiss button is red
+  (its ✕, and a red tint on hover).
 - The grid keeps the same space (`GRID_PADDING`, 10px, the sidebar's inner gutter) from the title
   bar, the sidebar (or the window edge when it is collapsed) and the bottom. On the right the
   same 10px is the scroll container's reserved scrollbar gutter, so all four insets match.
@@ -380,7 +392,11 @@ is not verified to cover native pinch on those platforms.
   - `ease` (plain) — hover and colour changes only; an enter curve makes a hover feel sluggish.
   - Tailwind's `ease-out` and `ease-in-out` utilities resolve to these strong curves.
 - Durations: 100ms press feedback; 150ms hover, popovers, tooltips and dropdowns; 160ms the
-  segmented thumb; 200ms panels, sidebar and toast. UI motion stays at or under 200ms.
+  segmented thumb; 200ms panels and sidebar. UI motion stays at or under 200ms, with one
+  exception: the toast (after Emil Kowalski's Sonner) rises from its own height below its place
+  while fading in over 350ms, and leaves the same way in 150ms; a toast that replaces another
+  comes in while the old one leaves (`AnimatePresence` `popLayout`). With reduced motion it only
+  fades.
 - `transition-colors` is the default for hovers; never `transition-all`.
 - `prefers-reduced-motion` collapses durations (base rule in `theme.css`), and Motion runs with
   `reducedMotion="user"`.

@@ -94,7 +94,7 @@ export function Activity({
       ) : null}
 
       {selectedCount > 0 ? (
-        <span className="flex h-6 items-center gap-1 rounded-md bg-kova-accent/10 pl-2 pr-0.5 text-[12px] font-medium tabular-nums text-kova-accent">
+        <span className="flex h-6 items-center gap-1 rounded-md bg-kova-accent/10 pl-2 pr-0.5 text-[12px] font-medium tabular-nums text-kova-accent-text">
           <span aria-live="polite">{formatCount(selectedCount, "item")} selected</span>
           <Tip label="Clear selection" shortcut="Esc">
             <button
