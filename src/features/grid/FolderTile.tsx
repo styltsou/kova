@@ -34,7 +34,9 @@ function describe(summary: { folderCount: number; imageCount: number }): string 
  * selection outline.
  */
 const FOLDER_PATH =
-  "M0 5Q0 0 5 0L30 0C33 0 34.5 1.2 36 3.5L37.5 6C38.6 7.6 40 8.5 42.5 8.5L95 8.5Q100 8.5 100 13.5L100 95Q100 100 95 100L5 100Q0 100 0 95Z";
+  // The tab is 42 wide before its step and steps down 10.5 (of 100) to the body; widened from 30
+  // and deepened from 8.5 on 2026-12-07.
+  "M0 5Q0 0 5 0L42 0C45 0 46.5 1.5 48 4.3L49.5 7.4C50.6 9.4 52 10.5 54.5 10.5L95 10.5Q100 10.5 100 15.5L100 95Q100 100 95 100L5 100Q0 100 0 95Z";
 
 /** Where one preview print stands in the folder and how it moves on hover. */
 interface PrintPlace {
@@ -178,8 +180,10 @@ export function FolderTile({
             "absolute inset-x-0 bottom-0 z-20 flex h-[58%] flex-col justify-end rounded-[5cqw] px-[7cqw] pb-[6cqw]",
             // Clearer at the top, where the prints show through; calmer behind the text.
             "bg-linear-to-b from-background/50 to-background/80 to-70% backdrop-blur-[6px] backdrop-saturate-150",
-            "shadow-[inset_0_1px_0_rgb(255_255_255/0.7),inset_0_0_0_1px_rgb(0_0_0/0.06),0_-1px_4px_rgb(0_0_0/0.06)]",
-            "dark:shadow-[inset_0_1px_0_rgb(255_255_255/0.14),inset_0_0_0_1px_rgb(255_255_255/0.06),0_-1px_4px_rgb(0_0_0/0.3)]",
+            // Its top edge reads as a flap of its own: a bright lip, a soft sheen just below it,
+            // and a shadow cast onto the back and the prints above.
+            "shadow-[inset_0_1px_0_rgb(255_255_255/0.95),inset_0_6px_8px_-6px_rgb(255_255_255/0.6),inset_0_0_0_1px_rgb(0_0_0/0.06),0_-1px_1px_rgb(0_0_0/0.05),0_-2px_8px_rgb(0_0_0/0.09)]",
+            "dark:shadow-[inset_0_1px_0_rgb(255_255_255/0.24),inset_0_6px_8px_-6px_rgb(255_255_255/0.08),inset_0_0_0_1px_rgb(255_255_255/0.06),0_-1px_1px_rgb(0_0_0/0.3),0_-2px_8px_rgb(0_0_0/0.35)]",
           )}
         >
           <span className="truncate text-[13px] font-medium leading-[18px] text-foreground/90">

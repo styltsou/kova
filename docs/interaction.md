@@ -341,7 +341,7 @@ is not verified to cover native pinch on those platforms.
 - Folder cards show `N photos · M folders` (or `Empty`); counts come from the lazy
   `folder_summary` command.
 - Folder cards are drawn as a folder that fills the whole tile (approved 2026-12-06): a neutral back
-  panel with the classic tab at its top left, and a frosted glass front covering the lower 58 % of it (raised from 52 % on 2026-12-07). There is no separate tile background. A folder with photos of its own stands up to three
+  panel with the classic tab at its top left (widened to 42 % of the card before its step, and its step deepened to 10.5 %, on 2026-12-07), and a frosted glass front covering the lower 58 % of it (raised from 52 % on 2026-12-07). The front's top edge reads as its own flap: a bright lip, a soft sheen below it and a shadow cast upward (strengthened 2026-12-07). There is no separate tile background. A folder with photos of its own stands up to three
   of them inside as prints (rounded photos on a soft shadow, no frame), fanned left to right
   and slightly tilted, the first in front, standing low enough that well under half of each rises
   above the front; the rest shows through the glass, blurred. The glass is clearer at its top and
