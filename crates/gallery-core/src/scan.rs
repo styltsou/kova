@@ -7,6 +7,7 @@ use crate::model::{
     FOLDER_PREVIEW_LIMIT, FileEntry, FolderEntry, FolderListing, FolderSummary, MediaKind,
     SortDirection, SortKey, SortOptions, SpecialDirs,
 };
+use crate::tree::{NOMEDIA, skipped_dir_name};
 
 /// Resolve platform-specific places. Missing places are omitted rather than created.
 pub fn special_dirs() -> SpecialDirs {
@@ -152,6 +153,7 @@ pub fn summarize_folder(path: &Path) -> CoreResult<FolderSummary> {
     let mut summary = FolderSummary::default();
     let mut photos = PreviewPicks::default();
     let mut videos = PreviewPicks::default();
+    let mut subdirs: Vec<(String, PathBuf)> = Vec::new();
 
     for entry in fs::read_dir(&canonical)? {
         let Ok(entry) = entry else {
@@ -168,6 +170,9 @@ pub fn summarize_folder(path: &Path) -> CoreResult<FolderSummary> {
 
         if file_type.is_dir() {
             summary.folders += 1;
+            if !skipped_dir_name(&name) {
+                subdirs.push((name.into_owned(), entry.path()));
+            }
             continue;
         }
         if !file_type.is_file() {
@@ -190,9 +195,105 @@ pub fn summarize_folder(path: &Path) -> CoreResult<FolderSummary> {
         picks.offer(&name, kind, || entry.path());
     }
 
-    let picks = if photos.0.is_empty() { videos } else { photos };
-    summary.previews = picks.into_entries();
+    summary.previews = if !photos.0.is_empty() {
+        photos.into_entries()
+    } else if !videos.0.is_empty() {
+        videos.into_entries()
+    } else {
+        nested_previews(subdirs)
+    };
     Ok(summary)
+}
+
+/// Most folders the preview search reads below a folder with no media of its own, so a card
+/// over a large tree with no photos (a code checkout, say) stays quick.
+const PREVIEW_SEARCH_DIRS: usize = 256;
+
+/// The first photos (else videos) below a folder with no media of its own, in the order All
+/// photos shows them with its defaults (name order, grouped by folder): depth first, folders in
+/// natural name order, each folder's own files before its subfolders'. They may come from several
+/// folders. Hidden, symlinked, `node_modules` and `__pycache__` folders and `.nomedia` subtrees
+/// are skipped, as in the tree walk. Stops at [`FOLDER_PREVIEW_LIMIT`] photos or after
+/// [`PREVIEW_SEARCH_DIRS`] folders.
+fn nested_previews(mut subdirs: Vec<(String, PathBuf)>) -> Vec<FileEntry> {
+    subdirs.sort_by(|(a, _), (b, _)| natural_name_order(b, a));
+    // A stack, so the first folder by name is read next.
+    let mut stack = subdirs;
+    let mut photos: Vec<FileEntry> = Vec::new();
+    let mut videos: Vec<FileEntry> = Vec::new();
+    let mut visited = 0;
+
+    while let Some((_, dir)) = stack.pop() {
+        if photos.len() >= FOLDER_PREVIEW_LIMIT || visited >= PREVIEW_SEARCH_DIRS {
+            break;
+        }
+        visited += 1;
+        let Ok(entries) = fs::read_dir(&dir) else {
+            continue;
+        };
+
+        let mut dir_photos = PreviewPicks::default();
+        let mut dir_videos = PreviewPicks::default();
+        let mut children: Vec<(String, PathBuf)> = Vec::new();
+        let mut nomedia = false;
+        for entry in entries {
+            let Ok(entry) = entry else {
+                continue;
+            };
+            let Ok(file_type) = entry.file_type() else {
+                continue;
+            };
+            if file_type.is_symlink() {
+                continue;
+            }
+            let file_name = entry.file_name();
+            let name = file_name.to_string_lossy();
+            if name.starts_with('.') {
+                if file_type.is_file() && name == NOMEDIA {
+                    nomedia = true;
+                    break;
+                }
+                continue;
+            }
+            if file_type.is_dir() {
+                if !skipped_dir_name(&name) {
+                    children.push((name.into_owned(), entry.path()));
+                }
+                continue;
+            }
+            if !file_type.is_file() {
+                continue;
+            }
+            let Some(kind) = Path::new(&*name)
+                .extension()
+                .and_then(|extension| extension.to_str())
+                .and_then(MediaKind::from_extension)
+            else {
+                continue;
+            };
+            let picks = if kind.is_video() {
+                &mut dir_videos
+            } else {
+                &mut dir_photos
+            };
+            picks.offer(&name, kind, || entry.path());
+        }
+        if nomedia {
+            continue;
+        }
+
+        let room = FOLDER_PREVIEW_LIMIT - photos.len();
+        photos.extend(dir_photos.into_entries().into_iter().take(room));
+        if videos.len() < FOLDER_PREVIEW_LIMIT {
+            let room = FOLDER_PREVIEW_LIMIT - videos.len();
+            videos.extend(dir_videos.into_entries().into_iter().take(room));
+        }
+
+        children.sort_by(|(a, _), (b, _)| natural_name_order(b, a));
+        stack.extend(children);
+    }
+
+    if photos.is_empty() { videos } else { photos }
 }
 
 /// A folder's first files in natural name order, kept while its entries stream past.
@@ -384,19 +485,158 @@ mod tests {
         assert_eq!(names(&clips), ["one.mov", "two.mkv"]);
     }
 
+    fn preview_names(summary: &FolderSummary) -> Vec<String> {
+        summary
+            .previews
+            .iter()
+            .map(|file| file.name.clone())
+            .collect()
+    }
+
     #[test]
-    fn previews_never_look_into_subfolders_or_at_hidden_or_unsupported_files() {
+    fn previews_skip_hidden_and_unsupported_files() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let root = temp.path();
+        write_file(root, ".hidden.jpg", b"x");
+        write_file(root, "notes.txt", b"x");
+        write_file(root, "a.jpg", b"x");
+
+        let summary = summarize_folder(root).expect("summary");
+
+        assert_eq!((summary.folders, summary.images), (0, 1));
+        assert_eq!(preview_names(&summary), ["a.jpg"]);
+    }
+
+    #[test]
+    fn a_folder_with_its_own_media_never_looks_into_subfolders() {
         let temp = tempfile::tempdir().expect("tempdir");
         let root = temp.path();
         fs::create_dir(root.join("nested")).expect("dir");
         write_file(&root.join("nested"), "deep.jpg", b"x");
-        write_file(root, ".hidden.jpg", b"x");
+        write_file(root, "clip.mp4", b"");
+
+        let summary = summarize_folder(root).expect("summary");
+
+        // Its own clip, not the photo below it: the folder's own media come first.
+        assert_eq!(preview_names(&summary), ["clip.mp4"]);
+    }
+
+    #[test]
+    fn a_folder_without_media_shows_the_first_photos_all_photos_would_show() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let root = temp.path();
+        for dir in ["b", "a", "a/inner", "a/inner/deeper"] {
+            fs::create_dir_all(root.join(dir)).expect("dir");
+        }
+        write_file(&root.join("b"), "b1.jpg", b"x");
+        write_file(&root.join("a"), "a1.jpg", b"x");
+        write_file(&root.join("a/inner"), "i2.jpg", b"x");
+        write_file(&root.join("a/inner"), "i1.jpg", b"x");
+        write_file(&root.join("a/inner/deeper"), "d1.jpg", b"x");
         write_file(root, "notes.txt", b"x");
 
         let summary = summarize_folder(root).expect("summary");
 
-        assert_eq!((summary.folders, summary.images), (1, 0));
-        assert!(summary.previews.is_empty());
+        // Depth first, folders and files in natural name order, each folder's own photos before
+        // its subfolders': the order All photos shows with its defaults. The counts stay direct.
+        assert_eq!((summary.folders, summary.images), (2, 0));
+        assert_eq!(preview_names(&summary), ["a1.jpg", "i1.jpg", "i2.jpg"]);
+        let canonical = root.canonicalize().expect("canonical");
+        assert_eq!(summary.previews[1].path, canonical.join("a/inner/i1.jpg"));
+    }
+
+    #[test]
+    fn nested_previews_continue_into_the_next_folder_until_there_are_three() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let root = temp.path();
+        for dir in ["2024/jan", "2024/feb", "2025"] {
+            fs::create_dir_all(root.join(dir)).expect("dir");
+        }
+        write_file(&root.join("2024/feb"), "f.jpg", b"x");
+        write_file(&root.join("2024/jan"), "j.jpg", b"x");
+        write_file(&root.join("2025"), "n.jpg", b"x");
+        write_file(&root.join("2025"), "m.jpg", b"x");
+
+        let summary = summarize_folder(root).expect("summary");
+
+        assert_eq!(preview_names(&summary), ["f.jpg", "j.jpg", "m.jpg"]);
+    }
+
+    #[test]
+    fn nested_previews_skip_what_all_photos_skips() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let root = temp.path();
+        for dir in [
+            ".cache",
+            "node_modules",
+            "__pycache__",
+            "a-hidden-media",
+            "z-photos",
+        ] {
+            fs::create_dir(root.join(dir)).expect("dir");
+        }
+        for dir in [".cache", "node_modules", "__pycache__", "a-hidden-media"] {
+            write_file(&root.join(dir), "skip.jpg", b"x");
+        }
+        write_file(&root.join("a-hidden-media"), ".nomedia", b"");
+        write_file(&root.join("z-photos"), "keep.jpg", b"x");
+
+        let summary = summarize_folder(root).expect("summary");
+
+        assert_eq!(preview_names(&summary), ["keep.jpg"]);
+    }
+
+    #[test]
+    fn nested_previews_use_videos_only_when_no_photos_turn_up() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let root = temp.path();
+        fs::create_dir_all(root.join("clips/more")).expect("dir");
+        write_file(&root.join("clips"), "b.mkv", b"");
+        write_file(&root.join("clips"), "a.mov", b"");
+
+        let clips_only = summarize_folder(root).expect("summary");
+        assert_eq!(preview_names(&clips_only), ["a.mov", "b.mkv"]);
+
+        write_file(&root.join("clips/more"), "photo.jpg", b"x");
+        let with_a_photo = summarize_folder(root).expect("summary");
+        assert_eq!(preview_names(&with_a_photo), ["photo.jpg"]);
+    }
+
+    #[test]
+    fn the_nested_search_is_bounded() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let root = temp.path();
+        // More empty folders than the search reads, then one with a photo after them by name.
+        for index in 0..PREVIEW_SEARCH_DIRS + 10 {
+            fs::create_dir(root.join(format!("empty-{index:04}"))).expect("dir");
+        }
+        fs::create_dir(root.join("zz")).expect("dir");
+        write_file(&root.join("zz"), "late.jpg", b"x");
+
+        assert!(summarize_folder(root).expect("summary").previews.is_empty());
+
+        // Within the budget it is found.
+        write_file(&root.join("empty-0003"), "early.jpg", b"x");
+        assert_eq!(
+            preview_names(&summarize_folder(root).expect("summary")),
+            ["early.jpg"]
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn nested_previews_do_not_follow_symlinked_folders() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let outside = tempfile::tempdir().expect("outside");
+        write_file(outside.path(), "outside.jpg", b"x");
+        let root = temp.path();
+        std::os::unix::fs::symlink(outside.path(), root.join("a-link")).expect("link");
+        fs::create_dir(root.join("b")).expect("dir");
+        write_file(&root.join("b"), "inside.jpg", b"x");
+
+        let summary = summarize_folder(root).expect("summary");
+
+        assert_eq!(preview_names(&summary), ["inside.jpg"]);
     }
 
     #[cfg(unix)]

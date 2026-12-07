@@ -78,7 +78,22 @@ export function FolderTile({
   focused,
   onClick,
 }: FolderTileProps) {
-  const summary = useFolderSummary(entry.path).data;
+  const summaryQuery = useFolderSummary(entry.path);
+  const summary = summaryQuery.data;
+  // A preview whose file is gone (deleted or moved outside Kova, which the open folder's watcher
+  // does not see inside subfolders) fails to load. The card then asks for its summary again, so
+  // the next photo takes its place. Once per file: one that exists but cannot be thumbnailed
+  // stays failed instead of refetching forever.
+  const refetched = useRef(new Set<string>());
+  const refetchSummary = summaryQuery.refetch;
+  const handlePrintFailed = useCallback(
+    (path: string) => {
+      if (refetched.current.has(path)) return;
+      refetched.current.add(path);
+      void refetchSummary();
+    },
+    [refetchSummary],
+  );
   const previews = summary?.previews.slice(0, FOLDER_PREVIEW_LIMIT) ?? [];
   const fan = FANS[previews.length] ?? [];
   const empty = summary !== undefined && summary.imageCount === 0 && summary.folderCount === 0;
@@ -129,6 +144,7 @@ export function FolderTile({
               key={preview.path}
               entry={preview}
               bucketSize={tileSize * PRINT_SHARE}
+              onFailed={handlePrintFailed}
               style={
                 {
                   left: `${place.left}%`,
@@ -187,10 +203,13 @@ function Print({
   entry,
   bucketSize,
   style,
+  onFailed,
 }: {
   entry: FileEntry;
   bucketSize: number;
   style: CSSProperties;
+  /** Called once the thumbnail has failed after every retry. */
+  onFailed: (path: string) => void;
 }) {
   const src = thumbnailUrl(entry.path, entry.modifiedAtMs, thumbnailBucket(bucketSize));
   const [status, setStatus] = useState<{ src: string; value: "loaded" | "failed" } | null>(null);
@@ -213,6 +232,7 @@ function Print({
     const delay = THUMBNAIL_RETRY_DELAYS_MS[retries];
     if (delay === undefined) {
       setStatus({ src, value: "failed" });
+      onFailed(entry.path);
       return;
     }
     window.clearTimeout(retryTimer.current);

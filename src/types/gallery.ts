@@ -30,8 +30,9 @@ export interface FolderSummary {
   folderCount: number;
   imageCount: number;
   /**
-   * Up to `FOLDER_PREVIEW_LIMIT` direct children, first by name: photos, or videos when the
-   * folder has no photos.
+   * Up to `FOLDER_PREVIEW_LIMIT` files, first by name: the folder's own photos, else its own
+   * videos; for a folder with no media of its own, the first photos (else videos) below it in
+   * All photos' default order. The counts above stay direct.
    */
   previews: FileEntry[];
 }

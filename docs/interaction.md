@@ -282,9 +282,18 @@ is not verified to cover native pinch on those platforms.
   of them inside as prints (rounded photos on a soft shadow, no frame), fanned left to right
   and slightly tilted, the first in front, standing low enough that well under half of each rises
   above the front; the rest shows through the glass, blurred. The glass is clearer at its top and
-  more opaque behind the text. The previews are the first files by natural name order, photos only;
-  videos only when the folder has no photos. They are never taken from subfolders, so a folder
-  holding only folders (or nothing) is an empty folder. The name (13 px) and counts (11.5 px) sit on
+  more opaque behind the text. The previews are the folder's own first files by natural name order,
+  photos only; videos only when it has no photos. A folder with no photos or videos of its own
+  shows the first photos below it instead (changed 2026-12-07): the first ones All photos would
+  show for that folder with its defaults (name order, grouped by folder), that is depth first,
+  each folder's own photos before its subfolders', possibly from several folders; videos only if
+  no photos turn up. The search skips what All photos skips (hidden, symlinked, `node_modules`,
+  `__pycache__` and `.nomedia` folders) and reads at most 256 folders. The counts stay direct, so
+  a folder holding only folders still reads "3 folders", and one holding nothing is an empty
+  folder. If a preview's file has gone (changed outside Kova), its print drops out and the card
+  asks for its summary once more, so the next photo takes its place. Cards also refresh when the
+  window regains focus (if older than 30 s); every in-app change (trash, rotate, save, undo)
+  refreshes them at once. The name (13 px) and counts (11.5 px) sit on
   the glass. Hovering darkens the back slightly and lifts the prints by different amounts, one after
   another: with three, the middle one rises first and highest; on leaving they settle back
   together, a little faster (plain `ease`; no lift with reduced motion). A

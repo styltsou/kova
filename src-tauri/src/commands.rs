@@ -35,7 +35,7 @@ pub fn special_dirs() -> SpecialDirsDto {
 }
 
 /// Count the direct subfolders and photos of one folder and pick the files its card in the grid
-/// previews.
+/// previews (its own, or for a folder with no media of its own, the first ones below it).
 #[tauri::command]
 pub async fn folder_summary(path: String) -> ApiResult<FolderSummaryDto> {
     let folder = PathBuf::from(path);

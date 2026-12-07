@@ -8,6 +8,10 @@ function folderSummaryQuery(path: string) {
     queryFn: () => folderSummary(path),
     staleTime: 30_000,
     retry: false,
+    // Changes made outside Kova inside a subfolder reach no watcher; coming back to the window
+    // refreshes the visible cards (only those older than `staleTime`). Cheap: a summary reads
+    // one folder, and a folder without media at most a bounded handful below it.
+    refetchOnWindowFocus: true,
   } as const;
 }
 

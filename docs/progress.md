@@ -293,6 +293,20 @@ counts already did. The design was prototyped in a plain browser page before the
   one flat colour. Left on purpose: the folder card's glass front (glass that is clearer at the
   top). Say if it should go too.
 
+## Folder previews from subfolders (2026-12-07, requested by the human)
+
+- [x] A folder with no media of its own previews the first photos below it, in All photos'
+      default order (depth first, natural names, each folder before its subfolders), within 256
+      folders and with All photos' skips (`summarize_folder` → `nested_previews` in
+      `gallery-core/src/scan.rs`; tests there). Its own photos, then its own videos, still win.
+- [x] Staleness, checked: every in-app change already refreshes all folder summaries
+      (`refreshListings`), ancestors included. Not covered were changes made outside Kova inside
+      subfolders (the open folder's watcher is not recursive): a card now refetches its summary
+      once when a preview's file is missing (`FolderTile.test.tsx`), and summaries refetch on
+      window focus.
+- [ ] Not yet checked natively: a big tree with no photos near the top (the 256-folder bound),
+      and the cost of focus refetches with many cards on screen.
+
 ## UI polish (human review, 2026-12-02)
 
 - [x] Grid outer padding 16px → 10px, equal to the sidebar's inner gutter on all four sides

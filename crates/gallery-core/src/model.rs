@@ -84,14 +84,16 @@ impl FolderListing {
 /// Most files a folder card shows as its preview mosaic.
 pub const FOLDER_PREVIEW_LIMIT: usize = 3;
 
-/// Direct-child counts and preview files for a folder card. Computed lazily and never
-/// recursive.
+/// Direct-child counts and preview files for a folder card. Computed lazily; the counts are
+/// never recursive.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct FolderSummary {
     pub folders: u32,
     pub images: u32,
-    /// Up to [`FOLDER_PREVIEW_LIMIT`] direct children, first by natural name order. Photos
-    /// only; videos (whose thumbnails cost far more) only when the folder has no photos.
+    /// Up to [`FOLDER_PREVIEW_LIMIT`] files, first by natural name order. The folder's own
+    /// photos; else its own videos (whose thumbnails cost far more); else, for a folder with no
+    /// media of its own, the first photos (else videos) below it in the order All photos shows
+    /// them by default, within a bounded search.
     pub previews: Vec<FileEntry>,
 }
 

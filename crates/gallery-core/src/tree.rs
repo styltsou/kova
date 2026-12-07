@@ -20,7 +20,7 @@ use crate::model::{MediaKind, SortDirection, SortKey, SortOptions};
 use crate::scan::{canonicalize_directory, natural_name_order};
 
 const PROGRESS_INTERVAL: Duration = Duration::from_millis(100);
-const NOMEDIA: &str = ".nomedia";
+pub(crate) const NOMEDIA: &str = ".nomedia";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TreeOptions {
@@ -283,7 +283,7 @@ fn reserve_images(shared: &Shared<'_>, wanted: usize) -> usize {
 
 type SubDirs = Vec<(String, PathBuf)>;
 
-fn skipped_dir_name(name: &str) -> bool {
+pub(crate) fn skipped_dir_name(name: &str) -> bool {
     name.starts_with('.') || name == "node_modules" || name == "__pycache__"
 }
 
