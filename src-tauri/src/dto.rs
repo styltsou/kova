@@ -253,6 +253,14 @@ pub struct TrashOutcomeDto {
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct MoveOutcomeDto {
+    pub path: String,
+    pub new_path: String,
+    pub token: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct UndoOutcomeDto {
     pub restored: Vec<UndoableDto>,
     pub failed: Vec<UndoFailureDto>,

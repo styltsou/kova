@@ -3,6 +3,7 @@ import type { MouseEvent } from "react";
 import { Film, ImageOff, Play } from "lucide-react";
 import { formatDuration } from "@/lib/format";
 import { thumbnailUrl, thumbnailBucket } from "@/lib/urls";
+import { useIsLifted } from "@/features/drag/drag-store";
 import { HoverPreview } from "@/features/grid/HoverPreview";
 import type { PreviewPositionReader } from "@/features/grid/HoverPreview";
 import { SelectionCheck } from "@/features/grid/SelectionCheck";
@@ -61,6 +62,7 @@ export function ImageTile({
   onPreviewEnd,
 }: ImageTileProps) {
   const video = isVideoKind(entry.kind);
+  const lifted = useIsLifted(entry.path);
   const src = thumbnailUrl(entry.path, entry.modifiedAtMs, thumbnailBucket(bucketSize ?? tileSize));
   // The state remembers which URL it belongs to, so a new URL starts unloaded without a reset
   // effect. A reset effect raced the browser: a cached thumbnail can fire `load` before the
@@ -106,8 +108,13 @@ export function ImageTile({
       aria-pressed={selected}
       aria-label={meta ? `${entry.name}, ${meta.width} by ${meta.height} pixels` : entry.name}
       onClick={onClick}
+      data-lifted={lifted ?? undefined}
       className={cn(
         "group relative block size-full select-none overflow-hidden rounded-tile bg-muted/70 text-left",
+        // Its photo is in hand (a faint place holder), or on its way into another folder.
+        "transition-opacity duration-150",
+        lifted === "lifted" && "opacity-35",
+        lifted === "leaving" && "opacity-0",
         "outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
         // The ring lives on ::after. An inset box-shadow on the button paints *under* the
         // <img>, so neither the hover ring nor the selected ring was visible.

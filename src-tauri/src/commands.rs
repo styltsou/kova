@@ -11,9 +11,9 @@ use tauri::{AppHandle, State};
 
 use crate::dto::{
     ApiError, EditDto, ExifDetailsDto, FileFailureDto, FolderListingDto, FolderSummaryDto,
-    ImageMetaDto, LaunchTargetDto, OpenTreeResultDto, RotateOutcomeDto, SaveModeDto, SaveResultDto,
-    SortOptionsDto, SpecialDirsDto, TrashOutcomeDto, TreeMessageDto, UndoFailureDto,
-    UndoOutcomeDto, UndoableDto,
+    ImageMetaDto, LaunchTargetDto, MoveOutcomeDto, OpenTreeResultDto, RotateOutcomeDto,
+    SaveModeDto, SaveResultDto, SortOptionsDto, SpecialDirsDto, TrashOutcomeDto, TreeMessageDto,
+    UndoFailureDto, UndoOutcomeDto, UndoableDto,
 };
 use crate::events;
 use crate::search::SearchState;
@@ -229,7 +229,34 @@ pub async fn trash_images(
     Ok(outcome)
 }
 
-/// Undo trashes and replaces by token. A token Rust did not issue, or already used, does nothing.
+/// Move one photo or video into another folder. Never overwrites. The returned token undoes it.
+#[tauri::command]
+pub async fn move_file(
+    state: State<'_, AppState>,
+    search: State<'_, SearchState>,
+    path: String,
+    folder: String,
+) -> ApiResult<MoveOutcomeDto> {
+    let ledger = state.ledger.clone();
+    let thumbs = state.thumbs.clone();
+    let (outcome, changed) = tauri::async_runtime::spawn_blocking(move || {
+        let receipt = gallery_core::move_media(&PathBuf::from(path), &PathBuf::from(folder))?;
+        thumbs.carry_over(&receipt.from, &receipt.to);
+        let changed = vec![receipt.from.clone(), receipt.to.clone()];
+        let outcome = MoveOutcomeDto {
+            path: receipt.from.to_string_lossy().into_owned(),
+            new_path: receipt.to.to_string_lossy().into_owned(),
+            token: ledger.record_move(receipt),
+        };
+        Ok::<_, gallery_core::CoreError>((outcome, changed))
+    })
+    .await
+    .map_err(|_| internal("move task failed"))??;
+    search.files_changed(changed);
+    Ok(outcome)
+}
+
+/// Undo trashes, replaces and moves by token. A token Rust did not issue, or already used, does nothing.
 /// Never overwrites a file that has appeared at the original path.
 #[tauri::command]
 pub async fn undo_file_actions(
@@ -238,24 +265,34 @@ pub async fn undo_file_actions(
     tokens: Vec<String>,
 ) -> ApiResult<UndoOutcomeDto> {
     let ledger = state.ledger.clone();
-    let outcome = tauri::async_runtime::spawn_blocking(move || {
+    let thumbs = state.thumbs.clone();
+    let (outcome, vacated) = tauri::async_runtime::spawn_blocking(move || {
         let mut outcome = UndoOutcomeDto {
             restored: Vec::new(),
             failed: Vec::new(),
         };
+        // Paths that an undone move left empty.
+        let mut vacated = Vec::new();
         for token in tokens {
+            let moved_to = ledger.moved_to(&token);
             match ledger.undo(&token) {
-                Ok(path) => outcome.restored.push(UndoableDto {
-                    path: path.to_string_lossy().into_owned(),
-                    token,
-                }),
+                Ok(path) => {
+                    if let Some(moved_to) = moved_to {
+                        thumbs.carry_over(&moved_to, &path);
+                        vacated.push(moved_to);
+                    }
+                    outcome.restored.push(UndoableDto {
+                        path: path.to_string_lossy().into_owned(),
+                        token,
+                    });
+                }
                 Err(error) => outcome.failed.push(UndoFailureDto {
                     token,
                     error: ApiError::from(error),
                 }),
             }
         }
-        outcome
+        (outcome, vacated)
     })
     .await
     .map_err(|_| internal("undo task failed"))?;
@@ -264,6 +301,7 @@ pub async fn undo_file_actions(
             .restored
             .iter()
             .map(|r| PathBuf::from(&r.path))
+            .chain(vacated)
             .collect(),
     );
     Ok(outcome)

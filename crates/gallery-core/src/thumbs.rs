@@ -413,6 +413,30 @@ impl ThumbnailService {
         wait_for_job(&job)
     }
 
+    /// A file was moved from `from` to `to` with its date and size unchanged: its cached
+    /// thumbnails now answer for the new path too, so they are not made again. Best effort.
+    pub fn carry_over(&self, from: &Path, to: &Path) {
+        let Ok(metadata) = fs::metadata(to) else {
+            return;
+        };
+        let (mtime, size) = (modified_at_ms(&metadata), metadata.len());
+        for bucket in THUMB_BUCKETS {
+            if let Some(thumbnail) = self.inner.memory.get(&cache_key(from, bucket, mtime, size)) {
+                self.inner
+                    .memory
+                    .put(cache_key(to, bucket, mtime, size), thumbnail);
+            }
+            let old = cache_stem(&self.inner.config, from, bucket, mtime, size);
+            let new = cache_stem(&self.inner.config, to, bucket, mtime, size);
+            for extension in ["jpg", "png"] {
+                let (old, new) = (old.with_extension(extension), new.with_extension(extension));
+                if old.is_file() && fs::hard_link(&old, &new).is_err() {
+                    let _ = fs::copy(&old, &new);
+                }
+            }
+        }
+    }
+
     /// Encode a path so the thumb protocol can refer to it without exposing raw filesystem
     /// separators in a URL path segment.
     pub fn encode_path(path: &Path) -> String {
@@ -967,6 +991,33 @@ mod tests {
         })
         .save(path)
         .expect("photo fixture");
+    }
+
+    #[test]
+    fn a_moved_file_keeps_its_cached_thumbnails() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let path = temp.path().join("a.jpg");
+        write_photo(&path, 600, 400);
+        let service = test_service(&temp);
+        let before = service.get(&path, 256).expect("thumbnail");
+
+        let moved = temp.path().join("b.jpg");
+        fs::rename(&path, &moved).expect("move");
+        service.carry_over(&path, &moved);
+
+        let metadata = fs::metadata(&moved).expect("meta");
+        let (mtime, size) = (modified_at_ms(&metadata), metadata.len());
+        let config = &service.inner.config;
+        assert!(
+            cache_stem(config, &moved, 256, mtime, size)
+                .with_extension("jpg")
+                .is_file()
+        );
+        assert!(read_disk_cache(config, &moved, 256, mtime, size).is_some());
+        assert_eq!(
+            service.get(&moved, 256).expect("carried").bytes,
+            before.bytes
+        );
     }
 
     #[test]

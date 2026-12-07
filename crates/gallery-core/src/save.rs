@@ -100,9 +100,9 @@ pub fn save(request: &SaveRequest<'_>) -> CoreResult<SaveOutcome> {
 
 /// Removes the temp file when dropped, unless disarmed. A killed process skips this, which is
 /// the crash case the tests cover.
-struct TempFile {
-    path: PathBuf,
-    armed: bool,
+pub(crate) struct TempFile {
+    pub(crate) path: PathBuf,
+    pub(crate) armed: bool,
 }
 
 impl Drop for TempFile {
@@ -116,7 +116,7 @@ impl Drop for TempFile {
 static TEMP_COUNTER: AtomicU64 = AtomicU64::new(0);
 
 /// `.name.kova-tmp-<pid>-<n>.ext`: hidden (scans skip it) and keeping the real extension.
-fn temp_path_for(source: &Path) -> PathBuf {
+pub(crate) fn temp_path_for(source: &Path) -> PathBuf {
     let stem = source
         .file_stem()
         .map(|stem| stem.to_string_lossy().into_owned())
@@ -139,7 +139,7 @@ fn fault(faults: &dyn Faults, stage: Stage) -> CoreResult<()> {
 
 /// Flush the directory entry so a completed rename survives a power cut. Best effort: some
 /// filesystems do not support syncing a directory.
-fn sync_directory(path: &Path) {
+pub(crate) fn sync_directory(path: &Path) {
     if let Some(parent) = path.parent()
         && let Ok(directory) = fs::File::open(parent)
     {
@@ -150,7 +150,7 @@ fn sync_directory(path: &Path) {
 /// Put `temp` at `destination` without ever replacing an existing file. A hard link is created
 /// atomically and fails if the name is taken; filesystems without hard links fall back to a
 /// check-then-rename.
-fn place_without_clobber(temp: &Path, destination: &Path) -> io::Result<()> {
+pub(crate) fn place_without_clobber(temp: &Path, destination: &Path) -> io::Result<()> {
     match fs::hard_link(temp, destination) {
         Ok(()) => fs::remove_file(temp),
         Err(error) if error.kind() == io::ErrorKind::AlreadyExists => Err(error),

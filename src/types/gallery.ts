@@ -30,9 +30,9 @@ export interface FolderSummary {
   folderCount: number;
   imageCount: number;
   /**
-   * Up to `FOLDER_PREVIEW_LIMIT` files, first by name: the folder's own photos, else its own
-   * videos; for a folder with no media of its own, the first photos (else videos) below it in
-   * All photos' default order. The counts above stay direct.
+   * Up to `FOLDER_PREVIEW_LIMIT` files: the folder's own photos (else its own videos), newest
+   * added first; for a folder with no media of its own, the first photos (else videos) below it
+   * in All photos' default order. The counts above stay direct.
    */
   previews: FileEntry[];
 }
@@ -100,6 +100,12 @@ export interface Undoable {
 export interface FileFailure {
   path: string;
   error: ApiError;
+}
+
+export interface MoveOutcome {
+  path: string;
+  newPath: string;
+  token: string;
 }
 
 export interface TrashOutcome {

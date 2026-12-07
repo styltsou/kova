@@ -696,3 +696,26 @@ accent must use `text-kova-accent-text`, not `text-kova-accent`. The website's a
 (`hero-app-preview.css`, `--kova-accent`) still shows the blue and needs the same change in the
 kova-website repo to match; that repo was not touched.
 
+
+## 2026-12-07 — Drag to move: pointer events, and a move that cannot overwrite
+
+**Decision:** In-app dragging is built on pointer events, not HTML drag and drop, because Tauri's
+handler for files dropped from outside takes those events. `gallery_core::relocate` links the file
+to its new name before removing the old one; across filesystems it copies, compares the bytes, and
+only then removes the original. A taken name refuses the move. Undo is a ledger token.
+
+**Consequences:** Photos cannot be dragged out of Kova into other apps. On filesystems without hard
+links the name check and the rename are separate steps.
+
+## 2026-12-07 — Folder cards preview the newest arrivals
+
+**Decision:** A folder card's own previews are its most recently added photos (else videos), not
+the first by name, so a photo moved or copied in shows on the card at once. Linux has no "date
+added"; the inode change time is the closest: set when a file is created, copied or moved in, but
+also by an in-place rewrite, a rename or a permission change. The card's order is its own and
+does not follow the grid's sort. Folders with no media of their own keep showing the first photos
+below them in All photos' order.
+
+**Consequences:** One stat per file when a card is summarised. Windows and macOS use the later of
+creation and modification time, which a move within one volume keeps, so a moved photo does not
+come to the front there until a better source is found (docs/progress.md).

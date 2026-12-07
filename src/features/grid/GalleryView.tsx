@@ -5,6 +5,7 @@ import { FolderOpen, ImageOff, Images, Loader2, RotateCw } from "lucide-react";
 import { useEditStore } from "@/features/edit/edit-store";
 import { rotatePhotos, trashPhotos, VIDEOS_LOCKED_MESSAGE } from "@/features/trash/actions";
 import { useToastStore } from "@/features/trash/toast-store";
+import { pressPhoto } from "@/features/drag/photo-drag";
 import { FolderTile } from "@/features/grid/FolderTile";
 import { isPreviewUnplayable } from "@/features/grid/HoverPreview";
 import type { PreviewPositionReader } from "@/features/grid/HoverPreview";
@@ -33,6 +34,7 @@ import { useVisibleThumbnails } from "@/hooks/use-visible-thumbnails";
 import { useFolderPreviewPaths } from "@/hooks/use-folder-summary";
 import type { MetadataMap } from "@/hooks/use-metadata";
 import { canPlayVideo } from "@/lib/video";
+import { thumbnailBucket, thumbnailUrl } from "@/lib/urls";
 import { useUIStore } from "@/stores/ui-store";
 import type { ApiError } from "@/types/gallery";
 
@@ -512,7 +514,28 @@ export function GalleryView({
   };
 
   const handlePointerDown = (event: PointerEvent<HTMLDivElement>) => {
-    if (event.button !== 0) stopHover();
+    if (event.button !== 0) {
+      stopHover();
+      return;
+    }
+    // A plain press on a photo may become a drag onto a folder. Touch drags scroll instead, and
+    // Ctrl and Shift presses are for selecting.
+    if (event.pointerType === "touch" || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    const tile =
+      event.target instanceof Element
+        ? event.target.closest<HTMLElement>("[data-gallery-index]")
+        : null;
+    const item = tile ? items[Number(tile.dataset.galleryIndex)] : undefined;
+    if (!tile || item?.kind !== "image") return;
+    const { path, modifiedAtMs } = item.entry;
+    pressPhoto(event, {
+      entry: item.entry,
+      tile,
+      // The image the tile already shows, so the ghost needs no new request.
+      thumbnail:
+        tile.querySelector("img")?.getAttribute("src") ??
+        thumbnailUrl(path, modifiedAtMs, thumbnailBucket(tileSize)),
+    });
   };
 
   const selectItem = (event: MouseEvent<HTMLButtonElement>, item: GalleryItem) => {

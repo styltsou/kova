@@ -1,26 +1,46 @@
-import { errorMessage, rotateImages, saveEdit, trashImages, undoFileActions } from "@/lib/bindings";
+import {
+  errorMessage,
+  moveFile,
+  rotateImages,
+  saveEdit,
+  trashImages,
+  undoFileActions,
+} from "@/lib/bindings";
 import { queryClient } from "@/lib/query-client";
-import { basename, formatCount } from "@/lib/format";
+import { basename, formatCount, parentFolder } from "@/lib/format";
+import { queryKeys } from "@/lib/query-keys";
 import { useEditProgressStore } from "@/features/edit/progress-store";
 import { useSearchStore } from "@/features/search/search-store";
 import { useToastStore } from "@/features/trash/toast-store";
 import { useUndoStore } from "@/features/trash/undo-store";
 import { useUIStore } from "@/stores/ui-store";
-import type { EditPayload, FileFailure, SaveMode, SaveResult, TrashOutcome } from "@/types/gallery";
+import {
+  FOLDER_PREVIEW_LIMIT,
+  isVideoKind,
+  type EditPayload,
+  type FileEntry,
+  type FileFailure,
+  type FolderSummary,
+  type SaveMode,
+  type SaveResult,
+  type TrashOutcome,
+} from "@/types/gallery";
 
 /**
- * Everything that changes files on disk goes through here: trash, quick rotate, and saving an
- * edit. Each reports clearly and, when it can be undone, pushes the tokens Rust issued onto the
+ * Everything that changes files on disk goes through here: trash, move, quick rotate, and
+ * saving an edit. Each reports clearly and, when it can be undone, pushes the tokens Rust issued onto the
  * undo stack. Nothing here deletes permanently.
  */
 
 /** Shown when R or E reaches a video, in the grid and the viewer. */
 export const VIDEOS_LOCKED_MESSAGE = "Videos can't be rotated or edited";
 
-function refreshListings() {
-  void queryClient.invalidateQueries({ queryKey: ["folder"] });
-  void queryClient.invalidateQueries({ queryKey: ["folder-summary"] });
-  void queryClient.invalidateQueries({ queryKey: ["image-details"] });
+function refreshListings(): Promise<unknown> {
+  return Promise.all([
+    queryClient.invalidateQueries({ queryKey: ["folder"] }),
+    queryClient.invalidateQueries({ queryKey: ["folder-summary"] }),
+    queryClient.invalidateQueries({ queryKey: ["image-details"] }),
+  ]);
 }
 
 function firstFailure(failed: FileFailure[]): string {
@@ -45,7 +65,7 @@ export async function trashPhotos(paths: string[]): Promise<TrashOutcome> {
 
   if (outcome.trashed.length > 0) {
     useUndoStore.getState().push(outcome.trashed.map((entry) => entry.token));
-    refreshListings();
+    void refreshListings();
     useSearchStore.getState().removePaths(outcome.trashed.map((entry) => entry.path));
   }
 
@@ -72,6 +92,57 @@ export async function trashPhotos(paths: string[]): Promise<TrashOutcome> {
 }
 
 /**
+ * The card of the folder a photo is moving into shows it at once, before the move has run: it is
+ * the newest arrival, so it goes to the front of the previews (see `FolderSummary`), and the count
+ * goes up.
+ * The refresh after the move replaces this with what Rust reads.
+ */
+function addToFolderCard(folder: string, entry: FileEntry) {
+  const key = queryKeys.folderSummary(folder);
+  void queryClient.cancelQueries({ queryKey: key });
+  queryClient.setQueryData<FolderSummary>(key, (summary) => {
+    if (!summary) return summary;
+    const moved = { ...entry, path: `${folder}/${entry.name}` };
+    const own = summary.previews.every((preview) => parentFolder(preview.path) === folder);
+    const ownKind = own ? summary.previews[0] : undefined;
+    const video = isVideoKind(entry.kind);
+    let previews: FileEntry[];
+    if (ownKind && isVideoKind(ownKind.kind) === video) {
+      previews = [moved, ...summary.previews].slice(0, FOLDER_PREVIEW_LIMIT);
+    } else if (ownKind && video) {
+      // The folder has photos of its own; a video does not join them.
+      previews = summary.previews;
+    } else {
+      previews = [moved];
+    }
+    return { ...summary, imageCount: summary.imageCount + 1, previews };
+  });
+}
+
+/** Move one photo into another folder and offer Undo. Resolves with whether it moved. */
+export async function movePhoto(entry: FileEntry, folder: string): Promise<boolean> {
+  const toasts = useToastStore.getState();
+  addToFolderCard(folder, entry);
+  try {
+    const outcome = await moveFile(entry.path, folder);
+    useUndoStore.getState().push([outcome.token]);
+    useSearchStore.getState().removePaths([outcome.path]);
+    toasts.show({
+      kind: "info",
+      message: `Moved ${entry.name} to ${basename(folder)}`,
+      actionLabel: "Undo",
+      action: () => void undoLastAction(),
+    });
+    await refreshListings();
+    return true;
+  } catch (error) {
+    toasts.show({ kind: "error", message: `Couldn't move. ${errorMessage(error)}` });
+    void refreshListings();
+    return false;
+  }
+}
+
+/**
  * Rotate photos a quarter turn (each through the same safe replace as a normal edit). Reports
  * per-file failures, and everything that did rotate stays undoable as one action.
  */
@@ -91,7 +162,7 @@ export async function rotatePhotos(
     const tokens = outcome.rotated.flatMap((entry) => (entry.token ? [entry.token] : []));
     if (tokens.length > 0) {
       useUndoStore.getState().push(tokens);
-      refreshListings();
+      void refreshListings();
     }
     useSearchStore.getState().touchPaths(outcome.rotated.map((entry) => entry.path));
 
@@ -130,7 +201,7 @@ export async function saveEditedPhoto(
 
   try {
     const result = await saveEdit(path, edit, mode, expectedModifiedMs);
-    refreshListings();
+    void refreshListings();
     if (mode === "replace") useSearchStore.getState().touchPaths([result.path]);
     else useSearchStore.getState().markOutdated();
 
@@ -164,7 +235,7 @@ export async function undoLastAction(): Promise<void> {
 
   try {
     const outcome = await undoFileActions(batch);
-    refreshListings();
+    void refreshListings();
     // A restored photo is back on disk but not in these results; a replaced one changed again.
     useSearchStore.getState().touchPaths(outcome.restored.map((entry) => entry.path));
     if (outcome.restored.length > 0) useSearchStore.getState().markOutdated();

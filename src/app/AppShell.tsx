@@ -16,6 +16,7 @@ import { useSearchEvents, useSearchWork } from "@/features/search/use-search-sta
 import { buildGalleryItems, buildTreeItems, imagePaths, itemPath } from "@/features/grid/items";
 import { useAppShortcuts } from "@/hooks/use-app-shortcuts";
 import { useEditProgressEvents } from "@/hooks/use-edit-progress";
+import { DragGhost } from "@/features/drag/DragGhost";
 import { useLaunchTarget } from "@/hooks/use-launch-target";
 import { useFolderListing, useSpecialDirs } from "@/hooks/use-folder-listing";
 import { useMetadata } from "@/hooks/use-metadata";
@@ -338,6 +339,7 @@ export function AppShell() {
 
       <SelectionPill items={items} />
       <Toaster />
+      <DragGhost />
       <Suspense fallback={null}>
         <SettingsDialog />
       </Suspense>

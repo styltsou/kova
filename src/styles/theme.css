@@ -215,6 +215,16 @@
   }
 }
 
+/* A photo in hand: one cursor everywhere, and no tooltips popping up under it. */
+body[data-photo-drag],
+body[data-photo-drag] * {
+  cursor: grabbing !important;
+}
+
+body[data-photo-drag] [data-radix-popper-content-wrapper] {
+  display: none;
+}
+
 .sidebar-toggle-fill {
   transform-box: fill-box;
   transform-origin: left center;

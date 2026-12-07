@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { Download, FileText, FolderOpen, House, Image, Monitor, Pin, Scan, X } from "lucide-react";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Tip } from "@/components/ui/tooltip";
+import { useIsDropTarget } from "@/features/drag/drag-store";
 import { basename, displayPath } from "@/lib/format";
 import { EASE_DRAWER, SIDEBAR_DURATION } from "@/lib/motion";
 import { cn } from "@/lib/utils";
@@ -41,6 +42,7 @@ function places(dirs: SpecialDirs | undefined): Place[] {
 }
 
 function SidebarLink({
+  folder,
   active,
   icon: Icon,
   label,
@@ -51,6 +53,8 @@ function SidebarLink({
   onRemove,
   removeLabel,
 }: {
+  /** The folder this row opens; a dragged photo can be dropped on it. */
+  folder?: string;
   active: boolean;
   icon?: LucideIcon;
   label: string;
@@ -61,8 +65,22 @@ function SidebarLink({
   onRemove?: () => void;
   removeLabel?: string;
 }) {
+  const dropTarget = useIsDropTarget(folder ?? "", "sidebar");
+
   return (
-    <div className="group/row relative">
+    <div
+      className={cn(
+        "group/row relative",
+        // While a photo is dragged, an invisible strip reaches half the 2px gap (`space-y-0.5`)
+        // above and below a folder row, so the rows meet and the pointer never falls between two
+        // targets. Nothing visible changes.
+        folder !== undefined &&
+          "in-data-[photo-drag]:before:absolute in-data-[photo-drag]:before:inset-x-0 in-data-[photo-drag]:before:-inset-y-0.25 in-data-[photo-drag]:before:content-['']",
+      )}
+      data-drop-folder={folder}
+      data-drop-zone={folder === undefined ? undefined : "sidebar"}
+      data-drop-active={dropTarget || undefined}
+    >
       <Tip label={title ?? label} shortcut={shortcut} side="right">
         <button
           type="button"
@@ -76,6 +94,7 @@ function SidebarLink({
               : muted
                 ? "text-muted-foreground hover:text-foreground"
                 : "text-foreground/80 hover:text-foreground",
+            dropTarget && "bg-kova-accent/15 text-foreground ring-2 ring-inset ring-kova-accent",
           )}
         >
           {Icon ? (
@@ -156,6 +175,7 @@ export function Sidebar({ dirs, currentFolder, onNavigate, onOpenFolder }: Sideb
                     placeItems.map((place) => (
                       <SidebarLink
                         key={place.path}
+                        folder={place.path}
                         active={currentFolder === place.path}
                         icon={place.icon}
                         label={place.label}
@@ -171,6 +191,7 @@ export function Sidebar({ dirs, currentFolder, onNavigate, onOpenFolder }: Sideb
                     {pinnedFolders.map((path) => (
                       <SidebarLink
                         key={path}
+                        folder={path}
                         active={currentFolder === path}
                         icon={Pin}
                         label={basename(path)}
@@ -187,6 +208,7 @@ export function Sidebar({ dirs, currentFolder, onNavigate, onOpenFolder }: Sideb
                     {recent.map((path) => (
                       <SidebarLink
                         key={path}
+                        folder={path}
                         active={currentFolder === path}
                         label={basename(path)}
                         title={displayPath(path, home)}

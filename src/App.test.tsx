@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "@/App";
 import {
   launchTarget,
+  moveFile,
   reveal,
   closeTree,
   listFolder,
@@ -255,6 +256,11 @@ vi.mock("@/lib/bindings", async (importOriginal) => {
     trashImages: vi.fn(async (paths: string[]) => ({
       trashed: paths.map((path) => ({ path, token: `tok:${path}` })),
       failed: [],
+    })),
+    moveFile: vi.fn(async (path: string, folder: string) => ({
+      path,
+      newPath: `${folder}/${path.slice(path.lastIndexOf("/") + 1)}`,
+      token: `mov:${path}`,
     })),
     undoFileActions: vi.fn(async (tokens: string[]) => ({
       restored: tokens.map((token) => ({ token, path: token.replace(/^[a-z]+:/, "") })),
@@ -2435,5 +2441,154 @@ describe("photo search (docs/interaction.md)", () => {
     expect(within(folders).getByText(data.pictures)).toBeInTheDocument();
     expect(within(dialog).getByRole("button", { name: "Pause" })).toBeInTheDocument();
     expect(within(dialog).getByRole("button", { name: "Remove model…" })).toBeInTheDocument();
+  });
+});
+
+describe("dragging a photo onto a folder (docs/interaction.md)", () => {
+  async function setup() {
+    vi.mocked(moveFile).mockClear();
+    const user = renderApp();
+    await findHeading("Pictures");
+    return {
+      user,
+      folder: screen.getByRole("button", { name: "Folder Screenshots" }),
+      beach: await screen.findByRole("button", { name: /^beach\.jpg/ }),
+      img2: await screen.findByRole("button", { name: /^IMG_2\.jpg/ }),
+    };
+  }
+
+  // jsdom has no layout, so the test says what is under the pointer.
+  let under: Element | null = null;
+  beforeEach(() => {
+    under = null;
+    document.elementFromPoint = () => under;
+  });
+
+  const drag = (tile: HTMLElement, onto: Element | null) => {
+    fireEvent.pointerDown(tile, { button: 0, buttons: 1, clientX: 0, clientY: 0 });
+    under = onto;
+    fireEvent.pointerMove(window, { buttons: 1, clientX: 40, clientY: 40 });
+  };
+  const drop = () => fireEvent.pointerUp(window, { clientX: 40, clientY: 40 });
+
+  it("moves the photo into the folder card it is dropped on, with Undo", async () => {
+    const { user, folder, beach } = await setup();
+
+    drag(beach, folder);
+    const ghost = screen.getByTestId("drag-ghost");
+    expect(ghost).not.toHaveTextContent(/./);
+    expect(ghost.querySelector("img")).toHaveAttribute("src", beach.querySelector("img")?.src);
+    expect(folder).toHaveAttribute("data-drop-active");
+    expect(beach).toHaveAttribute("data-lifted", "lifted");
+    drop();
+    fireEvent.click(beach);
+
+    expect(moveFile).toHaveBeenCalledWith(
+      "/home/user/Pictures/beach.jpg",
+      "/home/user/Pictures/Screenshots",
+    );
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    // The photo flies into the folder, which stays open until it is in, then shuts.
+    expect(ghost).toHaveAttribute("data-phase", "dropping");
+    expect(folder).toHaveAttribute("data-drop-active");
+    await waitFor(() => expect(screen.queryByTestId("drag-ghost")).not.toBeInTheDocument());
+    expect(folder).not.toHaveAttribute("data-drop-active");
+    await user.click(await screen.findByRole("button", { name: "Undo" }));
+    await waitFor(() =>
+      expect(undoFileActions).toHaveBeenCalledWith(["mov:/home/user/Pictures/beach.jpg"]),
+    );
+  });
+
+  it("shows the photo on the folder card at once, with the thumbnail it already had", async () => {
+    const { folder, beach } = await setup();
+    let finish = () => {};
+    vi.mocked(moveFile).mockImplementationOnce(
+      (path, to) =>
+        new Promise((resolve) => {
+          finish = () => resolve({ path, newPath: `${to}/beach.jpg`, token: `mov:${path}` });
+        }),
+    );
+    expect(await within(folder).findByText("1 photo")).toBeInTheDocument();
+    const shown = beach.querySelector("img")?.getAttribute("src");
+
+    drag(beach, folder);
+    drop();
+
+    // Before the move has finished.
+    expect(await within(folder).findByText("2 photos")).toBeInTheDocument();
+    // The newest arrival is the front print, showing the thumbnail it already had.
+    expect(folder.querySelector("img")).toHaveAttribute("src", shown);
+    expect(beach).toHaveAttribute("data-lifted", "leaving");
+    act(finish);
+    await waitFor(() => expect(beach).not.toHaveAttribute("data-lifted"));
+  });
+
+  it("does not light up the sidebar row of the folder card it is over", async () => {
+    const { folder, beach } = await setup();
+    const sidebar = screen.getByRole("complementary", { name: "Sidebar" });
+    const row = within(sidebar).getByRole("button", { name: "Screenshots" }).parentElement;
+
+    drag(beach, folder);
+
+    expect(folder).toHaveAttribute("data-drop-active");
+    expect(row?.closest("[data-drop-folder]")).not.toHaveAttribute("data-drop-active");
+    fireEvent.keyDown(window, { key: "Escape" });
+  });
+
+  it("moves the photo to a sidebar folder", async () => {
+    const { beach } = await setup();
+    const sidebar = screen.getByRole("complementary", { name: "Sidebar" });
+
+    drag(beach, within(sidebar).getByRole("button", { name: "Documents" }));
+    drop();
+
+    expect(moveFile).toHaveBeenCalledWith("/home/user/Pictures/beach.jpg", "/home/user/Documents");
+  });
+
+  it("does nothing on the folder the photo is already in, or on empty space", async () => {
+    const { beach } = await setup();
+    const sidebar = screen.getByRole("complementary", { name: "Sidebar" });
+
+    drag(beach, within(sidebar).getByRole("button", { name: "Pictures" }));
+    drop();
+    drag(beach, null);
+    drop();
+
+    expect(moveFile).not.toHaveBeenCalled();
+  });
+
+  it("is given up with Escape", async () => {
+    const { folder, beach } = await setup();
+
+    drag(beach, folder);
+    fireEvent.keyDown(window, { key: "Escape" });
+    // It goes back to its tile.
+    expect(screen.getByTestId("drag-ghost")).toHaveAttribute("data-phase", "returning");
+    expect(folder).not.toHaveAttribute("data-drop-active");
+    drop();
+    fireEvent.click(beach);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByTestId("drag-ghost")).not.toBeInTheDocument());
+
+    expect(moveFile).not.toHaveBeenCalled();
+  });
+
+  it("does not start for one of several selected photos", async () => {
+    const { folder, beach, img2 } = await setup();
+    act(() => {
+      useUIStore.setState({
+        selectedPaths: ["/home/user/Pictures/beach.jpg", "/home/user/Pictures/IMG_2.jpg"],
+      });
+    });
+    expect(img2).toHaveAttribute("aria-pressed", "true");
+
+    drag(beach, folder);
+    drop();
+
+    expect(screen.queryByTestId("drag-ghost")).not.toBeInTheDocument();
+    expect(moveFile).not.toHaveBeenCalled();
+    expect(
+      await screen.findByText("Dragging several photos isn't supported yet"),
+    ).toBeInTheDocument();
   });
 });

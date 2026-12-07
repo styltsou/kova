@@ -12,6 +12,7 @@ pub mod media;
 mod memory;
 pub mod meta;
 pub mod model;
+pub mod relocate;
 pub mod retrieval;
 pub mod save;
 pub mod scan;
@@ -36,6 +37,7 @@ pub use model::{
     FOLDER_PREVIEW_LIMIT, FileEntry, FolderEntry, FolderListing, FolderSummary, ImageMeta,
     MediaKind, SortDirection, SortKey, SortOptions, SpecialDirs,
 };
+pub use relocate::{MoveReceipt, move_media};
 pub use save::{
     Faults, RotateResult, SaveMode, SaveOutcome, SaveRequest, Stage, revert_replace, rotate_images,
     save as save_edit, save_with_faults,

@@ -90,10 +90,10 @@ pub const FOLDER_PREVIEW_LIMIT: usize = 3;
 pub struct FolderSummary {
     pub folders: u32,
     pub images: u32,
-    /// Up to [`FOLDER_PREVIEW_LIMIT`] files, first by natural name order. The folder's own
-    /// photos; else its own videos (whose thumbnails cost far more); else, for a folder with no
-    /// media of its own, the first photos (else videos) below it in the order All photos shows
-    /// them by default, within a bounded search.
+    /// Up to [`FOLDER_PREVIEW_LIMIT`] files. The folder's own photos, else its own videos (whose
+    /// thumbnails cost far more), newest added first (inode change time on Unix; ties by name);
+    /// else, for a folder with no media of its own, the first photos (else videos) below it in
+    /// the order All photos shows with its defaults.
     pub previews: Vec<FileEntry>,
 }
 

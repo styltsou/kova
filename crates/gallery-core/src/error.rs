@@ -14,6 +14,7 @@ pub enum ErrorCode {
     TrashFailed,
     RestoreFailed,
     SaveFailed,
+    MoveFailed,
     Cancelled,
     InvalidEdit,
     /// Photo search cannot run: no model installed, or no searchable folder.
@@ -36,6 +37,7 @@ impl ErrorCode {
             Self::TrashFailed => "trashFailed",
             Self::RestoreFailed => "restoreFailed",
             Self::SaveFailed => "saveFailed",
+            Self::MoveFailed => "moveFailed",
             Self::Cancelled => "cancelled",
             Self::InvalidEdit => "invalidEdit",
             Self::SearchUnavailable => "searchUnavailable",
@@ -69,6 +71,8 @@ pub enum CoreError {
     RestoreFailed(String),
     #[error("save failed: {0}")]
     SaveFailed(String),
+    #[error("move failed: {0}")]
+    MoveFailed(String),
     #[error("invalid edit: {0}")]
     InvalidEdit(String),
     #[error("search unavailable: {0}")]
@@ -97,6 +101,7 @@ impl CoreError {
             Self::TrashFailed(_) => ErrorCode::TrashFailed,
             Self::RestoreFailed(_) => ErrorCode::RestoreFailed,
             Self::SaveFailed(_) => ErrorCode::SaveFailed,
+            Self::MoveFailed(_) => ErrorCode::MoveFailed,
             Self::InvalidEdit(_) => ErrorCode::InvalidEdit,
             Self::SearchUnavailable(_) => ErrorCode::SearchUnavailable,
             Self::InvalidQuery(_) => ErrorCode::InvalidQuery,
@@ -124,6 +129,7 @@ impl CoreError {
             ErrorCode::TrashFailed => Self::TrashFailed(message),
             ErrorCode::RestoreFailed => Self::RestoreFailed(message),
             ErrorCode::SaveFailed => Self::SaveFailed(message),
+            ErrorCode::MoveFailed => Self::MoveFailed(message),
             ErrorCode::InvalidEdit => Self::InvalidEdit(message),
             ErrorCode::SearchUnavailable => Self::SearchUnavailable(message),
             ErrorCode::InvalidQuery => Self::InvalidQuery(message),
@@ -151,6 +157,8 @@ impl CoreError {
             Self::RestoreFailed(_) => "The file could not be restored.".into(),
             Self::SaveFailed(message) if !message.is_empty() => message.clone(),
             Self::SaveFailed(_) => "The changes could not be saved.".into(),
+            // Authored for the user (relocate.rs).
+            Self::MoveFailed(message) => message.clone(),
             Self::InvalidEdit(_) => "That edit cannot be applied to this image.".into(),
             // Authored for the user (retrieval/search.rs).
             Self::SearchUnavailable(message) | Self::InvalidQuery(message) => message.clone(),

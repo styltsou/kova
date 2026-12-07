@@ -341,13 +341,16 @@ is not verified to cover native pinch on those platforms.
 - Folder cards show `N photos · M folders` (or `Empty`); counts come from the lazy
   `folder_summary` command.
 - Folder cards are drawn as a folder that fills the whole tile (approved 2026-12-06): a neutral back
-  panel with the classic tab at its top left, and a frosted glass front covering the lower half (52
-  %) of it. There is no separate tile background. A folder with photos of its own stands up to three
+  panel with the classic tab at its top left, and a frosted glass front covering the lower 58 % of it (raised from 52 % on 2026-12-07). There is no separate tile background. A folder with photos of its own stands up to three
   of them inside as prints (rounded photos on a soft shadow, no frame), fanned left to right
   and slightly tilted, the first in front, standing low enough that well under half of each rises
   above the front; the rest shows through the glass, blurred. The glass is clearer at its top and
-  more opaque behind the text. The previews are the folder's own first files by natural name order,
-  photos only; videos only when it has no photos. A folder with no photos or videos of its own
+  more opaque behind the text. The previews are the folder's own most recently added files first
+  (changed 2026-12-07; they were the first by name), photos only; videos only when it has no
+  photos. "Added" is when the file arrived in the folder: created, copied or moved in. On Linux it
+  is the file's change time, so a photo rotated or saved in place, renamed, or given new
+  permissions also comes to the front; files that arrived together go by name. This order is the
+  card's own and does not follow the grid's sort. A folder with no photos or videos of its own
   shows the first photos below it instead (changed 2026-12-07): the first ones All photos would
   show for that folder with its defaults (name order, grouped by folder), that is depth first,
   each folder's own photos before its subfolders', possibly from several folders; videos only if
@@ -529,6 +532,44 @@ touched by previewing.
 R / Shift+R rotate without opening the editor, through the same safe replace as a normal edit.
 Several photos rotate as one undoable action with progress in the title bar, and a failure on one
 file never stops the others (each outcome is reported).
+
+## Dragging photos onto folders
+
+Approved 2026-12-07. One photo or video at a time; several at once and dragging folders are not
+built yet.
+
+- Press a photo tile with the primary button and move 6 px to lift the photo. Less movement is a
+  normal click. Ctrl and Shift presses and touch never drag.
+- The photo in hand (changed 2026-12-07): a copy of the tile's own thumbnail at the tile's size,
+  held under the pointer at the point where it was grabbed. It lifts off at the same size (no
+  growth; removed 2026-12-07), its soft shadow coming up in 160ms; there is no label. It keeps that size while dragged and shrinks only over a
+  target: to the size of a print over a folder card, to a small 44 px chip over a sidebar row,
+  and back to the tile's size on leaving it (180ms). Its tile stays behind, faded. The cursor is a
+  closed hand everywhere and tooltips are hidden.
+- Drop targets are folder cards and the sidebar's Places, Pinned and Recent rows. The folder the
+  photo is already in is not a target, and dropping anywhere else does nothing. Only the target
+  under the pointer is highlighted: a folder card in the grid does not also light up that folder's
+  sidebar row.
+- A folder card under the photo makes room for it: its prints part, each moving away from the
+  middle, rising more than on hover and tilting a little further, and the card is outlined in the
+  accent colour. The glass front stays still (changed 2026-12-07: tipping it open in 3D did not
+  look good). A sidebar row is outlined and tinted. While dragging, sidebar rows meet across
+  their 2 px gaps (an invisible hit area), so moving from row to row never leaves a target.
+- Dropping: the photo, already at print size, goes into the folder, settling a little smaller as
+  it fades (200ms), then the prints close up again.
+  Its tile disappears at once. The folder card shows it immediately, before the move has run,
+  using the thumbnail it already had until its own has loaded; Rust keeps the moved file's cached
+  thumbnails, so none is made again. As the newest arrival it is the front print.
+- Giving up (Escape, release elsewhere, or the window losing the pointer): the photo flies back
+  onto its tile. The selection is left as it was. The release of a drag never opens or selects a
+  tile.
+- Moving keeps the file's name and date. It never overwrites: a taken name refuses the move with
+  an error toast, and the card is put right. A moved photo shows `Moved <name> to <folder>` with
+  **Undo**; Ctrl+Z works as for Trash.
+- Dragging one of several selected photos does not start a drag; a toast says it is not supported
+  yet. An unselected photo can be dragged while others are selected.
+
+Dragging a folder or photo from outside onto the window opens it (see Opening from outside).
 
 ## Trash and undo
 

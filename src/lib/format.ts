@@ -136,3 +136,9 @@ export function formatCamera(make: string | null, model: string | null): string 
   }
   return model ?? make;
 }
+
+/** The folder that holds `path`. */
+export function parentFolder(path: string): string {
+  const slash = path.lastIndexOf("/");
+  return slash <= 0 ? "/" : path.slice(0, slash);
+}

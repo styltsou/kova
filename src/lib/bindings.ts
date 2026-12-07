@@ -13,6 +13,7 @@ import type {
   RotateOutcome,
   SaveMode,
   SaveResult,
+  MoveOutcome,
   TrashOutcome,
   UndoOutcome,
   SortKey,
@@ -99,6 +100,10 @@ export function imageDetails(path: string): Promise<ExifDetails> {
 
 export function trashImages(paths: string[]): Promise<TrashOutcome> {
   return invoke<TrashOutcome>("trash_images", { paths });
+}
+
+export function moveFile(path: string, folder: string): Promise<MoveOutcome> {
+  return invoke<MoveOutcome>("move_file", { path, folder });
 }
 
 export function undoFileActions(tokens: string[]): Promise<UndoOutcome> {

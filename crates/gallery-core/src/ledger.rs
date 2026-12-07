@@ -11,6 +11,7 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 
 use crate::error::{CoreError, CoreResult};
+use crate::relocate::{MoveReceipt, revert_move};
 use crate::save::revert_replace;
 use crate::trash::{TrashReceipt, restore};
 
@@ -24,6 +25,7 @@ enum Entry {
         edited: PathBuf,
         original: TrashReceipt,
     },
+    Moved(MoveReceipt),
 }
 
 #[derive(Default)]
@@ -79,6 +81,19 @@ impl RecoveryLedger {
         self.insert(Entry::Replaced { edited, original })
     }
 
+    /// Record a file moved to another folder.
+    pub fn record_move(&self, receipt: MoveReceipt) -> String {
+        self.insert(Entry::Moved(receipt))
+    }
+
+    /// Where `token`'s file is now, when the token undoes a move. Undoing empties that path.
+    pub fn moved_to(&self, token: &str) -> Option<PathBuf> {
+        match self.inner.lock().ok()?.entries.get(token) {
+            Some(Entry::Moved(receipt)) => Some(receipt.to.clone()),
+            _ => None,
+        }
+    }
+
     /// Whether `token` is known (issued by this ledger and not yet used).
     pub fn contains(&self, token: &str) -> bool {
         self.inner
@@ -100,6 +115,7 @@ impl RecoveryLedger {
             Entry::Replaced { edited, original } => {
                 revert_replace(edited, original).map(|()| original.original_path.clone())
             }
+            Entry::Moved(receipt) => revert_move(receipt).map(|()| receipt.from.clone()),
         }?;
 
         let mut inner = self.inner.lock().expect("ledger lock");

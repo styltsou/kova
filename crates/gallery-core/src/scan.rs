@@ -151,8 +151,8 @@ pub fn scan_folder(path: &Path, sort: SortOptions) -> CoreResult<FolderListing> 
 pub fn summarize_folder(path: &Path) -> CoreResult<FolderSummary> {
     let canonical = canonicalize_directory(path)?;
     let mut summary = FolderSummary::default();
-    let mut photos = PreviewPicks::default();
-    let mut videos = PreviewPicks::default();
+    let mut photos = PreviewPicks::newest();
+    let mut videos = PreviewPicks::newest();
     let mut subdirs: Vec<(String, PathBuf)> = Vec::new();
 
     for entry in fs::read_dir(&canonical)? {
@@ -192,12 +192,13 @@ pub fn summarize_folder(path: &Path) -> CoreResult<FolderSummary> {
         } else {
             &mut photos
         };
-        picks.offer(&name, kind, || entry.path());
+        let added = entry.metadata().map_or(0, |metadata| added_ns(&metadata));
+        picks.offer(&name, kind, added, || entry.path());
     }
 
-    summary.previews = if !photos.0.is_empty() {
+    summary.previews = if !photos.kept.is_empty() {
         photos.into_entries()
-    } else if !videos.0.is_empty() {
+    } else if !videos.kept.is_empty() {
         videos.into_entries()
     } else {
         nested_previews(subdirs)
@@ -232,8 +233,8 @@ fn nested_previews(mut subdirs: Vec<(String, PathBuf)>) -> Vec<FileEntry> {
             continue;
         };
 
-        let mut dir_photos = PreviewPicks::default();
-        let mut dir_videos = PreviewPicks::default();
+        let mut dir_photos = PreviewPicks::by_name();
+        let mut dir_videos = PreviewPicks::by_name();
         let mut children: Vec<(String, PathBuf)> = Vec::new();
         let mut nomedia = false;
         for entry in entries {
@@ -276,7 +277,7 @@ fn nested_previews(mut subdirs: Vec<(String, PathBuf)>) -> Vec<FileEntry> {
             } else {
                 &mut dir_photos
             };
-            picks.offer(&name, kind, || entry.path());
+            picks.offer(&name, kind, 0, || entry.path());
         }
         if nomedia {
             continue;
@@ -296,29 +297,54 @@ fn nested_previews(mut subdirs: Vec<(String, PathBuf)>) -> Vec<FileEntry> {
     if photos.is_empty() { videos } else { photos }
 }
 
-/// A folder's first files in natural name order, kept while its entries stream past.
-#[derive(Default)]
-struct PreviewPicks(Vec<(String, PathBuf, MediaKind)>);
+/// A folder's first files, kept while its entries stream past: newest added first (a folder's own
+/// previews), or in natural name order (the previews found below a folder with no media).
+struct PreviewPicks {
+    newest: bool,
+    kept: Vec<(String, PathBuf, MediaKind, i128)>,
+}
 
 impl PreviewPicks {
-    /// Keep `name` if it is among the first [`FOLDER_PREVIEW_LIMIT`] so far. The path is only
+    fn newest() -> Self {
+        Self {
+            newest: true,
+            kept: Vec::new(),
+        }
+    }
+
+    fn by_name() -> Self {
+        Self {
+            newest: false,
+            kept: Vec::new(),
+        }
+    }
+
+    /// Keep `name` if it is among the first [`FOLDER_PREVIEW_LIMIT`] so far. `added` is
+    /// [`added_ns`], used only when ordering newest first; ties go by name. The path is only
     /// built for a name that is kept.
-    fn offer(&mut self, name: &str, kind: MediaKind, path: impl FnOnce() -> PathBuf) {
-        let at = self
-            .0
-            .partition_point(|(kept, ..)| natural_name_order(kept, name).is_lt());
+    fn offer(&mut self, name: &str, kind: MediaKind, added: i128, path: impl FnOnce() -> PathBuf) {
+        let newest = self.newest;
+        let at = self.kept.partition_point(|(kept, _, _, kept_added)| {
+            let by_time = if newest {
+                added.cmp(kept_added)
+            } else {
+                std::cmp::Ordering::Equal
+            };
+            by_time.then_with(|| natural_name_order(kept, name)).is_lt()
+        });
         if at >= FOLDER_PREVIEW_LIMIT {
             return;
         }
-        self.0.insert(at, (name.to_string(), path(), kind));
-        self.0.truncate(FOLDER_PREVIEW_LIMIT);
+        self.kept
+            .insert(at, (name.to_string(), path(), kind, added));
+        self.kept.truncate(FOLDER_PREVIEW_LIMIT);
     }
 
     /// Stat the kept files. One that vanished or turned into something else is left out.
     fn into_entries(self) -> Vec<FileEntry> {
-        self.0
+        self.kept
             .into_iter()
-            .filter_map(|(name, path, kind)| {
+            .filter_map(|(name, path, kind, _)| {
                 let metadata = fs::symlink_metadata(&path).ok()?;
                 metadata.is_file().then(|| FileEntry {
                     size: metadata.len(),
@@ -329,6 +355,28 @@ impl PreviewPicks {
                 })
             })
             .collect()
+    }
+}
+
+/// When the file arrived in its folder, as near as the platform can tell, in nanoseconds. On
+/// Unix this is the inode change time: set when the file is created, copied or moved in (and also
+/// when it is rewritten, renamed or its permissions change). Elsewhere it is the later of the
+/// creation and modification times, which a move within one volume keeps (a porting gap: see
+/// docs/progress.md).
+fn added_ns(metadata: &Metadata) -> i128 {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        i128::from(metadata.ctime()) * 1_000_000_000 + i128::from(metadata.ctime_nsec())
+    }
+    #[cfg(not(unix))]
+    {
+        let nanos = |time: std::io::Result<std::time::SystemTime>| {
+            time.ok()
+                .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
+                .map_or(0, |duration| duration.as_nanos() as i128)
+        };
+        nanos(metadata.created()).max(nanos(metadata.modified()))
     }
 }
 
@@ -412,11 +460,8 @@ mod tests {
         let summary = summarize_folder(root).expect("summary");
 
         assert_eq!((summary.folders, summary.images), (2, 2));
-        let previews: Vec<_> = summary
-            .previews
-            .iter()
-            .map(|file| file.name.as_str())
-            .collect();
+        let mut previews = preview_names(&summary);
+        previews.sort();
         assert_eq!(previews, ["a.jpg", "b.PNG"]);
         assert_eq!(
             summary.images as usize,
@@ -427,8 +472,13 @@ mod tests {
         );
     }
 
+    /// Long enough that two files get different change times on any filesystem clock.
+    fn tick() {
+        std::thread::sleep(std::time::Duration::from_millis(30));
+    }
+
     #[test]
-    fn previews_are_the_first_photos_in_natural_name_order() {
+    fn previews_are_the_newest_added_photos_first() {
         let temp = tempfile::tempdir().expect("tempdir");
         let root = temp.path();
         for name in [
@@ -437,26 +487,46 @@ mod tests {
             "IMG1.png",
             "img3.webp",
             "img20.jpg",
-            "a.mp4",
         ] {
             write_file(root, name, b"bytes");
+            tick();
         }
+        write_file(root, "a.mp4", b"bytes");
 
         let summary = summarize_folder(root).expect("summary");
 
         assert_eq!(summary.images, 6);
-        let names: Vec<_> = summary
-            .previews
-            .iter()
-            .map(|file| file.name.as_str())
-            .collect();
-        assert_eq!(names, ["IMG1.png", "img2.jpg", "img3.webp"]);
+        assert_eq!(
+            preview_names(&summary),
+            ["img20.jpg", "img3.webp", "IMG1.png"]
+        );
         let canonical = root.canonicalize().expect("canonical");
         let first = &summary.previews[0];
-        assert_eq!(first.path, canonical.join("IMG1.png"));
-        assert_eq!(first.kind, MediaKind::Png);
+        assert_eq!(first.path, canonical.join("img20.jpg"));
+        assert_eq!(first.kind, MediaKind::Jpeg);
         assert_eq!(first.size, 5);
         assert!(first.modified_at_ms > 0);
+
+        // Moved in from elsewhere: it keeps its old date, but it has just arrived.
+        let elsewhere = tempfile::tempdir_in(root.parent().expect("parent")).expect("elsewhere");
+        write_file(elsewhere.path(), "old.jpg", b"bytes");
+        tick();
+        fs::rename(elsewhere.path().join("old.jpg"), root.join("old.jpg")).expect("move in");
+        let summary = summarize_folder(root).expect("summary");
+        assert_eq!(
+            preview_names(&summary),
+            ["old.jpg", "img20.jpg", "img3.webp"]
+        );
+    }
+
+    #[test]
+    fn previews_added_at_the_same_moment_go_by_name() {
+        let mut picks = PreviewPicks::newest();
+        for name in ["img10.jpg", "img2.jpg", "IMG1.png", "img3.webp"] {
+            picks.offer(name, MediaKind::Jpeg, 7, || PathBuf::from(name));
+        }
+        let names: Vec<_> = picks.kept.iter().map(|(name, ..)| name.as_str()).collect();
+        assert_eq!(names, ["IMG1.png", "img2.jpg", "img3.webp"]);
     }
 
     #[test]

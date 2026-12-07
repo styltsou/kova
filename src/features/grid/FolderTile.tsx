@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { CSSProperties, MouseEvent } from "react";
+import { useDragStore, useIsDropTarget } from "@/features/drag/drag-store";
 import { useFolderSummary } from "@/hooks/use-folder-summary";
 import { formatCount } from "@/lib/format";
 import { thumbnailBucket, thumbnailUrl } from "@/lib/urls";
@@ -66,6 +67,11 @@ const FANS: Record<number, readonly PrintPlace[]> = {
   ],
 };
 
+/** The left edge of a print standing in the middle of the folder, in percent of the tile. */
+const FAN_CENTRE = 27;
+/** How far prints part for a drop: percent of their own width per percent they stand off centre. */
+const SPREAD = 0.7;
+
 /** A print is about this share of the tile on its longer side; picks the thumbnail bucket. */
 const PRINT_SHARE = 0.5;
 
@@ -78,6 +84,7 @@ export function FolderTile({
   focused,
   onClick,
 }: FolderTileProps) {
+  const dropTarget = useIsDropTarget(entry.path, "grid");
   const summaryQuery = useFolderSummary(entry.path);
   const summary = summaryQuery.data;
   // A preview whose file is gone (deleted or moved outside Kova, which the open folder's watcher
@@ -98,12 +105,15 @@ export function FolderTile({
   const fan = FANS[previews.length] ?? [];
   const empty = summary !== undefined && summary.imageCount === 0 && summary.folderCount === 0;
   // Quiet, not hidden. A selected folder is shown at full strength like any other.
-  const dimmed = empty && !selected;
+  const dimmed = empty && !selected && !dropTarget;
 
   return (
     <button
       type="button"
       data-gallery-index={index}
+      data-drop-folder={entry.path}
+      data-drop-zone="grid"
+      data-drop-active={dropTarget || undefined}
       tabIndex={focused ? 0 : -1}
       aria-pressed={selected}
       aria-label={`Folder ${entry.name}`}
@@ -151,6 +161,8 @@ export function FolderTile({
                   top: `${place.top}%`,
                   zIndex: 10 - slot,
                   "--tilt": `${place.tilt}deg`,
+                  // Away from the middle of the folder, when they part for a drop.
+                  "--spread": `${(place.left - FAN_CENTRE) * SPREAD}%`,
                   "--lift": `${place.lift}%`,
                   "--delay": `${place.delay}ms`,
                 } as CSSProperties
@@ -159,10 +171,11 @@ export function FolderTile({
           );
         })}
 
-        {/* The glass front: the lower half of each print shows through it, blurred. */}
+        {/* The glass front: the lower part of each print shows through it, blurred. */}
         <span
+          data-testid="folder-front"
           className={cn(
-            "absolute inset-x-0 bottom-0 z-20 flex h-[52%] flex-col justify-end rounded-[5cqw] px-[7cqw] pb-[6cqw]",
+            "absolute inset-x-0 bottom-0 z-20 flex h-[58%] flex-col justify-end rounded-[5cqw] px-[7cqw] pb-[6cqw]",
             // Clearer at the top, where the prints show through; calmer behind the text.
             "bg-linear-to-b from-background/50 to-background/80 to-70% backdrop-blur-[6px] backdrop-saturate-150",
             "shadow-[inset_0_1px_0_rgb(255_255_255/0.7),inset_0_0_0_1px_rgb(0_0_0/0.06),0_-1px_4px_rgb(0_0_0/0.06)]",
@@ -178,10 +191,10 @@ export function FolderTile({
         </span>
       </span>
 
-      {selected ? (
+      {selected || dropTarget ? (
         <svg
           aria-hidden="true"
-          data-testid="folder-selected-outline"
+          data-testid={selected ? "folder-selected-outline" : "folder-drop-outline"}
           viewBox="0 0 100 100"
           preserveAspectRatio="none"
           className="pointer-events-none absolute inset-0 z-30 size-full overflow-visible fill-none stroke-kova-accent stroke-2"
@@ -212,6 +225,8 @@ function Print({
   onFailed: (path: string) => void;
 }) {
   const src = thumbnailUrl(entry.path, entry.modifiedAtMs, thumbnailBucket(bucketSize));
+  // A photo just moved here brings the thumbnail it had, shown until this one has loaded.
+  const carried = useDragStore((state) => state.carried[entry.path]);
   const [status, setStatus] = useState<{ src: string; value: "loaded" | "failed" } | null>(null);
   const loaded = status?.src === src && status.value === "loaded";
   const failed = status?.src === src && status.value === "failed";
@@ -255,9 +270,21 @@ function Print({
         "[transition:opacity_200ms_var(--ease-out),transform_180ms_ease]",
         "motion-safe:group-hover:[transform:translateY(calc(var(--lift)*-1))_rotate(var(--tilt))]",
         "motion-safe:group-hover:[transition:opacity_200ms_var(--ease-out),transform_240ms_ease_var(--delay)]",
-        loaded ? "opacity-100" : "opacity-0",
+        // A photo held over the folder: the prints part, rising and fanning out a little more, to
+        // make room for it. The glass front stays still.
+        "motion-safe:group-data-[drop-active]:[transform:translate(var(--spread),calc(var(--lift)*-1.4))_rotate(calc(var(--tilt)*1.6))]",
+        "motion-safe:group-data-[drop-active]:[transition:opacity_200ms_var(--ease-out),transform_200ms_var(--ease-out)_var(--delay)]",
+        loaded || carried ? "opacity-100" : "opacity-0",
       )}
     >
+      {carried && !loaded ? (
+        <img
+          src={carried}
+          alt=""
+          draggable={false}
+          className="absolute inset-0 size-full rounded-[3cqw] object-cover"
+        />
+      ) : null}
       <img
         key={imgSrc}
         ref={imgRef}
@@ -268,7 +295,10 @@ function Print({
         loading="lazy"
         onLoad={() => setStatus({ src, value: "loaded" })}
         onError={handleError}
-        className="size-full rounded-[3cqw] object-cover"
+        className={cn(
+          "relative size-full rounded-[3cqw] object-cover",
+          carried && !loaded && "opacity-0",
+        )}
       />
     </span>
   );

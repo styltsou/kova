@@ -35,6 +35,16 @@ and column count, or the photo zoom when the viewer is open.
 - [ ] On each platform, verify that two-finger scrolling works normally and window chrome stays
       at a fixed scale. Do not treat Linux test results as cross-platform validation.
 
+Drag to move (2026-12-07):
+
+- [ ] Linux: the human checks dragging a photo onto folder cards and sidebar rows in the native
+      window (ghost, opening front, instant card update, Undo). Automated checks pass.
+- [ ] Windows and macOS: folder cards order their previews by the later of creation and
+      modification time, which a move within one volume keeps, so a moved photo does not come to
+      the front. Find a real "arrived" time (macOS `kMDItemDateAdded`; on Windows perhaps the NTFS
+      change time) in `gallery_core::scan::added_ns`.
+- [ ] Windows and macOS: pointer-event dragging and the `grabbing` cursor in WebView2 / WKWebView.
+
 Video (see `docs/proposals/video.md` §5). Each OS has its own frame backend and its own webview
 codecs, so each needs its own run:
 
