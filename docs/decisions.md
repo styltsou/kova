@@ -1018,3 +1018,17 @@ Glade) for the list and its keyboard behaviour; Kova ranks and filters itself. P
 from the existing `search_photos` command with no folder, so the palette shares the folder
 search's request counter (Rust drops older requests). Filename search would need Rust work and is
 not included.
+
+## 2026-12-09 — Palette: name search and close-match floor instead of chips and RRF
+
+Approved by the human. The Folders/Photos chips (2026-12-08) were removed: they only hid one
+section. Search now combines name and meaning without a mode. Reciprocal rank fusion was considered
+and rejected: names and meaning rarely rank the same photos, and RRF ignores scores, so a certain
+name match and a weak guess by meaning would weigh the same. Instead the results come in fixed
+groups (strong names, close meaning, other names, loose meaning only when nothing else), and the
+close-match floor decides which meaning results count, so a filename-like query shows names and a
+descriptive one shows meaning. The floor is a field of each model in the catalog
+(`ModelSpec::close_match_floor`), because scores mean different things per model (SigLIP 2 now,
+EmbeddingGemma 2 later); a floor on the raw score is equivalent to one on SigLIP's calibrated
+probability, which is monotonic in it. Name search reads the catalog's file list in memory
+(`retrieval::names`), so it needs no model and works before setup finishes.

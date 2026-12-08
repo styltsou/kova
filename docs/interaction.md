@@ -183,20 +183,31 @@ search.
 - **Ctrl+K** or **Ctrl+P** opens and closes it, from the grid or the viewer. Not while editing, or
   while Settings, the search setup or a folder dialog is open. While it is open it owns the
   keyboard. There is no title bar button or menu entry. Escape closes it.
-- A glass panel (42rem wide) near the top over a dimmed, blurred window. No open or close
-  animation.
+- Two cards (42rem wide) near the top over a dimmed, blurred window, both with a glass edge
+  (decided 2026-12-08): the search field on its own, and below it the results with rounded bottom
+  corners and a thin bottom border over a faintly tinted footer. No open or close animation.
+- The search field (2026-12-09): 17px text, lifted 1px so lowercase sits level with the 20px search
+  icon, which is muted while the field is empty and takes the text colour once something is typed
+  (as in folder search); it turns into a spinner while photos are being searched; Esc is a large
+  keycap.
 - Two tabs: **Search** (opens first) and **Actions**. **Tab** switches; **Backspace** on an empty
   field goes back.
 - **Search is a grid** four columns wide (decided 2026-12-08): one row of folder cards, as drawn
   in the gallery (pinned ones marked), then up to three rows of photo thumbnails without names.
   Cards and thumbnails are square. The panel is only tall enough for the folders, two rows of
-  photos and a third of the next; the rest scrolls. The footer holds only key hints.
+  photos and a sliver of the next; the rest scrolls. The footer holds only key hints.
 - **Search, empty:** pinned then recent folders (the places when there are neither), and **Recent
   photos**.
-- **Search, typing:** the folders whose name matches (pins, recents, places, the current folder's
-  subfolders), at once; and, after a 300 ms pause, matching photos from all searchable folders,
-  with placeholders until the first answer. Before photo search is set up, one row offers to set
-  it up. There is no filename search.
+- **Search, typing** (name search and ranking decided 2026-12-09; no mode to choose): one row of
+  folders whose name matches, the known ones first (pins, recents, places, the current folder's
+  subfolders), then any folder inside a searchable folder. Then one list of photos (no heading,
+  2026-12-09; only a note while photos are still being prepared) in this order: names that match strongly (the whole name, its start, or a word in it;
+  at once, no model needed), photos close in meaning (after a 300 ms pause, only those that reach
+  the model's own close-match floor), then names that contain the text anywhere else. A photo is
+  listed once. When none of these turn up, the four best meaning results show as **Similar photos**.
+  Name search covers the searchable folders only, and not videos yet (the search catalog skips
+  them). The floor is provisional until calibrated on real libraries. Before photo search is set
+  up, one row offers to set it up.
 - **Keys:** Up and Down keep the column. Left and Right step through the grid while the text
   cursor is at the end of the field; Left on the first item moves the cursor. Enter opens a
   folder, or a photo in the viewer over its folder.

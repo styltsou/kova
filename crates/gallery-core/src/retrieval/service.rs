@@ -30,6 +30,7 @@ use super::folders::{AddOutcome, SearchFolder, SearchFolders};
 use super::index::{Control, ForegroundGate, LEASE_TTL, PassProgress, PassReport, run_pass};
 use super::install::{self, Fetcher, InstallState, Progress};
 use super::models::ModelSpec;
+use super::names::{NameIndex, NameResults};
 use super::reconcile::{prune_unlisted, refresh_paths};
 use super::search::{
     self, Coverage, MAX_RESULTS, Scope, SearchIndex, Snapshot, coverage, plan_scope, resolve_scope,
@@ -111,6 +112,8 @@ struct Reader {
     data_version: i64,
     index: Option<Arc<SearchIndex>>,
     generation: u64,
+    /// The name list and the catalog version it was built from.
+    names: Option<(i64, Arc<NameIndex>)>,
 }
 
 struct Shared {
@@ -309,8 +312,13 @@ impl SearchService {
             return Err(CoreError::Cancelled);
         }
         self.with_index(|catalog, index, profile| {
-            let (hits, stale_skipped, validation_exhausted) =
-                search::search(index, &query, &prefixes, limit);
+            let (hits, stale_skipped, validation_exhausted) = search::search(
+                index,
+                &query,
+                &prefixes,
+                limit,
+                shared.config.model.close_match_floor,
+            );
             Ok(Snapshot {
                 request,
                 query: text,
@@ -321,6 +329,40 @@ impl SearchService {
                 coverage: coverage(catalog, profile, &prefixes, kind, involved)?,
             })
         })
+    }
+
+    /// Photos and folders whose name matches `text`, across every searchable folder (see
+    /// [`super::names`]). Needs no model, so it works before setup finishes and answers at once.
+    /// With no searchable folder there is nothing to search, and nothing is found.
+    pub fn find_names(&self, text: &str, limit: usize) -> CoreResult<NameResults> {
+        let folders = SearchFolders::load(&self.shared.config.folders)?;
+        let (prefixes, _, _) = plan_scope(&Scope::All, &folders);
+        if prefixes.is_empty() || text.trim().is_empty() {
+            return Ok(NameResults::default());
+        }
+        let mut reader = self
+            .shared
+            .reader
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let catalog = match reader.catalog.take() {
+            Some(catalog) => catalog,
+            None => Catalog::open(&self.shared.config.catalog)?,
+        };
+        let names = (|| -> CoreResult<Arc<NameIndex>> {
+            let version = catalog.data_version()?;
+            match &reader.names {
+                Some((built, names)) if *built == version => Ok(Arc::clone(names)),
+                _ => {
+                    let names = Arc::new(NameIndex::load(&catalog)?);
+                    reader.names = Some((version, Arc::clone(&names)));
+                    Ok(names)
+                }
+            }
+        })();
+        reader.catalog = Some(catalog);
+        drop(reader);
+        Ok(names?.find(text, &prefixes, limit))
     }
 
     /// Withdraw request `request` and every older one: a query still waiting for the model is

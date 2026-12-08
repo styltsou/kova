@@ -82,6 +82,31 @@ export interface SearchHit {
   modifiedAtMs: number;
   kind: MediaKind;
   score: number;
+  /** The score reaches the active model's close-match floor. */
+  close: boolean;
+}
+
+/** A folder whose name matches; `strong`: the whole name, its start, or a word in it. */
+export interface NameFolderHit {
+  path: string;
+  name: string;
+  strong: boolean;
+}
+
+/** A photo whose name matches; `strong` as for folders. */
+export interface NameFileHit {
+  path: string;
+  name: string;
+  size: number;
+  modifiedAtMs: number;
+  kind: MediaKind;
+  strong: boolean;
+}
+
+/** Best match first. */
+export interface NameResults {
+  folders: NameFolderHit[];
+  files: NameFileHit[];
 }
 
 export interface SearchResults {

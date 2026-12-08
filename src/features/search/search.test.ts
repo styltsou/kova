@@ -72,6 +72,7 @@ describe("search wording", () => {
         modifiedAtMs: 1,
         kind: "jpeg" as const,
         score: 0.2,
+        close: true,
       },
       {
         path: "/p/clip.mp4",
@@ -80,6 +81,7 @@ describe("search wording", () => {
         modifiedAtMs: 1,
         kind: "mp4" as const,
         score: 0.1,
+        close: true,
       },
     ];
     expect(searchItems(hits, true).map((item) => item.kind === "image" && item.folder)).toEqual([

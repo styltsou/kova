@@ -150,6 +150,10 @@ pub struct Hit {
     pub file_id: i64,
     /// Higher is closer. Not a probability; only the order means anything.
     pub score: f32,
+    /// The score reaches the model's [`ModelSpec::close_match_floor`].
+    ///
+    /// [`ModelSpec::close_match_floor`]: super::models::ModelSpec::close_match_floor
+    pub close: bool,
     pub size: u64,
     pub modified_ms: u64,
 }
@@ -393,6 +397,7 @@ pub fn search(
     query: &[f32],
     prefixes: &[Vec<u8>],
     limit: usize,
+    close_match_floor: f32,
 ) -> (Vec<Hit>, u32, bool) {
     let limit = limit.clamp(1, MAX_RESULTS);
     if query.len() != index.dims {
@@ -416,6 +421,7 @@ pub fn search(
                 path,
                 file_id: entry.file_id,
                 score: *score,
+                close: *score >= close_match_floor,
                 size: entry.size,
                 modified_ms: (entry.mtime_ns.max(0) / 1_000_000) as u64,
             });

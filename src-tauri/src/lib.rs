@@ -93,6 +93,7 @@ pub fn run() {
             commands::video_base_url,
             search::search_status,
             search::search_photos,
+            search::search_names,
             search::cancel_search,
             search::search_add_folder,
             search::search_remove_folder,

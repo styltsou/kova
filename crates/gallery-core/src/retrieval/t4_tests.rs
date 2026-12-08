@@ -39,6 +39,7 @@ fn spec_with(files: &[(&'static str, Vec<u8>)], revision: &'static str) -> &'sta
         revision,
         artifacts: Box::leak(artifacts.into_boxed_slice()),
         dims: 4,
+        close_match_floor: 0.99,
         profile_key: "fake@1/pre1",
         license: "none",
         attribution: "test",

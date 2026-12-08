@@ -22,6 +22,7 @@ import {
   searchAddFolder,
   searchInstallModel,
   searchPhotos,
+  searchNames,
   searchSetPaused,
   searchStatus,
   specialDirs,
@@ -181,6 +182,7 @@ const searchData = vi.hoisted(() => {
     modifiedAtMs,
     kind: name.endsWith(".png") ? ("png" as const) : ("jpeg" as const),
     score,
+    close: score >= 0.08,
   });
   return {
     coverage,
@@ -336,6 +338,7 @@ vi.mock("@/lib/bindings", async (importOriginal) => {
     // Photo search is not set up unless a test says otherwise.
     searchStatus: vi.fn(async () => searchData.status(false)),
     searchPhotos: vi.fn(async () => searchData.results(1, "beach")),
+    searchNames: vi.fn(async () => ({ folders: [], files: [] })),
     cancelSearch: vi.fn(async () => undefined),
     searchAddFolder: vi.fn(async (path: string) => ({ kind: "added", path, covers: [] })),
     searchRemoveFolder: vi.fn(async () => true),
@@ -3090,6 +3093,8 @@ describe("command palette (docs/interaction.md)", () => {
       searchData.results(request, query),
     );
     vi.mocked(searchPhotos).mockClear();
+    vi.mocked(searchNames).mockReset();
+    vi.mocked(searchNames).mockResolvedValue({ folders: [], files: [] });
     vi.mocked(trashImages).mockClear();
   });
 
@@ -3200,6 +3205,45 @@ describe("command palette (docs/interaction.md)", () => {
     await user.click(await screen.findByRole("option", { name: /Move to Trash/ }));
     await waitFor(() => expect(trashImages).toHaveBeenCalledWith([`${data.pictures}/beach.jpg`]));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("lists strong name matches first, then close photos by meaning, without repeats", async () => {
+    vi.mocked(searchNames).mockResolvedValue({
+      folders: [],
+      files: [
+        {
+          path: `${data.pictures}/IMG_10.jpg`,
+          name: "IMG_10.jpg",
+          size: 100,
+          modifiedAtMs: 1_000,
+          kind: "jpeg",
+          strong: true,
+        },
+      ],
+    });
+    const { user, dialog } = await openPalette();
+    await user.keyboard("img");
+
+    const beach = await within(dialog).findByRole("option", { name: "beach.jpg" });
+    // One list, without a heading.
+    expect(within(dialog).queryByText("Photos")).toBeNull();
+    const options = within(beach.closest<HTMLElement>("[cmdk-group]") ?? beach)
+      .getAllByRole("option")
+      .map((option) => option.getAttribute("aria-label"));
+    // IMG_10.jpg also came back by meaning; it is listed once, first, for its name.
+    expect(options).toEqual(["IMG_10.jpg", "beach.jpg", "shot.png"]);
+    expect(searchNames).toHaveBeenCalledWith("img", 24);
+  });
+
+  it("shows only loose matches when nothing matches by name or closely by meaning", async () => {
+    vi.mocked(searchPhotos).mockImplementation(async (request: number, query: string) => {
+      const results = searchData.results(request, query);
+      return { ...results, hits: results.hits.map((hit) => ({ ...hit, close: false })) };
+    });
+    const { user, dialog } = await openPalette();
+    await user.keyboard("zzzz");
+    expect(await within(dialog).findByText("Similar photos")).toBeInTheDocument();
+    expect(within(dialog).getByRole("option", { name: "beach.jpg" })).toBeInTheDocument();
   });
 
   it("offers Move to Trash for a selection of folders only", async () => {

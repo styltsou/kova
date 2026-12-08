@@ -12,8 +12,8 @@ use std::time::{Duration, Instant};
 
 use gallery_core::retrieval::models::SIGLIP2_BASE;
 use gallery_core::retrieval::{
-    AddOutcome, Coverage, CoverageKind, FolderState, Hit, InstallState, Phase, Progress, Runtime,
-    SearchService, ServiceConfig, Snapshot, Stage, Status,
+    AddOutcome, Coverage, CoverageKind, FolderState, Hit, InstallState, NameResults, Phase,
+    Progress, Runtime, SearchService, ServiceConfig, Snapshot, Stage, Status,
 };
 use gallery_core::{CoreError, MediaKind};
 use serde::Serialize;
@@ -301,6 +301,8 @@ pub struct SearchHitDto {
     pub modified_at_ms: u64,
     pub kind: &'static str,
     pub score: f32,
+    /// The score reaches the active model's close-match floor.
+    pub close: bool,
 }
 
 fn hit_dto(hit: Hit) -> Option<SearchHitDto> {
@@ -314,7 +316,68 @@ fn hit_dto(hit: Hit) -> Option<SearchHitDto> {
         modified_at_ms: hit.modified_ms,
         kind: kind_str(kind),
         score: hit.score,
+        close: hit.close,
     })
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NameHitDto {
+    pub path: String,
+    pub name: String,
+    /// The whole name, its start, or a word in it: ranked above photos found by meaning.
+    pub strong: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NameFileDto {
+    pub path: String,
+    pub name: String,
+    pub size: u64,
+    pub modified_at_ms: u64,
+    pub kind: &'static str,
+    pub strong: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NameResultsDto {
+    pub folders: Vec<NameHitDto>,
+    pub files: Vec<NameFileDto>,
+}
+
+impl From<NameResults> for NameResultsDto {
+    fn from(results: NameResults) -> Self {
+        Self {
+            folders: results
+                .folders
+                .into_iter()
+                .filter_map(|hit| {
+                    Some(NameHitDto {
+                        name: hit.path.file_name()?.to_str()?.to_owned(),
+                        path: hit.path.to_str()?.to_owned(),
+                        strong: hit.grade.is_strong(),
+                    })
+                })
+                .collect(),
+            files: results
+                .files
+                .into_iter()
+                .filter_map(|hit| {
+                    let kind = MediaKind::from_extension(hit.path.extension()?.to_str()?)?;
+                    Some(NameFileDto {
+                        name: hit.path.file_name()?.to_str()?.to_owned(),
+                        path: hit.path.to_str()?.to_owned(),
+                        size: hit.size,
+                        modified_at_ms: hit.modified_ms,
+                        kind: kind_str(kind),
+                        strong: hit.grade.is_strong(),
+                    })
+                })
+                .collect(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -485,6 +548,17 @@ pub async fn search_photos(
             .map(SearchResultsDto::from)
     })
     .await
+}
+
+/// Photos and folders by name across every searchable folder. Needs no model; answers at once.
+#[tauri::command]
+pub async fn search_names(
+    state: State<'_, SearchState>,
+    query: String,
+    limit: usize,
+) -> ApiResult<NameResultsDto> {
+    let service = state.require()?;
+    blocking(move || service.find_names(&query, limit).map(NameResultsDto::from)).await
 }
 
 /// Withdraw a search (and every older one) the page no longer wants.

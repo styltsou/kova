@@ -13,6 +13,22 @@ Last updated: 2026-12-08
 list what is still unverified. **Do not begin M4 (polish) without approval.** The human is
 collecting UI/UX issues from a hands-on review.
 
+## Palette name search and match floor (2026-12-09, approved by the human)
+
+Step 1 of 3: name search and ranking. Step 2 calibrates the floor on a real library (a read-only
+query run the human scores); step 3 sets it.
+
+- [x] `gallery_core::retrieval::names`: photos and folders by name across searchable folders,
+      graded exact, prefix, word start, contains; rebuilt only when the catalog changes; files
+      that went away are skipped. `SearchService::find_names`, Tauri `search_names`.
+- [x] `ModelSpec::close_match_floor` per model; search hits carry `close`. SigLIP 2's 0.08 is
+      provisional. The folder search view does not use `close` yet.
+- [x] Palette: chips removed; one Photos list (strong names, close meaning, other names), and
+      Similar photos when nothing else turns up. Rust and frontend tests cover grading, scope, stale files, the floor and grouping.
+- [ ] Videos by name: the search catalog skips videos, so adding them needs a catalog change.
+- [ ] Folders without photos of their own anywhere below are not found by name.
+- [ ] Native Linux: check speed of name search on a large library and the grouping by eye.
+
 ## Instant sidebar hiding in the viewer (2026-12-08, requested by the human)
 
 - [x] Opening a photo or video instantly collapses the full-height sidebar and moves the history

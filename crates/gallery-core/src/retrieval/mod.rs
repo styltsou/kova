@@ -13,6 +13,7 @@ pub mod identify;
 pub mod index;
 pub mod install;
 pub mod models;
+pub mod names;
 pub mod pathkey;
 pub mod reconcile;
 pub mod search;
@@ -34,6 +35,7 @@ pub use identify::{HashOutcome, IdentifyReport, hash_file, identify_pending};
 pub use index::{Control, ForegroundGate, PassProgress, PassReport, Stage, run_pass};
 pub use install::{Fetcher, InstallState, Phase, Progress, Response};
 pub use models::{MODELS, ModelSpec};
+pub use names::{NameHit, NameMatch, NameResults};
 pub use reconcile::{
     FolderCheck, ReconcileReport, check_folders, prune_unlisted, reconcile_root, refresh_paths,
 };

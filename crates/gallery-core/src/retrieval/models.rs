@@ -21,7 +21,7 @@ pub struct Artifact {
     pub blake3: &'static str,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ModelSpec {
     /// Stable id, used for folder names and settings.
     pub id: &'static str,
@@ -34,6 +34,11 @@ pub struct ModelSpec {
     pub revision: &'static str,
     pub artifacts: &'static [Artifact],
     pub dims: usize,
+    /// The lowest score (dot product of unit vectors) that counts as a close match for this
+    /// model. Scores mean different things for each model, so every entry carries its own; a
+    /// result below it is shown only as a loose match. Calibrated on real libraries (palette
+    /// search, step 2); until then a provisional value.
+    pub close_match_floor: f32,
     /// Everything that makes two vectors comparable. A different key is a different index.
     pub profile_key: &'static str,
     pub license: &'static str,
@@ -78,6 +83,9 @@ pub const SIGLIP2_BASE: ModelSpec = ModelSpec {
         },
     ],
     dims: 768,
+    // Provisional, not yet calibrated: SigLIP 2 scores for a matching photo usually sit above
+    // about 0.1 and unrelated ones near 0.
+    close_match_floor: 0.08,
     // model @ revision / weights / preprocessing version
     profile_key: "siglip2-base-224@dedd1e3/q8/pre1",
     license: "Apache-2.0",

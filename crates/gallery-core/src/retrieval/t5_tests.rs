@@ -315,3 +315,69 @@ fn a_paused_folder_stays_searchable() {
     assert!(service.folders().unwrap()[0].paused);
     service.shutdown();
 }
+
+#[test]
+fn names_are_found_across_searchable_folders_best_match_first() {
+    let w = super::t4_tests::world(2, Duration::from_secs(60));
+    let trips = w.photos.join("Beach trips");
+    fs::create_dir(&trips).unwrap();
+    for name in [
+        "beach.png",
+        "2019-beach.png",
+        "beachball.png",
+        "seabeach.png",
+    ] {
+        photo(&trips, name, [10, 20, 30], 8);
+    }
+    let service = w.start();
+    service.request_pass();
+    wait_for(&service, "the first pass", |s| s.last_pass.is_some());
+
+    let found = service.find_names("Beach", 10).unwrap();
+    let files: Vec<(String, super::NameMatch)> = found
+        .files
+        .iter()
+        .map(|h| {
+            (
+                h.path.file_name().unwrap().to_string_lossy().into_owned(),
+                h.grade,
+            )
+        })
+        .collect();
+    use super::NameMatch::*;
+    assert_eq!(
+        files,
+        vec![
+            ("beach.png".into(), Exact),
+            ("beachball.png".into(), Prefix),
+            ("2019-beach.png".into(), WordStart),
+            ("seabeach.png".into(), Contains),
+        ]
+    );
+    assert_eq!(found.folders.len(), 1);
+    assert_eq!(found.folders[0].path, trips.canonicalize().unwrap());
+    assert_eq!(found.folders[0].grade, Prefix);
+
+    // A file that went away is not offered.
+    fs::remove_file(trips.join("beach.png")).unwrap();
+    let again = service.find_names("beach", 10).unwrap();
+    assert_eq!(again.files.len(), 3);
+
+    // No match, and an empty query, find nothing.
+    assert!(service.find_names("zebra", 10).unwrap().files.is_empty());
+    assert_eq!(
+        service.find_names("  ", 10).unwrap(),
+        super::NameResults::default()
+    );
+    service.shutdown();
+}
+
+#[test]
+fn only_scores_that_reach_the_model_floor_are_close() {
+    let (_w, service) = indexed(5);
+    let result = service.search(1, "rgb 30 50 90", None, 5).unwrap();
+    assert!(result.hits[0].close, "the exact colour is a close match");
+    assert!(result.hits.iter().all(|h| h.close == (h.score >= 0.99)));
+    assert!(result.hits.iter().any(|h| !h.close), "{:?}", result.hits);
+    service.shutdown();
+}

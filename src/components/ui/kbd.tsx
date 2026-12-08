@@ -1,12 +1,18 @@
 import * as React from "react";
 import { cn } from "cn";
 
-function Kbd({ className, ...props }: React.ComponentProps<"kbd">) {
+function Kbd({
+  className,
+  size = "default",
+  ...props
+}: React.ComponentProps<"kbd"> & { size?: "default" | "lg" }) {
   return (
     <kbd
       data-slot="kbd"
+      data-size={size}
       className={cn(
         "pointer-events-none inline-flex h-5 w-fit min-w-5 items-center justify-center gap-1 rounded-sm bg-foreground/[0.08] px-1 font-sans text-[11px] font-medium text-muted-foreground select-none",
+        size === "lg" && "h-6 min-w-6 rounded-md px-1.5 text-xs",
         className,
       )}
       {...props}

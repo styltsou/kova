@@ -27,6 +27,7 @@ import type {
   InstallProgress,
   SearchActivity,
   SearchResults,
+  NameResults,
   SearchStatus,
 } from "@/types/search";
 
@@ -192,6 +193,11 @@ export function searchPhotos(
   limit: number,
 ): Promise<SearchResults> {
   return invoke<SearchResults>("search_photos", { request, query, folder, limit });
+}
+
+/** Photos and folders by name across every searchable folder, best match first. No model. */
+export function searchNames(query: string, limit: number): Promise<NameResults> {
+  return invoke<NameResults>("search_names", { query, limit });
 }
 
 /** Withdraw search `request` and every older one. */
