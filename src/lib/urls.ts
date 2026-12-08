@@ -1,4 +1,4 @@
-const BUCKET_SMALL = 256;
+export const BUCKET_SMALL = 256;
 const BUCKET_LARGE = 512;
 
 export type ThumbnailBucket = typeof BUCKET_SMALL | typeof BUCKET_LARGE;

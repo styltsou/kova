@@ -3,6 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { itemPath, type GalleryItem } from "@/features/grid/items";
 import { useEditStore } from "@/features/edit/edit-store";
 import { useFolderActionStore } from "@/features/folders/folder-action-store";
+import { usePaletteStore } from "@/features/palette/palette-store";
 import { openSearch } from "@/features/search/open-search";
 import { resultsShown, useSearchStore } from "@/features/search/search-store";
 import { undoLastAction } from "@/features/trash/actions";
@@ -25,6 +26,25 @@ export function useAppShortcuts({ items, onOpenFolder }: AppShortcutOptions): vo
     const handleKeyDown = (event: KeyboardEvent) => {
       if (useFolderActionStore.getState().request) return;
       const store = useUIStore.getState();
+
+      // Command palette: Ctrl+K or Ctrl+P, in the grid and the viewer. While it is open it owns
+      // the keyboard. Edit mode, Settings and the search setup keep their keys.
+      const palette = usePaletteStore.getState();
+      if (
+        (event.ctrlKey || event.metaKey) &&
+        !event.shiftKey &&
+        !event.altKey &&
+        (event.key.toLowerCase() === "k" || event.key.toLowerCase() === "p")
+      ) {
+        event.preventDefault();
+        const busy =
+          store.settingsOpen ||
+          useSearchStore.getState().setupOpen ||
+          useEditStore.getState().session !== null;
+        if (!event.repeat && (palette.open || !busy)) palette.setOpen(!palette.open);
+        return;
+      }
+      if (palette.open) return;
       const modifier = event.ctrlKey || event.metaKey;
       const key = event.key.toLowerCase();
 

@@ -22,6 +22,7 @@ import { GalleryFolderMenu } from "@/features/folders/FolderContextMenu";
 import { useToastStore } from "@/features/trash/toast-store";
 import { WindowResizeHandles } from "@/components/shared/window-resize-handles";
 import { GalleryView } from "@/features/grid/GalleryView";
+import { CommandPalette } from "@/features/palette/CommandPalette";
 import { SearchBar, SearchResultsView, searchItems } from "@/features/search/SearchView";
 import { SetupDialog } from "@/features/search/SetupDialog";
 import { resultsShown, useSearchStore } from "@/features/search/search-store";
@@ -390,6 +391,15 @@ export function AppShell() {
         <SettingsDialog />
       </Suspense>
       <SetupDialog />
+      <CommandPalette
+        items={items}
+        subfolders={folderItems.flatMap((item) =>
+          item.kind === "folder" ? [item.entry.path] : [],
+        )}
+        dirs={dirsQuery.data}
+        onOpenFolder={navigateTo}
+        onOpenFolderDialog={openFolderDialog}
+      />
 
       <WindowResizeHandles
         enabled={windowState.resizable && !windowState.maximized && !windowState.fullscreen}

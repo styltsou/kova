@@ -61,6 +61,9 @@ beforeEach(async () => {
   const { INITIAL_SEARCH_STATE, useSearchStore } = await import("@/features/search/search-store");
   const { useInstallStore } = await import("@/features/search/use-search-status");
   useSearchStore.setState({ ...INITIAL_SEARCH_STATE });
+  const { INITIAL_PALETTE_STATE, usePaletteStore } =
+    await import("@/features/palette/palette-store");
+  usePaletteStore.setState({ ...INITIAL_PALETTE_STATE });
   useInstallStore.setState({ progress: null, error: null });
   localStorage.clear();
   useUIStore.setState({ ...INITIAL_UI_STATE });

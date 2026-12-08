@@ -40,6 +40,8 @@ export interface SearchState {
   /** The setup dialog is open. */
   setupOpen: boolean;
   enter: (folder: string) => void;
+  /** The next request number, for a search sent from elsewhere (the command palette). */
+  claimRequest: () => number;
   /** Close the field; `restore` brings back the folder's selection and scroll. */
   leave: (restore?: boolean) => void;
   /** Back to the folder's grid, keeping the field open. */
@@ -143,6 +145,15 @@ export const useSearchStore = create<SearchState>()((set, get) => {
     },
 
     clearResults: () => endResults(true),
+
+    claimRequest: () => {
+      const state = get();
+      const request = state.request + 1;
+      // Rust drops the field's own search for the newer one, so it stops waiting for it.
+      const interrupted = state.phase === "searching";
+      set({ request, ...(interrupted ? { phase: state.results ? "done" : "idle" } : {}) });
+      return request;
+    },
 
     setDraft: (draft) => {
       set({ draft });

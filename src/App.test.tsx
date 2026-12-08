@@ -1066,7 +1066,14 @@ describe("viewer", () => {
       const sidebar = document.getElementById("app-sidebar");
       const shell = screen.getByRole("banner").parentElement;
       const nav = sidebar?.querySelector("nav");
-      const preferences = localStorage.getItem("kova-ui");
+      // Everything saved except recent photos, which viewing adds to.
+      const saved = () => {
+        const { state } = JSON.parse(localStorage.getItem("kova-ui") ?? "{}") as {
+          state: Record<string, unknown>;
+        };
+        return { ...state, recentPhotos: undefined };
+      };
+      const preferences = saved();
 
       // Repeated entry, photo navigation and both close routes keep the same preference.
       for (const closeWithEscape of [true, false]) {
@@ -1094,7 +1101,7 @@ describe("viewer", () => {
           String(!collapsed),
         );
         expect(useUIStore.getState().sidebarCollapsed).toBe(collapsed);
-        expect(localStorage.getItem("kova-ui")).toBe(preferences);
+        expect(saved()).toEqual(preferences);
         if (collapsed) expect(sidebar).toHaveAttribute("inert");
         else expect(sidebar).not.toHaveAttribute("inert");
       }
@@ -3060,6 +3067,158 @@ describe("photo search (docs/interaction.md)", () => {
     expect(within(folders).getByText(data.pictures)).toBeInTheDocument();
     expect(within(dialog).getByRole("button", { name: "Pause" })).toBeInTheDocument();
     expect(within(dialog).getByRole("button", { name: "Remove model…" })).toBeInTheDocument();
+  });
+});
+
+describe("command palette (docs/interaction.md)", () => {
+  beforeEach(() => {
+    vi.mocked(searchStatus).mockImplementation(async () => searchData.status(true));
+    vi.mocked(searchPhotos).mockImplementation(async (request: number, query: string) =>
+      searchData.results(request, query),
+    );
+    vi.mocked(searchPhotos).mockClear();
+    vi.mocked(trashImages).mockClear();
+  });
+
+  async function openPalette() {
+    const user = renderApp();
+    await findHeading("Pictures");
+    await user.keyboard("{Control>}k{/Control}");
+    const dialog = await screen.findByRole("dialog", { name: "Search" });
+    return { user, dialog };
+  }
+
+  it("Ctrl+K and Ctrl+P open and close it", async () => {
+    const { user } = await openPalette();
+    await user.keyboard("{Control>}k{/Control}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await user.keyboard("{Control>}p{/Control}");
+    await screen.findByRole("dialog", { name: "Search" });
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+
+  it("Tab switches to actions and Backspace on an empty field returns", async () => {
+    const { user } = await openPalette();
+    await user.keyboard("{Tab}");
+    const actions = await screen.findByRole("dialog", { name: "Actions" });
+    expect(within(actions).getByRole("option", { name: /New folder/ })).toBeInTheDocument();
+    expect(within(actions).queryByRole("option", { name: /Rotate right/ })).not.toBeInTheDocument();
+    await user.keyboard("{Backspace}");
+    await screen.findByRole("dialog", { name: "Search" });
+  });
+
+  it("finds folders by name and opens the highlighted one", async () => {
+    const { user } = await openPalette();
+    await user.keyboard("screen");
+    await screen.findByRole("option", { name: "Folder Screenshots" });
+    await user.keyboard("{Enter}");
+    await findHeading("Screenshots");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("searches photos in every searchable folder after a pause, and opens one", async () => {
+    const { user, dialog } = await openPalette();
+    await user.keyboard("zzzz");
+    await within(dialog).findByRole("option", { name: "beach.jpg" });
+    expect(searchPhotos).toHaveBeenCalledTimes(1);
+    expect(searchPhotos).toHaveBeenCalledWith(1, "zzzz", null, 12);
+    await user.keyboard("{Enter}");
+    await screen.findByRole("dialog", { name: "Viewing beach.jpg" });
+  });
+
+  it("shows recently opened photos: where a visit started and ended, not what was stepped past", async () => {
+    const user = renderApp();
+    await findHeading("Pictures");
+    await user.click(await screen.findByRole("button", { name: /^beach\.jpg/ }));
+    await screen.findByRole("dialog", { name: "Viewing beach.jpg" });
+    await user.keyboard("{ArrowRight}{ArrowRight}");
+    const last = useUIStore.getState().viewerPath?.split("/").pop() ?? "";
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+    await user.keyboard("{Control>}k{/Control}");
+    const dialog = await screen.findByRole("dialog", { name: "Search" });
+    expect(within(dialog).getByText("Recent photos")).toBeInTheDocument();
+    const names = within(dialog)
+      .getAllByRole("option")
+      .map((option) => option.getAttribute("aria-label") ?? "")
+      .filter((name) => !name.startsWith("Folder "));
+    expect(names).toEqual([last, "beach.jpg"]);
+
+    await user.click(within(dialog).getByRole("option", { name: "beach.jpg" }));
+    await screen.findByRole("dialog", { name: "Viewing beach.jpg" });
+  });
+
+  it("moves through folders and photos as a grid", async () => {
+    const { user, dialog } = await openPalette();
+    await user.keyboard("zzzz");
+    await within(dialog).findByRole("option", { name: "beach.jpg" });
+    const current = () => within(dialog).getByRole("option", { selected: true });
+    expect(current()).toHaveAccessibleName("beach.jpg");
+    await user.keyboard("{ArrowRight}");
+    expect(current()).toHaveAccessibleName("shot.png");
+    // Left on the first item moves the text cursor instead, and then so does Right.
+    await user.keyboard("{ArrowLeft}{ArrowLeft}{ArrowRight}");
+    expect(current()).toHaveAccessibleName("beach.jpg");
+  });
+
+  it("drops a photo moved to the Trash from the recent photos", async () => {
+    const user = renderApp();
+    await findHeading("Pictures");
+    await user.click(await screen.findByRole("button", { name: /^beach\.jpg/ }));
+    await screen.findByRole("dialog", { name: "Viewing beach.jpg" });
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(useUIStore.getState().recentPhotos.map((photo) => photo.name)).toEqual(["beach.jpg"]);
+
+    await user.keyboard("{Control>}");
+    await user.click(screen.getByRole("button", { name: /^beach\.jpg/ }));
+    await user.keyboard("{/Control}{Delete}");
+    await waitFor(() => expect(useUIStore.getState().recentPhotos).toEqual([]));
+  });
+
+  it("offers the selection's actions, and Move to Trash uses the usual pipeline", async () => {
+    const user = renderApp();
+    await findHeading("Pictures");
+    await user.keyboard("{Control>}");
+    await user.click(await screen.findByRole("button", { name: /^beach\.jpg/ }));
+    await user.keyboard("k{/Control}{Tab}");
+    await user.click(await screen.findByRole("option", { name: /Move to Trash/ }));
+    await waitFor(() => expect(trashImages).toHaveBeenCalledWith([`${data.pictures}/beach.jpg`]));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("Search in this folder leaves the keyboard in the search field", async () => {
+    const { user } = await openPalette();
+    await user.keyboard("{Tab}search in");
+    await user.keyboard("{Enter}");
+    const field = await screen.findByRole("searchbox", { name: "Search photos" });
+    await waitFor(() => expect(field).toHaveFocus());
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(field).toHaveFocus();
+  });
+
+  it("picks the appearance from its own list", async () => {
+    const { user } = await openPalette();
+    await user.keyboard("{Tab}dark");
+    await user.keyboard("{Enter}");
+    await screen.findByRole("dialog", { name: "Appearance" });
+    await user.click(screen.getByRole("option", { name: "Dark" }));
+    expect(useUIStore.getState().theme).toBe("dark");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("keeps the viewer's keys to itself while open over a photo", async () => {
+    const user = renderApp();
+    await findHeading("Pictures");
+    await user.click(await screen.findByRole("button", { name: /^beach\.jpg/ }));
+    await screen.findByRole("dialog", { name: "Viewing beach.jpg" });
+    await user.keyboard("{Control>}k{/Control}");
+    await screen.findByRole("dialog", { name: "Search" });
+    await user.keyboard("{Delete}{Escape}");
+    expect(trashImages).not.toHaveBeenCalled();
+    await screen.findByRole("dialog", { name: "Viewing beach.jpg" });
   });
 });
 

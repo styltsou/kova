@@ -1010,3 +1010,11 @@ Native WebKitGTK appearance remains for manual verification.
 a native-like, stronger highlight: 90% of the current Kova accent mixed with black, with white
 text. This maintains at least 4.7:1 text contrast for the current light and dark accents.
 Focus borders and other control focus treatments are unchanged.
+
+## 2026-12-08 — Command palette, built on cmdk
+
+Approved by the human: a palette like Glade's, for global search and actions. Adds `cmdk` (as in
+Glade) for the list and its keyboard behaviour; Kova ranks and filters itself. Photo results come
+from the existing `search_photos` command with no folder, so the palette shares the folder
+search's request counter (Rust drops older requests). Filename search would need Rust work and is
+not included.

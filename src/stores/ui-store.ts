@@ -1,9 +1,9 @@
 import { create } from "zustand";
 import { steppedThumbnailSize } from "@/features/grid/layout";
 import { createJSONStorage, persist } from "zustand/middleware";
-import { parentPath } from "@/lib/format";
+import { parentPath, basename } from "@/lib/format";
 import { defaultDirection } from "@/lib/sort";
-import type { SaveMode, SortDirection, SortKey, ThemeMode } from "@/types/gallery";
+import type { FileEntry, SaveMode, SortDirection, SortKey, ThemeMode } from "@/types/gallery";
 
 export const MIN_SIDEBAR_WIDTH = 200;
 export const MAX_SIDEBAR_WIDTH = 400;
@@ -76,6 +76,8 @@ export interface UIState {
   setViewerBackdrop: (backdrop: ViewerBackdrop) => void;
   pinnedFolders: string[];
   recentFolders: string[];
+  /** Photos opened in the viewer, newest first: where each visit started and where it ended. */
+  recentPhotos: FileEntry[];
   /** Show videos in folders and All photos. */
   showVideos: boolean;
   /** Play a muted preview when the pointer rests on a video tile. */
@@ -120,6 +122,13 @@ export interface UIState {
   goForward: () => void;
   goUp: () => void;
   recordFolderOpened: (path: string) => void;
+  recordPhotoOpened: (entry: FileEntry) => void;
+  /** Kova moved these to the Trash. */
+  forgetPhotos: (paths: string[]) => void;
+  /** Kova moved a photo (or an undo moved it back). */
+  movePhotoPaths: (moves: { from: string; to: string }[]) => void;
+  /** Kova rewrote these: their thumbnails must be fetched again. */
+  touchPhotos: (paths: string[]) => void;
   removeRecentFolder: (path: string) => void;
   togglePinned: (path: string) => void;
   openViewer: (path: string) => void;
@@ -164,6 +173,7 @@ export const INITIAL_UI_STATE = {
   viewerBackdrop: "plain" as ViewerBackdrop,
   pinnedFolders: [] as string[],
   recentFolders: [] as string[],
+  recentPhotos: [] as FileEntry[],
   showVideos: true,
   playVideosOnHover: true,
   videoVolume: 1,
@@ -175,6 +185,9 @@ export const INITIAL_UI_STATE = {
 export function clampThumbnailSize(size: number): number {
   return Math.min(MAX_THUMBNAIL_SIZE, Math.max(MIN_THUMBNAIL_SIZE, size));
 }
+
+/** More than the palette shows, so hidden videos or missing files still leave it full. */
+const MAX_RECENT_PHOTOS = 24;
 
 function touchRecent(recent: string[], path: string): string[] {
   return [path, ...recent.filter((entry) => entry !== path)].slice(0, MAX_RECENT_FOLDERS);
@@ -344,6 +357,32 @@ export const useUIStore = create<UIState>()(
         }),
       recordFolderOpened: (path) =>
         set((state) => ({ recentFolders: touchRecent(state.recentFolders, path) })),
+      recordPhotoOpened: (entry) =>
+        set((state) => ({
+          recentPhotos: [
+            entry,
+            ...state.recentPhotos.filter((photo) => photo.path !== entry.path),
+          ].slice(0, MAX_RECENT_PHOTOS),
+        })),
+      forgetPhotos: (paths) =>
+        set((state) => ({
+          recentPhotos: state.recentPhotos.filter((photo) => !paths.includes(photo.path)),
+        })),
+      movePhotoPaths: (moves) =>
+        set((state) => ({
+          recentPhotos: state.recentPhotos.map((photo) => {
+            const move = moves.find((entry) => entry.from === photo.path);
+            return move ? { ...photo, path: move.to, name: basename(move.to) } : photo;
+          }),
+        })),
+      touchPhotos: (paths) =>
+        set((state) => ({
+          recentPhotos: state.recentPhotos.map((photo) =>
+            paths.includes(photo.path)
+              ? { ...photo, modifiedAtMs: Math.max(Date.now(), photo.modifiedAtMs + 1) }
+              : photo,
+          ),
+        })),
       removeRecentFolder: (path) =>
         set((state) => ({ recentFolders: state.recentFolders.filter((entry) => entry !== path) })),
       togglePinned: (path) =>
@@ -415,6 +454,7 @@ export const useUIStore = create<UIState>()(
         currentFolder: state.restoreFolder,
         pinnedFolders: state.pinnedFolders,
         recentFolders: state.recentFolders,
+        recentPhotos: state.recentPhotos,
         showVideos: state.showVideos,
         playVideosOnHover: state.playVideosOnHover,
         videoVolume: state.videoVolume,

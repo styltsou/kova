@@ -69,6 +69,7 @@ export async function trashPhotos(paths: string[]): Promise<TrashOutcome> {
     useUndoStore.getState().push(outcome.trashed.map((entry) => entry.token));
     void refreshListings();
     useSearchStore.getState().removePaths(outcome.trashed.map((entry) => entry.path));
+    useUIStore.getState().forgetPhotos(outcome.trashed.map((entry) => entry.path));
   }
 
   if (outcome.failed.length > 0) {
@@ -121,6 +122,9 @@ function addToFolderCard(folder: string, entry: FileEntry) {
   });
 }
 
+/** Where each move's undo token put its photo, so undoing can follow it back. */
+const movedTo = new Map<string, string>();
+
 /**
  * Move photos into another folder and offer Undo for all of them as one action. They move in the
  * order given, so the last is the newest arrival. Resolves with the original paths that moved.
@@ -142,6 +146,10 @@ export async function movePhotos(entries: FileEntry[], folder: string): Promise<
   if (moved.length > 0) {
     useUndoStore.getState().push(outcome.moved.map((entry) => entry.token));
     useSearchStore.getState().removePaths(moved);
+    useUIStore
+      .getState()
+      .movePhotoPaths(outcome.moved.map((entry) => ({ from: entry.path, to: entry.newPath })));
+    for (const entry of outcome.moved) movedTo.set(entry.token, entry.newPath);
   }
 
   if (outcome.failed.length > 0) {
@@ -188,6 +196,7 @@ export async function rotatePhotos(
       void refreshListings();
     }
     useSearchStore.getState().touchPaths(outcome.rotated.map((entry) => entry.path));
+    useUIStore.getState().touchPhotos(outcome.rotated.map((entry) => entry.path));
 
     if (outcome.failed.length > 0) {
       toasts.show({
@@ -263,6 +272,13 @@ export async function undoLastAction(): Promise<void> {
   try {
     const outcome = await undoFileActions(batch);
     applyPathChanges(outcome.pathChanges ?? []);
+    useUIStore.getState().movePhotoPaths(
+      outcome.restored.flatMap((entry) => {
+        const from = movedTo.get(entry.token);
+        return from ? [{ from, to: entry.path }] : [];
+      }),
+    );
+    useUIStore.getState().touchPhotos(outcome.restored.map((entry) => entry.path));
     if (message && useUIStore.getState().viewMode === "allPhotos") {
       useUIStore.getState().refreshTree();
     }

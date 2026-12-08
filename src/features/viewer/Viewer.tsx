@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { EditMode } from "@/features/edit/EditMode";
 import { useEditStore } from "@/features/edit/edit-store";
+import { usePaletteStore } from "@/features/palette/palette-store";
 import { rotatePhotos, trashPhotos } from "@/features/trash/actions";
 import { useToastStore } from "@/features/trash/toast-store";
 import { InfoPanel } from "@/features/viewer/InfoPanel";
@@ -203,6 +204,32 @@ export function Viewer({ path, images, metadata, toolsSlot }: ViewerProps) {
     if (outcome.trashed.length === 0) openViewer(entry.path);
   }, [closeViewer, entry, images, index, openViewer]);
 
+  // Recent photos get where this visit started and where it ended, not every photo stepped past.
+  const visited = useRef<FileEntry | null>(null);
+  useEffect(() => {
+    if (!entry) return;
+    if (!visited.current) useUIStore.getState().recordPhotoOpened(entry);
+    visited.current = entry;
+  }, [entry]);
+  useEffect(
+    () => () => {
+      if (visited.current) useUIStore.getState().recordPhotoOpened(visited.current);
+    },
+    [],
+  );
+
+  // The command palette asks the viewer to edit or trash the open photo. Editing waits for the
+  // photo's size.
+  const command = usePaletteStore((state) => state.viewerCommand);
+  const sized = meta !== undefined || natural !== null;
+  useEffect(() => {
+    if (!command || command.path !== entry?.path) return;
+    if (command.kind === "edit" && !sized) return;
+    usePaletteStore.getState().requestViewer(null);
+    if (command.kind === "edit") startEditing();
+    else void trashCurrent();
+  }, [command, entry?.path, sized, startEditing, trashCurrent]);
+
   const step = useCallback(
     (delta: number) => {
       const next = images[index + delta];
@@ -234,7 +261,8 @@ export function Viewer({ path, images, metadata, toolsSlot }: ViewerProps) {
       // Edit mode owns the keyboard while it is open.
       if (useEditStore.getState().session) return;
       // The Settings dialog (a portal) owns the keyboard while it is open.
-      if (useUIStore.getState().settingsOpen) return;
+      // So does the command palette.
+      if (useUIStore.getState().settingsOpen || usePaletteStore.getState().open) return;
       if (event.ctrlKey || event.metaKey || event.altKey) return;
       showChrome();
 

@@ -8,11 +8,9 @@ import {
   ContextMenuTrigger,
 } from "@/components/ui/context-menu";
 import { useFolderActionStore } from "@/features/folders/folder-action-store";
+import { copyPhoto } from "@/features/grid/copy-photo";
 import { trashPhotos } from "@/features/trash/actions";
-import { useToastStore } from "@/features/trash/toast-store";
-import { copyMediaFile, errorMessage } from "@/lib/bindings";
 import { GLASS } from "@/lib/glass";
-import { toastName } from "@/lib/format";
 import { useUIStore } from "@/stores/ui-store";
 import type { FileEntry } from "@/types/gallery";
 
@@ -39,19 +37,7 @@ export function ImageContextMenu({ entry, children }: { entry: FileEntry; childr
         </ContextMenuItem>
         <ContextMenuItem
           className="cursor-pointer rounded-sm focus:bg-foreground/[0.08] focus:text-foreground"
-          onSelect={() => {
-            void copyMediaFile(entry.path)
-              .then(() =>
-                useToastStore
-                  .getState()
-                  .show({ kind: "info", message: `Copied “${toastName(entry.name)}”` }),
-              )
-              .catch((error: unknown) =>
-                useToastStore
-                  .getState()
-                  .show({ kind: "error", message: `Couldn't copy. ${errorMessage(error)}` }),
-              );
-          }}
+          onSelect={() => copyPhoto(entry)}
         >
           <Copy />
           Copy

@@ -1,3 +1,4 @@
+import { basename } from "@/lib/format";
 import { useUIStore } from "@/stores/ui-store";
 import type { PathChange } from "@/types/gallery";
 
@@ -18,6 +19,10 @@ export function applyPathChanges(changes: PathChange[]): void {
     history: state.history.map(remap),
     pinnedFolders: unique(state.pinnedFolders),
     recentFolders: unique(state.recentFolders),
+    recentPhotos: state.recentPhotos.map((photo) => {
+      const path = remap(photo.path);
+      return path === photo.path ? photo : { ...photo, path, name: basename(path) };
+    }),
     selectedPaths: unique(state.selectedPaths),
     anchorPath: nullable(state.anchorPath),
     focusedPath: nullable(state.focusedPath),

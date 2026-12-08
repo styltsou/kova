@@ -109,6 +109,7 @@ They only move grid *focus* to the photo being shown, so closing returns to that
 | Ctrl+1 | Toggle Browse: Folders / All photos |
 | Ctrl+2 | Toggle Layout: Grid / Masonry |
 | Ctrl+, | Open Settings (also **Settings…** in the main menu); Escape closes it |
+| Ctrl+K / Ctrl+P | Command palette (see Command palette) |
 | Ctrl+F | Find photos: opens the search field over the current folder, or its setup when search is not set up; with the field open it closes it (see Photo search) |
 | Ctrl+O, Ctrl+B | Open folder, toggle sidebar |
 
@@ -173,6 +174,40 @@ Searching everything (global search) will get its own design later.
   background (title bar activity, Settings), and a toast says when search is ready.
 - **Background work** shows only in the title bar's activity spinner and its tooltip
   ("Downloading the search model: 120 MB of 393 MB", "Preparing photos for search: 1,200 of 3,000").
+
+## Command palette
+
+Decided 2026-12-08. Modelled on Glade's. It is the global search; **Ctrl+F** stays the folder
+search.
+
+- **Ctrl+K** or **Ctrl+P** opens and closes it, from the grid or the viewer. Not while editing, or
+  while Settings, the search setup or a folder dialog is open. While it is open it owns the
+  keyboard. There is no title bar button or menu entry. Escape closes it.
+- A glass panel (42rem wide) near the top over a dimmed, blurred window. No open or close
+  animation.
+- Two tabs: **Search** (opens first) and **Actions**. **Tab** switches; **Backspace** on an empty
+  field goes back.
+- **Search is a grid** four columns wide (decided 2026-12-08): one row of folder cards, as drawn
+  in the gallery (pinned ones marked), then up to three rows of photo thumbnails without names.
+  Cards and thumbnails are square. The panel is only tall enough for the folders, two rows of
+  photos and a third of the next; the rest scrolls. The footer holds only key hints.
+- **Search, empty:** pinned then recent folders (the places when there are neither), and **Recent
+  photos**.
+- **Search, typing:** the folders whose name matches (pins, recents, places, the current folder's
+  subfolders), at once; and, after a 300 ms pause, matching photos from all searchable folders,
+  with placeholders until the first answer. Before photo search is set up, one row offers to set
+  it up. There is no filename search.
+- **Keys:** Up and Down keep the column. Left and Right step through the grid while the text
+  cursor is at the end of the field; Left on the first item moves the cursor. Enter opens a
+  folder, or a photo in the viewer over its folder.
+- **Recent photos** are the photo a viewer visit started on and the one it ended on, not those
+  stepped past. A photo Kova renames or moves keeps its place; one moved to the Trash drops out;
+  one whose thumbnail cannot be loaded is not shown.
+- **Actions** lists only what applies: the open or selected photos (edit, rotate, rename, copy,
+  Move to Trash with the usual Undo and no confirmation), the current folder, navigation, and view
+  settings. In the viewer only the photo's actions, appearance and Settings. Some commands appear
+  only once something is typed (rename folder, zoom, videos). **Sort by…** and **Light, dark or
+  system…** open their own list in the palette.
 
 ## Scroll position
 
@@ -541,6 +576,8 @@ Approved 2026-12-08, including the dialog sizing, copy and Cancel treatment.
   invalid fields keep a destructive border. Text selection uses a strong accent tint (90% accent mixed with black) and white text,
   closer to a native selection highlight in both themes.
 
+- The window behind a dialog, a confirmation or the command palette is dimmed and blurred by the
+  same 16px (`backdrop-blur-lg`; made stronger and equal on 2026-12-08).
 - Menus, context menus, tooltips, toasts and the viewer's info card share one restrained surface (`GLASS` in
   `src/lib/glass.ts`): mostly opaque, lightly blurred, hairline ring, a barely-there shadow. **No
   inner highlight or gloss, and not highly transparent.** Do not imitate Apple's Liquid Glass.
@@ -720,6 +757,10 @@ Dragging a folder or photo from outside onto the window opens it (see Opening fr
 - Failures are shown in an error toast; successes in a partly failed batch stay undoable.
 
 ## Regression tests
+
+- `src/App.test.tsx` → `describe("command palette (docs/interaction.md)")`: shortcuts, tabs,
+  folders, photos, recent photos, grid keys, selection actions, pickers, focus, keys over the
+  viewer.
 
 - `src/App.test.tsx` → `describe("selection contract (docs/interaction.md)")` and the `viewer`
   and `application shell` blocks.

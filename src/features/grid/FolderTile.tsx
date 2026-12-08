@@ -7,8 +7,14 @@ import { thumbnailBucket, thumbnailUrl } from "@/lib/urls";
 import { SelectionCheck } from "@/features/grid/SelectionCheck";
 import { THUMBNAIL_RETRY_DELAYS_MS } from "@/features/grid/ImageTile";
 import { cn } from "@/lib/utils";
+import { FOLDER_PATH } from "@/features/grid/folder-path";
 import { FolderContextMenu } from "@/features/folders/FolderContextMenu";
-import { FOLDER_PREVIEW_LIMIT, type FileEntry, type FolderEntry } from "@/types/gallery";
+import {
+  FOLDER_PREVIEW_LIMIT,
+  type FileEntry,
+  type FolderEntry,
+  type FolderSummary,
+} from "@/types/gallery";
 
 interface FolderTileProps {
   entry: FolderEntry;
@@ -28,16 +34,6 @@ function describe(summary: { folderCount: number; imageCount: number }): string 
   ].filter((part): part is string => part !== null);
   return parts.length > 0 ? parts.join(" · ") : "Empty";
 }
-
-/**
- * The folder's silhouette: back panel with its tab at the top left, in a 100 × 100 box stretched
- * over the square tile. Drawn twice: filled as the back, and stroked over everything as the
- * selection outline.
- */
-const FOLDER_PATH =
-  // The tab is 42 wide before its step and steps down 10.5 (of 100) to the body; widened from 30
-  // and deepened from 8.5 on 2026-12-07.
-  "M0 5Q0 0 5 0L42 0C45 0 46.5 1.5 48 4.3L49.5 7.4C50.6 9.4 52 10.5 54.5 10.5L95 10.5Q100 10.5 100 15.5L100 95Q100 100 95 100L5 100Q0 100 0 95Z";
 
 /** Where one preview print stands in the folder and how it moves on hover. */
 interface PrintPlace {
@@ -78,6 +74,91 @@ const SPREAD = 0.2;
 /** A print is about this share of the tile on its longer side; picks the thumbnail bucket. */
 const PRINT_SHARE = 0.5;
 
+/** What a folder card looks like: the back, the preview prints and the glass front. */
+export function FolderFace({
+  name,
+  summary,
+  tileSize,
+  onPrintFailed,
+  dimmed = false,
+}: {
+  name: string;
+  summary: FolderSummary | undefined;
+  tileSize: number;
+  onPrintFailed: (path: string) => void;
+  dimmed?: boolean;
+}) {
+  const previews = summary?.previews.slice(0, FOLDER_PREVIEW_LIMIT) ?? [];
+  const fan = FANS[previews.length] ?? [];
+  return (
+    <span
+      aria-hidden="true"
+      className={cn(
+        "absolute inset-0 transition-opacity",
+        dimmed && "opacity-55 group-hover:opacity-100 group-focus-visible:opacity-100",
+      )}
+    >
+      <svg
+        viewBox="0 0 100 100"
+        preserveAspectRatio="none"
+        className={cn(
+          "absolute inset-0 size-full transition-[fill]",
+          "fill-[color-mix(in_oklch,var(--foreground)_10%,var(--background))] group-hover:fill-[color-mix(in_oklch,var(--foreground)_14%,var(--background))]",
+          "dark:fill-[color-mix(in_oklch,var(--foreground)_15%,var(--background))] dark:group-hover:fill-[color-mix(in_oklch,var(--foreground)_20%,var(--background))]",
+        )}
+      >
+        <path d={FOLDER_PATH} />
+      </svg>
+
+      {previews.map((preview, slot) => {
+        const place = fan[slot];
+        if (!place) return null;
+        return (
+          <Print
+            key={preview.path}
+            entry={preview}
+            bucketSize={tileSize * PRINT_SHARE}
+            onFailed={onPrintFailed}
+            style={
+              {
+                left: `${place.left}%`,
+                top: `${place.top}%`,
+                zIndex: 10 - slot,
+                "--tilt": `${place.tilt}deg`,
+                // Away from the middle of the folder, when they part for a drop.
+                "--spread": `${(place.left - FAN_CENTRE) * SPREAD}%`,
+                "--lift": `${place.lift}%`,
+                "--delay": `${place.delay}ms`,
+              } as CSSProperties
+            }
+          />
+        );
+      })}
+
+      {/* The glass front: the lower part of each print shows through it, blurred. */}
+      <span
+        data-testid="folder-front"
+        className={cn(
+          "absolute inset-x-0 bottom-0 z-20 flex h-[58%] flex-col justify-end rounded-[5cqw] px-[7cqw] pb-[6cqw]",
+          // Clearer at the top, where the prints show through; calmer behind the text.
+          "bg-linear-to-b from-background/50 to-background/80 to-70% backdrop-blur-[6px] backdrop-saturate-150",
+          // Its top edge reads as a flap of its own: a bright lip, a soft sheen just below it,
+          // and a shadow cast onto the back and the prints above.
+          "shadow-[inset_0_1px_0_rgb(255_255_255/0.95),inset_0_6px_8px_-6px_rgb(255_255_255/0.6),inset_0_0_0_1px_rgb(0_0_0/0.06),0_-1px_1px_rgb(0_0_0/0.05),0_-2px_8px_rgb(0_0_0/0.09)]",
+          "dark:shadow-[inset_0_1px_0_rgb(255_255_255/0.24),inset_0_6px_8px_-6px_rgb(255_255_255/0.08),inset_0_0_0_1px_rgb(255_255_255/0.06),0_-1px_1px_rgb(0_0_0/0.3),0_-2px_8px_rgb(0_0_0/0.35)]",
+        )}
+      >
+        <span className="truncate text-[13px] font-medium leading-[18px] text-foreground/90">
+          {name}
+        </span>
+        <span className="min-h-4 truncate text-[11.5px] leading-4 tabular-nums text-muted-foreground">
+          {summary ? describe(summary) : null}
+        </span>
+      </span>
+    </span>
+  );
+}
+
 export function FolderTile({
   entry,
   tileSize,
@@ -105,7 +186,6 @@ export function FolderTile({
     [refetchSummary],
   );
   const previews = summary?.previews.slice(0, FOLDER_PREVIEW_LIMIT) ?? [];
-  const fan = FANS[previews.length] ?? [];
   const empty = summary !== undefined && summary.imageCount === 0 && summary.folderCount === 0;
   // Quiet, not hidden. A selected folder is shown at full strength like any other.
   const dimmed = empty && !selected && !dropTarget;
@@ -132,71 +212,13 @@ export function FolderTile({
           "outline-none",
         )}
       >
-        <span
-          aria-hidden="true"
-          className={cn(
-            "absolute inset-0 transition-opacity",
-            dimmed && "opacity-55 group-hover:opacity-100 group-focus-visible:opacity-100",
-          )}
-        >
-          <svg
-            viewBox="0 0 100 100"
-            preserveAspectRatio="none"
-            className={cn(
-              "absolute inset-0 size-full transition-[fill]",
-              "fill-[color-mix(in_oklch,var(--foreground)_10%,var(--background))] group-hover:fill-[color-mix(in_oklch,var(--foreground)_14%,var(--background))]",
-              "dark:fill-[color-mix(in_oklch,var(--foreground)_15%,var(--background))] dark:group-hover:fill-[color-mix(in_oklch,var(--foreground)_20%,var(--background))]",
-            )}
-          >
-            <path d={FOLDER_PATH} />
-          </svg>
-
-          {previews.map((preview, slot) => {
-            const place = fan[slot];
-            if (!place) return null;
-            return (
-              <Print
-                key={preview.path}
-                entry={preview}
-                bucketSize={tileSize * PRINT_SHARE}
-                onFailed={handlePrintFailed}
-                style={
-                  {
-                    left: `${place.left}%`,
-                    top: `${place.top}%`,
-                    zIndex: 10 - slot,
-                    "--tilt": `${place.tilt}deg`,
-                    // Away from the middle of the folder, when they part for a drop.
-                    "--spread": `${(place.left - FAN_CENTRE) * SPREAD}%`,
-                    "--lift": `${place.lift}%`,
-                    "--delay": `${place.delay}ms`,
-                  } as CSSProperties
-                }
-              />
-            );
-          })}
-
-          {/* The glass front: the lower part of each print shows through it, blurred. */}
-          <span
-            data-testid="folder-front"
-            className={cn(
-              "absolute inset-x-0 bottom-0 z-20 flex h-[58%] flex-col justify-end rounded-[5cqw] px-[7cqw] pb-[6cqw]",
-              // Clearer at the top, where the prints show through; calmer behind the text.
-              "bg-linear-to-b from-background/50 to-background/80 to-70% backdrop-blur-[6px] backdrop-saturate-150",
-              // Its top edge reads as a flap of its own: a bright lip, a soft sheen just below it,
-              // and a shadow cast onto the back and the prints above.
-              "shadow-[inset_0_1px_0_rgb(255_255_255/0.95),inset_0_6px_8px_-6px_rgb(255_255_255/0.6),inset_0_0_0_1px_rgb(0_0_0/0.06),0_-1px_1px_rgb(0_0_0/0.05),0_-2px_8px_rgb(0_0_0/0.09)]",
-              "dark:shadow-[inset_0_1px_0_rgb(255_255_255/0.24),inset_0_6px_8px_-6px_rgb(255_255_255/0.08),inset_0_0_0_1px_rgb(255_255_255/0.06),0_-1px_1px_rgb(0_0_0/0.3),0_-2px_8px_rgb(0_0_0/0.35)]",
-            )}
-          >
-            <span className="truncate text-[13px] font-medium leading-[18px] text-foreground/90">
-              {entry.name}
-            </span>
-            <span className="min-h-4 truncate text-[11.5px] leading-4 tabular-nums text-muted-foreground">
-              {summary ? describe(summary) : null}
-            </span>
-          </span>
-        </span>
+        <FolderFace
+          name={entry.name}
+          summary={summary}
+          tileSize={tileSize}
+          onPrintFailed={handlePrintFailed}
+          dimmed={dimmed}
+        />
 
         {selected || dropTarget ? (
           <svg

@@ -547,6 +547,10 @@ quality report). T9 (indexing while Kova is closed) is optional and not in this 
 
 ### To check by hand (never yet seen in the native window)
 
+- [ ] Command palette (2026-12-08): the glass over the grid and a photo in WebKitGTK, light and
+      dark; Ctrl+P not opening a print dialog; real thumbnails in results; focus after commands
+      that open a dialog, edit mode or the search field.
+
 - [ ] Setup dialog, then the first real HTTPS download of the model (~400 MB): progress, cancel,
       resume, and the "ready" toast. Only a local-file install has run so far.
 - [ ] Searching while the first pass runs, and whether browsing, scrolling and the viewer stay

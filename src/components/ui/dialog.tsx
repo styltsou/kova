@@ -25,7 +25,7 @@ function DialogContent({
           backdrop, which keeps the blur on the page and the dialog crisp. */}
       <DialogPrimitive.Overlay
         data-slot="dialog-overlay"
-        className="fixed inset-0 z-50 bg-black/20 backdrop-blur-md data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0 duration-200 ease-out motion-reduce:animate-none dark:bg-black/50"
+        className="fixed inset-0 z-50 bg-black/20 backdrop-blur-lg data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0 duration-200 ease-out motion-reduce:animate-none dark:bg-black/50"
       >
         <DialogPrimitive.Content
           data-slot="dialog-content"
