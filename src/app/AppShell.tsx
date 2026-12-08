@@ -11,6 +11,7 @@ import {
 import { useQueryClient } from "@tanstack/react-query";
 import { AnimatePresence } from "motion/react";
 import { FolderOpen, Images } from "lucide-react";
+import { AboutDialog } from "@/app/AboutDialog";
 import { Activity } from "@/app/Activity";
 import { SelectionPill } from "@/app/SelectionPill";
 import { Sidebar } from "@/app/Sidebar";
@@ -392,6 +393,7 @@ export function AppShell() {
       <Suspense fallback={null}>
         <SettingsDialog />
       </Suspense>
+      <AboutDialog />
       <SetupDialog />
       <CommandPalette
         items={items}

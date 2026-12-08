@@ -741,6 +741,23 @@ describe("application shell", () => {
     });
   });
 
+  it("opens About Kova from the menu with the logo and version", async () => {
+    const user = renderApp();
+    await findHeading("Pictures");
+
+    await user.click(screen.getByRole("button", { name: "Main menu" }));
+    await user.click(await screen.findByRole("menuitem", { name: /About Kova/ }));
+
+    const dialog = await screen.findByRole("dialog", { name: "About Kova" });
+    expect(dialog.querySelector('img[src="/kova.svg"]')).not.toBeNull();
+    expect(await within(dialog).findByText(/^Version \d+\.\d+\.\d+/)).toBeInTheDocument();
+
+    await user.keyboard("{Escape}");
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+  });
+
   it("opens Settings with Ctrl+, and closes it with Escape", async () => {
     const user = renderApp();
     await findHeading("Pictures");

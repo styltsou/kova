@@ -519,6 +519,13 @@ is not verified to cover native pinch on those platforms.
   plus **Add folder…**. The dialog scrolls when it is taller than the window.
 - Settings is the home for app-wide options: add them here, not as title-bar controls.
 
+## About Kova
+
+- **About Kova** is the last item in the main menu, below a separator after **Settings…**. It
+  opens a small modal in the same surface as Settings: the Kova logo, the running version (the
+  packaged version Tauri reports, with the manifest as the fallback) and one line saying what
+  Kova is. Escape or the close button dismisses it; it has no settings or actions.
+
 ## Image context menu
 
 - Right-click an image or video tile for **Rename…**, **Copy**, and **Move to Trash**. Actions

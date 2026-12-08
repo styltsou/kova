@@ -8,6 +8,7 @@ import {
   ArrowUpDown,
   FolderOpen,
   FolderPlus,
+  Info,
   Maximize2,
   Menu,
   Minus,
@@ -99,6 +100,7 @@ export function TitleBar({
   const setLayout = useUIStore((state) => state.setLayout);
   const refreshTree = useUIStore((state) => state.refreshTree);
   const setSettingsOpen = useUIStore((state) => state.setSettingsOpen);
+  const setAboutOpen = useUIStore((state) => state.setAboutOpen);
   const thumbnailSize = useUIStore((state) => state.thumbnailSize);
   const resetThumbnailSize = useUIStore((state) => state.resetThumbnailSize);
   const stepGridZoom = useUIStore((state) => state.stepGridZoom);
@@ -277,6 +279,11 @@ export function TitleBar({
               <Settings />
               Settings…
               <Shortcut keys="Ctrl ," className="ml-auto pl-4" />
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onSelect={() => setAboutOpen(true)}>
+              <Info />
+              About Kova
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
