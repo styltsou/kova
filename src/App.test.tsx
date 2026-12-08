@@ -3305,6 +3305,52 @@ describe("command palette (docs/interaction.md)", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
+  it("previews the highlighted theme, and Escape puts the stored one back", async () => {
+    useUIStore.setState({ theme: "light" });
+    const { user } = await openPalette();
+    const root = document.documentElement;
+    await user.keyboard("{Tab}dark");
+    await user.keyboard("{Enter}");
+    const list = await screen.findByRole("dialog", { name: "Appearance" });
+    // The list opens on the current theme, so nothing changes yet.
+    expect(within(list).getByRole("option", { name: /^Light/ })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    expect(root).not.toHaveClass("dark");
+
+    await user.keyboard("{ArrowDown}");
+    expect(root).toHaveClass("dark");
+    expect(useUIStore.getState().theme).toBe("light");
+
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(root).not.toHaveClass("dark");
+    expect(useUIStore.getState().theme).toBe("light");
+  });
+
+  it("keeps the previewed theme on Enter, and drops it on the way back to Actions", async () => {
+    useUIStore.setState({ theme: "light" });
+    const { user } = await openPalette();
+    const root = document.documentElement;
+    await user.keyboard("{Tab}dark");
+    await user.keyboard("{Enter}");
+    await screen.findByRole("dialog", { name: "Appearance" });
+    await user.keyboard("{ArrowDown}");
+    expect(root).toHaveClass("dark");
+    await user.keyboard("{Backspace}");
+    await screen.findByRole("dialog", { name: "Actions" });
+    expect(root).not.toHaveClass("dark");
+
+    await user.keyboard("dark");
+    await user.keyboard("{Enter}");
+    await screen.findByRole("dialog", { name: "Appearance" });
+    await user.keyboard("{ArrowDown}{Enter}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(useUIStore.getState().theme).toBe("dark");
+    expect(root).toHaveClass("dark");
+  });
+
   it("keeps the viewer's keys to itself while open over a photo", async () => {
     const user = renderApp();
     await findHeading("Pictures");

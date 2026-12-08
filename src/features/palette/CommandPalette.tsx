@@ -31,6 +31,7 @@ import { isSearchReady, useSearchStatus } from "@/features/search/use-search-sta
 import { basename, formatCount, parentPath } from "@/lib/format";
 import { useFolderSummary } from "@/hooks/use-folder-summary";
 import { places } from "@/lib/places";
+import { applyTheme } from "@/lib/theme";
 import { SORT_OPTIONS } from "@/lib/sort";
 import { BUCKET_SMALL, thumbnailUrl } from "@/lib/urls";
 import { cn } from "@/lib/utils";
@@ -138,7 +139,8 @@ function PaletteBody({
 
   const changeMode = (next: Mode) => {
     setMode(next);
-    setSelected("");
+    // The theme list opens on the current theme, so its preview starts as no change.
+    setSelected(next === "theme" ? `theme:${useUIStore.getState().theme}` : "");
     if (next === "sort" || next === "theme" || mode === "sort" || mode === "theme") setQuery("");
   };
 
@@ -207,6 +209,20 @@ function PaletteBody({
     ? selected
     : (rows[0]?.value ?? "");
   const select = (value: string) => () => rows.find((row) => row.value === value)?.run();
+
+  /**
+   * The theme list previews the highlighted theme on the page itself. Leaving the list or closing
+   * puts back the stored theme, which Enter has just set when it chose one.
+   */
+  const preview =
+    mode === "theme"
+      ? THEME_OPTIONS.find((option) => `theme:${option.value}` === highlighted)?.value
+      : undefined;
+  useEffect(() => {
+    if (!preview) return;
+    applyTheme(preview);
+    return () => applyTheme(useUIStore.getState().theme);
+  }, [preview]);
 
   /** cmdk only scrolls for its own arrow handling, so the grid brings its highlight into view. */
   const highlight = (value: string) => {
