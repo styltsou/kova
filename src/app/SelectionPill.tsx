@@ -3,8 +3,8 @@ import { FolderInput, Trash2, X } from "lucide-react";
 import { AnimatePresence } from "motion/react";
 import * as m from "motion/react-m";
 import { Tip } from "@/components/ui/tooltip";
-import { itemPath, type GalleryItem } from "@/features/grid/items";
-import { trashPhotos } from "@/features/trash/actions";
+import type { GalleryItem } from "@/features/grid/items";
+import { requestTrash, trashRequestFor } from "@/features/trash/actions";
 import { formatCount } from "@/lib/format";
 import { ACCENT_GLASS, DESTRUCTIVE_GLASS } from "@/lib/glass";
 import { EASE_OUT } from "@/lib/motion";
@@ -15,14 +15,10 @@ import { useUIStore } from "@/stores/ui-store";
 export function SelectionPill({ items }: { items: GalleryItem[] }) {
   const selectedPaths = useUIStore((state) => state.selectedPaths);
   const selectedCount = selectedPaths.length;
-  // Only photos can be trashed; folders in the selection are left alone, as with the Delete key.
-  const photoPaths = useMemo(() => {
-    if (selectedPaths.length === 0) return [];
-    const selected = new Set(selectedPaths);
-    return items
-      .filter((item) => item.kind === "image" && selected.has(itemPath(item)))
-      .map(itemPath);
-  }, [items, selectedPaths]);
+  // Trash takes the selected photos and folders together, as the Delete key does.
+  const trashRequest = useMemo(() => trashRequestFor(items, selectedPaths), [items, selectedPaths]);
+  const photoPaths = trashRequest.photos;
+  const trashable = photoPaths.length + trashRequest.folders.length > 0;
   const clearSelection = useUIStore((state) => state.clearSelection);
   // The viewer covers the grid, so the selection is not shown over a photo.
   const viewing = useUIStore((state) => state.viewerPath !== null);
@@ -70,12 +66,12 @@ export function SelectionPill({ items }: { items: GalleryItem[] }) {
                 </button>
               </Tip>
             </div>
-            {photoPaths.length > 0 ? (
+            {trashable ? (
               <Tip label="Move to Trash" shortcut="Del" side="top">
                 <button
                   type="button"
                   aria-label="Move to Trash"
-                  onClick={() => void trashPhotos(photoPaths)}
+                  onClick={() => requestTrash(trashRequest)}
                   className={cn(
                     DESTRUCTIVE_GLASS,
                     "flex size-10 items-center justify-center rounded-full text-destructive outline-none transition-colors hover:bg-[linear-gradient(color-mix(in_oklab,var(--destructive)_16%,transparent),color-mix(in_oklab,var(--destructive)_16%,transparent))] focus-visible:ring-2 focus-visible:ring-destructive",

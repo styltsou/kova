@@ -11,6 +11,8 @@ import type { GalleryItem } from "@/features/grid/items";
 import { SECTION_HEADER_HEIGHT } from "@/features/grid/SectionHeader";
 import { useAppShortcuts } from "@/hooks/use-app-shortcuts";
 import { trashImages } from "@/lib/bindings";
+import { trashSelection } from "@/features/trash/actions";
+import { useTrashConfirmStore } from "@/features/trash/trash-confirm-store";
 import { resetUnplayablePreviews } from "@/features/grid/HoverPreview";
 import { INITIAL_UI_STATE, useUIStore } from "@/stores/ui-store";
 import type { ImageMeta } from "@/types/gallery";
@@ -412,7 +414,7 @@ describe("select all and delete at scale", () => {
     vi.unstubAllGlobals();
   });
 
-  it("trashes 100,000 selected photos in one call, quickly", () => {
+  it("trashes 100,000 selected photos in one call, quickly", async () => {
     const big: GalleryItem[] = Array.from({ length: 100_000 }, (_, index) => ({
       kind: "image",
       entry: {
@@ -441,9 +443,16 @@ describe("select all and delete at scale", () => {
     const elapsed = performance.now() - start;
     console.info(`Delete handler on 100,000 items: ${elapsed.toFixed(1)} ms`);
 
+    // A selection this large asks first; confirming sends every photo in one call.
+    const pending = useTrashConfirmStore.getState().request;
+    expect(pending?.photos).toHaveLength(100_000);
+    expect(trashImages).not.toHaveBeenCalled();
+    expect(elapsed).toBeLessThan(1_000);
+    useTrashConfirmStore.getState().close();
+
+    if (pending) await trashSelection(pending);
     expect(trashImages).toHaveBeenCalledTimes(1);
     expect(vi.mocked(trashImages).mock.calls[0]?.[0]).toHaveLength(100_000);
-    expect(elapsed).toBeLessThan(1_000);
   });
 });
 

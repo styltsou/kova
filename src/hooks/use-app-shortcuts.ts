@@ -3,6 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { itemPath, type GalleryItem } from "@/features/grid/items";
 import { useEditStore } from "@/features/edit/edit-store";
 import { useFolderActionStore } from "@/features/folders/folder-action-store";
+import { useTrashConfirmStore } from "@/features/trash/trash-confirm-store";
 import { usePaletteStore } from "@/features/palette/palette-store";
 import { openSearch } from "@/features/search/open-search";
 import { resultsShown, useSearchStore } from "@/features/search/search-store";
@@ -24,7 +25,7 @@ export function useAppShortcuts({ items, onOpenFolder }: AppShortcutOptions): vo
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (useFolderActionStore.getState().request) return;
+      if (useFolderActionStore.getState().request || useTrashConfirmStore.getState().request) return;
       const store = useUIStore.getState();
 
       // Command palette: Ctrl+K or Ctrl+P, in the grid and the viewer. While it is open it owns

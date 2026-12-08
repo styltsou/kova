@@ -3,7 +3,7 @@ import type { KeyboardEvent, MouseEvent, PointerEvent } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { FolderOpen, ImageOff, Images, Loader2, RotateCw } from "lucide-react";
 import { useEditStore } from "@/features/edit/edit-store";
-import { rotatePhotos, trashPhotos, VIDEOS_LOCKED_MESSAGE } from "@/features/trash/actions";
+import { requestTrash, rotatePhotos, type TrashRequest, VIDEOS_LOCKED_MESSAGE } from "@/features/trash/actions";
 import { useToastStore } from "@/features/trash/toast-store";
 import { pressPhoto } from "@/features/drag/photo-drag";
 import { FolderTile } from "@/features/grid/FolderTile";
@@ -667,18 +667,22 @@ export function GalleryView({
         moveTo(items.length - 1, event.shiftKey);
         return;
       case "Delete": {
-        // Trash the selection. Only photos can be trashed; folders in the selection are left alone.
+        // Trash the selection: its photos and its folders together (decided 2026-12-08).
         if (store.selectedPaths.length === 0) return;
         event.preventDefault();
         const chosenPaths = store.selectedPaths;
-        const photoPaths: string[] = [];
+        const request: TrashRequest = { photos: [], folders: [] };
+        const take = (item: GalleryItem) => {
+          if (item.kind === "image") request.photos.push(item.entry.path);
+          else request.folders.push({ path: item.entry.path, name: item.entry.name });
+        };
         // Fast path: a selection made by Ctrl+A or a range is already in grid order, so one
-        // merge pass over both lists finds every photo without any lookups.
+        // merge pass over both lists finds every item without any lookups.
         let matched = 0;
         for (const item of items) {
           if (matched < chosenPaths.length && item.entry.path === chosenPaths[matched]) {
             matched += 1;
-            if (item.kind === "image") photoPaths.push(item.entry.path);
+            take(item);
           }
         }
         if (matched < chosenPaths.length) {
@@ -688,18 +692,13 @@ export function GalleryView({
             const index = indexByPath.get(path);
             if (index !== undefined) marked[index] = 1;
           }
-          photoPaths.length = 0;
+          request.photos.length = 0;
+          request.folders.length = 0;
           items.forEach((item, index) => {
-            if (marked[index] === 1 && item.kind === "image") photoPaths.push(item.entry.path);
+            if (marked[index] === 1) take(item);
           });
         }
-        if (photoPaths.length === 0) {
-          useToastStore
-            .getState()
-            .show({ kind: "info", message: "Only photos can be moved to Trash" });
-          return;
-        }
-        void trashPhotos(photoPaths);
+        requestTrash(request);
         return;
       }
       case "r":

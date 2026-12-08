@@ -6,6 +6,7 @@ import { queryClient } from "@/lib/query-client";
 import { useToastStore } from "@/features/trash/toast-store";
 import { useUndoStore } from "@/features/trash/undo-store";
 import { useFolderActionStore } from "@/features/folders/folder-action-store";
+import { useTrashConfirmStore } from "@/features/trash/trash-confirm-store";
 import { INITIAL_UI_STATE, useUIStore } from "@/stores/ui-store";
 
 Object.defineProperty(window, "matchMedia", {
@@ -70,6 +71,7 @@ beforeEach(async () => {
   useToastStore.setState({ toast: null });
   useUndoStore.getState().clear();
   useFolderActionStore.setState({ request: null, flatteningPaths: [] });
+  useTrashConfirmStore.setState({ request: null });
   queryClient.clear();
   queryClient.setDefaultOptions({ queries: { retry: false, staleTime: 0 } });
   applyTheme("light");

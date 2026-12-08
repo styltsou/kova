@@ -34,7 +34,12 @@ import { openSearch } from "@/features/search/open-search";
 import { useSearchStore } from "@/features/search/search-store";
 import { refreshSearchStatus } from "@/features/search/use-search-status";
 import { useToastStore } from "@/features/trash/toast-store";
-import { rotatePhotos, trashPhotos } from "@/features/trash/actions";
+import {
+  describeTrashRequest,
+  requestTrash,
+  rotatePhotos,
+  trashRequestFor,
+} from "@/features/trash/actions";
 import { errorMessage, searchAddFolder } from "@/lib/bindings";
 import { basename, formatCount, isPathInside, parentPath, toastName } from "@/lib/format";
 import { queryClient } from "@/lib/query-client";
@@ -74,17 +79,22 @@ export interface CommandContext {
 
 const editable = (entry: FileEntry) => !isVideoKind(entry.kind) && entry.kind !== "gif";
 
-/** The open photo, or the selected photos. */
+/**
+ * The open photo, or the selection. Photo commands need photos; Move to Trash also takes the
+ * selected folders, so a folder-only selection still gets the group (with only that command).
+ */
 function photoGroup(items: GalleryItem[]): CommandGroup | null {
   const { viewerPath, selectedPaths } = useUIStore.getState();
   const chosen = new Set(viewerPath ? [viewerPath] : selectedPaths);
   const entries = items.flatMap((item) =>
     item.kind === "image" && chosen.has(item.entry.path) ? [item.entry] : [],
   );
+  const folders = viewerPath ? [] : trashRequestFor(items, selectedPaths).folders;
   const [first] = entries;
-  if (!first) return null;
+  const [firstFolder] = folders;
+  if (!first && !firstFolder) return null;
 
-  const single = entries.length === 1 ? first : null;
+  const single = entries.length === 1 && folders.length === 0 ? (first ?? null) : null;
   const rotatable = entries.filter(editable).map((entry) => entry.path);
   const skippedVideos = entries.filter((entry) => isVideoKind(entry.kind)).length;
   const commands: Command[] = [];
@@ -142,13 +152,19 @@ function photoGroup(items: GalleryItem[]): CommandGroup | null {
       // In the viewer, the viewer moves on to a neighbour.
       if (viewerPath) {
         usePaletteStore.getState().requestViewer({ kind: "trash", path: viewerPath });
-      } else void trashPhotos(entries.map((entry) => entry.path));
+      } else requestTrash(trashRequestFor(items, useUIStore.getState().selectedPaths));
     },
   });
 
   return {
     heading: viewerPath ? "Open photo" : "Selection",
-    subject: single ? single.name : formatCount(entries.length, "item"),
+    subject: single
+      ? single.name
+      : folders.length === 0
+        ? formatCount(entries.length, "item")
+        : entries.length === 0 && firstFolder && folders.length === 1
+          ? firstFolder.name
+          : describeTrashRequest({ photos: entries.map((entry) => entry.path), folders }),
     commands,
   };
 }

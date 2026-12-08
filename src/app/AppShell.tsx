@@ -20,6 +20,7 @@ import { Toaster } from "@/components/shared/toaster";
 import { FolderActionDialogs } from "@/features/folders/FolderActionDialogs";
 import { GalleryFolderMenu } from "@/features/folders/FolderContextMenu";
 import { useToastStore } from "@/features/trash/toast-store";
+import { TrashConfirmDialog } from "@/features/trash/TrashConfirmDialog";
 import { WindowResizeHandles } from "@/components/shared/window-resize-handles";
 import { GalleryView } from "@/features/grid/GalleryView";
 import { CommandPalette } from "@/features/palette/CommandPalette";
@@ -386,6 +387,7 @@ export function AppShell() {
       <SelectionPill items={items} />
       <Toaster />
       <FolderActionDialogs />
+      <TrashConfirmDialog />
       <DragGhost />
       <Suspense fallback={null}>
         <SettingsDialog />

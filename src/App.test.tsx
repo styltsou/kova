@@ -1579,15 +1579,23 @@ describe("trash and undo", () => {
     return user;
   }
 
-  it("moves the selected photos to the Trash from the selection pill", async () => {
+  it("moves the selected photos and folders to the Trash from the selection pill", async () => {
+    vi.mocked(trashFolder).mockClear();
     const user = renderApp();
     await findHeading("Pictures");
     await user.keyboard("{Control>}a{/Control}");
 
     await user.click(await screen.findByRole("button", { name: "Move to Trash" }));
 
-    // The folder in the selection is left alone.
+    // A selection with a folder asks first; the folder goes too.
+    const confirm = await screen.findByRole("alertdialog", {
+      name: "Move 3 photos and 1 folder to Trash?",
+    });
+    expect(trashImages).not.toHaveBeenCalled();
+    await user.click(within(confirm).getByRole("button", { name: "Move to Trash" }));
     await waitFor(() => expect(trashImages).toHaveBeenCalledWith([beach, img2, img10]));
+    await waitFor(() => expect(trashFolder).toHaveBeenCalledWith(data.screenshots));
+    expect(await screen.findByText("Moved 3 photos and 1 folder to Trash")).toBeInTheDocument();
   });
 
   it("moves the viewed photo to the Trash, advances to the next one, and offers Undo", async () => {
@@ -1693,7 +1701,8 @@ describe("trash and undo", () => {
     expect(await screen.findByText("Moved 2 photos to Trash")).toBeInTheDocument();
   });
 
-  it("does nothing on Delete without a selection, and never trashes folders", async () => {
+  it("does nothing on Delete without a selection, and asks before trashing a folder", async () => {
+    vi.mocked(trashFolder).mockClear();
     const user = renderApp();
     await findHeading("Pictures");
     await user.click(screen.getByRole("region", { name: "Pictures" }));
@@ -1706,8 +1715,12 @@ describe("trash and undo", () => {
     screen.getByRole("button", { name: "Folder Screenshots" }).focus();
     await user.keyboard("{Delete}");
 
+    const confirm = await screen.findByRole("alertdialog", {
+      name: "Move “Screenshots” to Trash?",
+    });
+    await user.click(within(confirm).getByRole("button", { name: "Cancel" }));
     expect(trashImages).not.toHaveBeenCalled();
-    expect(await screen.findByText("Only photos can be moved to Trash")).toBeInTheDocument();
+    expect(trashFolder).not.toHaveBeenCalled();
   });
 
   it("offers Undo for a limited time", () => {
@@ -3187,6 +3200,28 @@ describe("command palette (docs/interaction.md)", () => {
     await user.click(await screen.findByRole("option", { name: /Move to Trash/ }));
     await waitFor(() => expect(trashImages).toHaveBeenCalledWith([`${data.pictures}/beach.jpg`]));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("offers Move to Trash for a selection of folders only", async () => {
+    vi.mocked(trashFolder).mockClear();
+    const user = renderApp();
+    await findHeading("Pictures");
+    await user.keyboard("{Control>}");
+    await user.click(await screen.findByRole("button", { name: "Folder Screenshots" }));
+    await user.keyboard("k{/Control}{Tab}");
+
+    const palette = await screen.findByRole("dialog");
+    expect(within(palette).getByText("Screenshots")).toBeInTheDocument();
+    // Photo commands need a photo.
+    expect(within(palette).queryByRole("option", { name: /Rotate right/ })).toBeNull();
+    await user.click(within(palette).getByRole("option", { name: /Move to Trash/ }));
+
+    const confirm = await screen.findByRole("alertdialog", {
+      name: "Move “Screenshots” to Trash?",
+    });
+    await user.click(within(confirm).getByRole("button", { name: "Move to Trash" }));
+    await waitFor(() => expect(trashFolder).toHaveBeenCalledWith(data.screenshots));
+    expect(trashImages).not.toHaveBeenCalled();
   });
 
   it("Search in this folder leaves the keyboard in the search field", async () => {

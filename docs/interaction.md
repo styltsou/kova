@@ -99,7 +99,7 @@ They only move grid *focus* to the photo being shown, so closing returns to that
 | Enter | Open the focused photo or folder (also in selection mode) |
 | Space | Toggle the focused item. Exactly once; key-up activation is cancelled so the button's click does not toggle it back (unverified in WebKit; see `handleKeyUp` in `GalleryView.tsx`) |
 | Esc | Clear the selection |
-| Delete | Move the selected **photos** to Trash (folders are skipped by this shortcut; nothing happens without a selection) |
+| Delete | Move the selection to Trash, photos and folders together (nothing happens without a selection). A selection with a folder, or 20 or more photos, asks first (see Trash confirmation) |
 | R / Shift+R | Quick-rotate clockwise / counter-clockwise: the selected photos, or the focused one when nothing is selected. Videos are skipped: a single video shows "Videos can't be rotated or edited"; in a mixed selection the photos rotate and a toast says how many videos were skipped |
 | E | Edit the focused photo (opens it in the viewer, in edit mode). On a video it shows "Videos can't be rotated or edited" |
 | Ctrl+Z | Undo the last file action: move to Trash, quick rotate, a saved edit, folder rename or flatten (works in the viewer too, and after the toast is gone) |
@@ -204,7 +204,8 @@ search.
   stepped past. A photo Kova renames or moves keeps its place; one moved to the Trash drops out;
   one whose thumbnail cannot be loaded is not shown.
 - **Actions** lists only what applies: the open or selected photos (edit, rotate, rename, copy,
-  Move to Trash with the usual Undo and no confirmation), the current folder, navigation, and view
+  Move to Trash with the usual Undo, asking first for a folder or 20 or more photos; a selection
+  of folders only gets just Move to Trash, and a mixed one gets rotate and Move to Trash), the current folder, navigation, and view
   settings. In the viewer only the photo's actions, appearance and Settings. Some commands appear
   only once something is typed (rename folder, zoom, videos). **Sort by…** and **Light, dark or
   system…** open their own list in the palette.
@@ -513,6 +514,15 @@ is not verified to cover native pinch on those platforms.
   apply to the clicked tile, without changing the existing selection. Rename edits the filename
   stem while preserving its extension; it refuses collisions and is undoable using the Rust
   ledger. Move to Trash uses the existing media Trash/Undo path without a confirmation.
+- **Trash a selection** (decided 2026-12-08): Delete, the selection pill's Trash button and the
+  palette's Move to Trash take the selected photos **and folders** together. A folder goes with
+  everything inside it. The toast names both (**Moved 3 photos and 2 folders to Trash**) and one
+  Undo or Ctrl+Z brings all of them back.
+- **Trash confirmation** (decided 2026-12-08): a selection that holds any folder, or 20 or more
+  photos, asks first with a title-only AlertDialog like the folder one: **Move 3 photos and 2
+  folders to Trash?** (one folder alone: **Move “name” to Trash?**), Cancel focused,
+  destructive-primary **Move to Trash**. Fewer than 20 photos with no folder go straight away with
+  the usual Undo. A single photo (viewer, context menu) never asks.
 - Copy places the validated media file on the system clipboard using Linux `text/uri-list` and
   `x-special/gnome-copied-files`, so it can be pasted into a file manager. Clipboard ownership
   is held by the running app; OS clipboard managers may preserve it after exit. Windows and
@@ -527,7 +537,7 @@ Approved 2026-12-08, including the dialog sizing, copy and Cancel treatment.
   disabled in the viewer; search keeps its own text-field context menus.
 - Right-click a **folder tile** for **Rename…**, **Flatten folder**, a separator and
   **Move to Trash…**. These act on that folder, without opening it or operating on a different
-  selection. The ordinary Delete shortcut still skips folders.
+  selection. Delete and the selection pill trash selected folders too (see Trash a selection).
 - **Rename** changes only the folder's name, preserving its contents. New and renamed names
   cannot contain path separators, parent traversal or control characters. Existing names are
   never replaced, even if an empty directory or dangling symbolic link occupies the name.
