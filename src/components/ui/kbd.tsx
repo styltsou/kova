@@ -11,7 +11,7 @@ function Kbd({
       data-slot="kbd"
       data-size={size}
       className={cn(
-        "pointer-events-none inline-flex h-5 w-fit min-w-5 items-center justify-center gap-1 rounded-sm bg-foreground/[0.12] px-1 font-sans text-[11px] font-medium text-foreground/80 ring-1 ring-inset ring-foreground/[0.04] select-none",
+        "pointer-events-none inline-flex h-5 w-fit min-w-5 items-center justify-center gap-1 rounded-sm bg-foreground/[0.06] px-1 font-sans text-[11px] font-medium text-foreground/65 ring-1 ring-transparent ring-inset select-none dark:bg-foreground/[0.12] dark:text-foreground/80 dark:ring-foreground/[0.04]",
         size === "lg" && "h-6 min-w-6 rounded-md px-1.5 text-xs",
         className,
       )}
