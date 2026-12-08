@@ -330,7 +330,7 @@ function PaletteBody({
             "bg-muted/90 backdrop-blur-[20px] backdrop-saturate-[1.3] dark:bg-[color-mix(in_oklab,var(--muted)_55%,var(--background))]",
           )}
         >
-          <div className="overflow-hidden rounded-b-xl border-b border-border/70 bg-background shadow-[0_1px_3px_rgb(0_0_0/0.1)] dark:shadow-[0_1px_3px_rgb(0_0_0/0.4)]">
+          <div className="overflow-hidden rounded-b-xl border-b border-border/70 bg-background">
             <Cmdk.List
               ref={listRef}
               className={cn(
