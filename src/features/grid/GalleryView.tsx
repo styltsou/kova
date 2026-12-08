@@ -413,6 +413,14 @@ export function GalleryView({
     let frame = 0;
     let attempts = 0;
     const focusTile = () => {
+      // Typing elsewhere (the search field over the grid) keeps its focus.
+      const active = document.activeElement;
+      if (
+        (active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement) &&
+        !scrollRef.current?.contains(active)
+      ) {
+        return;
+      }
       const tile = scrollRef.current?.querySelector<HTMLElement>(`[data-gallery-index="${index}"]`);
       if (tile) tile.focus({ preventScroll: true });
       // A masonry tile may not be rendered until the scroll above has been drawn.

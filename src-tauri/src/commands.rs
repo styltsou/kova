@@ -11,9 +11,9 @@ use tauri::{AppHandle, State};
 
 use crate::dto::{
     ApiError, EditDto, ExifDetailsDto, FileFailureDto, FolderListingDto, FolderSummaryDto,
-    ImageMetaDto, LaunchTargetDto, MoveOutcomeDto, MovedDto, OpenTreeResultDto, RotateOutcomeDto,
-    SaveModeDto, SaveResultDto, SortOptionsDto, SpecialDirsDto, TrashOutcomeDto, TreeMessageDto,
-    UndoFailureDto, UndoOutcomeDto, UndoableDto,
+    ImageMetaDto, LaunchTargetDto, MoveOutcomeDto, MovedDto, OpenTreeResultDto, PathChangeDto,
+    RotateOutcomeDto, SaveModeDto, SaveResultDto, SortOptionsDto, SpecialDirsDto, TrashOutcomeDto,
+    TreeMessageDto, UndoFailureDto, UndoOutcomeDto, UndoableDto,
 };
 use crate::events;
 use crate::search::SearchState;
@@ -286,11 +286,14 @@ pub async fn undo_file_actions(
         let mut outcome = UndoOutcomeDto {
             restored: Vec::new(),
             failed: Vec::new(),
+            path_changes: Vec::new(),
         };
         // Paths that an undone move left empty.
         let mut vacated = Vec::new();
         for token in tokens {
             let moved_to = ledger.moved_to(&token);
+            vacated.extend(ledger.affected_paths(&token));
+            let folder_moves = ledger.folder_moves(&token);
             match ledger.undo(&token) {
                 Ok(path) => {
                     if let Some(moved_to) = moved_to {
@@ -299,14 +302,21 @@ pub async fn undo_file_actions(
                     }
                     outcome.restored.push(UndoableDto {
                         path: path.to_string_lossy().into_owned(),
-                        token,
+                        token: token.clone(),
                     });
                 }
                 Err(error) => outcome.failed.push(UndoFailureDto {
-                    token,
+                    token: token.clone(),
                     error: ApiError::from(error),
                 }),
             }
+            let remaining = ledger.folder_moves(&token);
+            outcome.path_changes.extend(
+                folder_moves
+                    .iter()
+                    .filter(|m| !remaining.contains(m))
+                    .filter_map(|(from, to)| PathChangeDto::from_paths(to, from)),
+            );
         }
         (outcome, vacated)
     })

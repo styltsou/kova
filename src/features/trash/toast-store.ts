@@ -1,6 +1,6 @@
 import { create } from "zustand";
 
-export type ToastKind = "info" | "error";
+export type ToastKind = "info" | "error" | "loading";
 
 export interface Toast {
   id: number;
@@ -12,8 +12,9 @@ export interface Toast {
 }
 
 /** How long an undo stays offered on screen. Ctrl+Z keeps working after the toast is gone. */
-export const UNDO_TOAST_MS = 6_000;
-const ERROR_TOAST_MS = 8_000;
+export const UNDO_TOAST_MS = 5_000;
+export const ERROR_TOAST_MS = 3_000;
+export const INFO_TOAST_MS = 2_000;
 
 interface ToastState {
   toast: Toast | null;
@@ -29,11 +30,17 @@ export const useToastStore = create<ToastState>()((set, get) => ({
   show: (toast) => {
     const id = nextId++;
     if (timer) clearTimeout(timer);
+    timer = null;
     set({ toast: { ...toast, id } });
-    timer = setTimeout(
-      () => get().dismiss(id),
-      toast.kind === "error" ? ERROR_TOAST_MS : UNDO_TOAST_MS,
-    );
+    if (toast.kind !== "loading")
+      timer = setTimeout(
+        () => get().dismiss(id),
+        toast.action && toast.actionLabel
+          ? UNDO_TOAST_MS
+          : toast.kind === "error"
+            ? ERROR_TOAST_MS
+            : INFO_TOAST_MS,
+      );
     return id;
   },
   dismiss: (id) => {

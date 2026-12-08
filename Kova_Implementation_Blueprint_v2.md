@@ -275,6 +275,10 @@ explicitly enables a future "show unsupported files" feature.
 -   Moving photos and videos, one or a selection, by dragging them onto a
     folder card or a sidebar folder, never overwriting, with undo
     (approved 2026-12-07).
+-   Folder actions (approved 2026-12-08): create, rename, flatten exactly one
+    level into the parent, and confirmed whole-folder Trash. Rename, flatten
+    and Trash are undoable by Rust-issued token; collisions never overwrite.
+    See `docs/interaction.md` for the decided controls and dialogs.
 
 ## 2.5 Explicit non-goals
 
@@ -289,7 +293,8 @@ Do not implement:
 -   Side-by-side comparison.
 -   Color/exposure adjustments.
 -   Filters.
--   Batch copy, and batch move other than dragging onto a folder.
+-   Batch copy, and batch move other than dragging onto a folder or the
+    approved one-level folder flattening action.
 -   AI image search, except the optional local photo search approved on
     2026-12-07 (`docs/proposals/local-retrieval/`), built task by task.
 -   Duplicate detection.

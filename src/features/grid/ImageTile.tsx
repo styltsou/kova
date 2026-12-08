@@ -7,6 +7,7 @@ import { useIsLifted } from "@/features/drag/drag-store";
 import { HoverPreview } from "@/features/grid/HoverPreview";
 import type { PreviewPositionReader } from "@/features/grid/HoverPreview";
 import { SelectionCheck } from "@/features/grid/SelectionCheck";
+import { ImageContextMenu } from "@/features/grid/ImageContextMenu";
 import { FLOATING_GLASS } from "@/lib/glass";
 import { cn } from "@/lib/utils";
 import { isVideoKind, type FileEntry, type ImageMeta } from "@/types/gallery";
@@ -101,114 +102,116 @@ export function ImageTile({
   };
 
   return (
-    <button
-      type="button"
-      data-gallery-index={index}
-      tabIndex={focused ? 0 : -1}
-      aria-pressed={selected}
-      aria-label={meta ? `${entry.name}, ${meta.width} by ${meta.height} pixels` : entry.name}
-      onClick={onClick}
-      data-lifted={lifted ?? undefined}
-      className={cn(
-        "group relative block size-full select-none overflow-hidden rounded-tile bg-muted/70 text-left",
-        // Its photo is in hand (a faint place holder), or on its way into another folder.
-        "transition-opacity duration-150",
-        lifted === "lifted" && "opacity-35",
-        lifted === "leaving" && "opacity-0",
-        "outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
-        // The ring lives on ::after. An inset box-shadow on the button paints *under* the
-        // <img>, so neither the hover ring nor the selected ring was visible.
-        "after:pointer-events-none after:absolute after:inset-0 after:rounded-tile after:content-[''] after:transition-[box-shadow] after:duration-150",
-        selected
-          ? "after:ring-2 after:ring-inset after:ring-kova-accent"
-          : "after:ring-1 after:ring-inset after:ring-black/5 hover:after:ring-black/20 dark:after:ring-white/5 dark:hover:after:ring-white/20",
-      )}
-    >
-      {failed ? (
-        <span className="flex size-full flex-col items-center justify-center gap-1 text-muted-foreground/60">
-          {video ? (
-            <Film className="size-5" aria-hidden="true" data-testid="video-placeholder" />
-          ) : (
-            <ImageOff className="size-5" aria-hidden="true" />
-          )}
-          <span className="max-w-full truncate px-2 text-[10px]">
-            {video ? "No preview" : "Preview unavailable"}
+    <ImageContextMenu entry={entry}>
+      <button
+        type="button"
+        data-gallery-index={index}
+        tabIndex={focused ? 0 : -1}
+        aria-pressed={selected}
+        aria-label={meta ? `${entry.name}, ${meta.width} by ${meta.height} pixels` : entry.name}
+        onClick={onClick}
+        data-lifted={lifted ?? undefined}
+        className={cn(
+          "group relative block size-full select-none overflow-hidden rounded-tile bg-muted/70 text-left",
+          // Its photo is in hand (a faint place holder), or on its way into another folder.
+          "transition-opacity duration-150",
+          lifted === "lifted" && "opacity-35",
+          lifted === "leaving" && "opacity-0",
+          "outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
+          // The ring lives on ::after. An inset box-shadow on the button paints *under* the
+          // <img>, so neither the hover ring nor the selected ring was visible.
+          "after:pointer-events-none after:absolute after:inset-0 after:rounded-tile after:content-[''] after:transition-[box-shadow] after:duration-150",
+          selected
+            ? "after:ring-2 after:ring-inset after:ring-kova-accent"
+            : "after:ring-1 after:ring-inset after:ring-black/5 hover:after:ring-black/20 dark:after:ring-white/5 dark:hover:after:ring-white/20",
+        )}
+      >
+        {failed ? (
+          <span className="flex size-full flex-col items-center justify-center gap-1 text-muted-foreground/60">
+            {video ? (
+              <Film className="size-5" aria-hidden="true" data-testid="video-placeholder" />
+            ) : (
+              <ImageOff className="size-5" aria-hidden="true" />
+            )}
+            <span className="max-w-full truncate px-2 text-[10px]">
+              {video ? "No preview" : "Preview unavailable"}
+            </span>
           </span>
-        </span>
-      ) : (
-        <img
-          // A retry mounts a fresh <img>, so the webview really requests it again.
-          key={imgSrc}
-          ref={imgRef}
-          src={imgSrc}
-          alt=""
-          draggable={false}
-          decoding="async"
-          loading="lazy"
-          onLoad={() => setStatus({ src, value: "loaded" })}
-          onError={handleError}
-          className={cn(
-            "size-full object-cover transition-opacity duration-150",
-            loaded ? "opacity-100" : "opacity-0",
-          )}
-        />
-      )}
+        ) : (
+          <img
+            // A retry mounts a fresh <img>, so the webview really requests it again.
+            key={imgSrc}
+            ref={imgRef}
+            src={imgSrc}
+            alt=""
+            draggable={false}
+            decoding="async"
+            loading="lazy"
+            onLoad={() => setStatus({ src, value: "loaded" })}
+            onError={handleError}
+            className={cn(
+              "size-full object-cover transition-opacity duration-150",
+              loaded ? "opacity-100" : "opacity-0",
+            )}
+          />
+        )}
 
-      {previewMounted ? (
-        <HoverPreview
-          active={previewOn}
-          path={entry.path}
-          modifiedAtMs={entry.modifiedAtMs}
-          durationMs={meta?.durationMs}
-          onRemaining={setRemainingMs}
-          onReader={(reader) => onPreviewReader?.(reader)}
-          onGiveUp={() => onPreviewEnd?.()}
-        />
-      ) : null}
+        {previewMounted ? (
+          <HoverPreview
+            active={previewOn}
+            path={entry.path}
+            modifiedAtMs={entry.modifiedAtMs}
+            durationMs={meta?.durationMs}
+            onRemaining={setRemainingMs}
+            onReader={(reader) => onPreviewReader?.(reader)}
+            onGiveUp={() => onPreviewEnd?.()}
+          />
+        ) : null}
 
-      {/* The bottom row: the name on the left, a video's duration on the right. The name shortens
+        {/* The bottom row: the name on the left, a video's duration on the right. The name shortens
           to leave the badge room. */}
-      <span className="pointer-events-none absolute inset-x-2 bottom-2 flex items-end gap-1.5">
-        <span
-          aria-hidden="true"
-          className={cn(
-            GLASS_PILL,
-            // Equal padding centres Geist's capitals and lowercase evenly in WebKitGTK (measured
-            // natively; Chromium draws it half a pixel lower, so do not tune this in a browser).
-            "min-w-0 truncate px-4 py-1.5 text-xs leading-4",
-            // Rises in from below the tile's edge and drops back out, a little faster. With
-            // reduced motion it only fades.
-            "translate-y-[calc(100%+0.5rem)] opacity-0 motion-reduce:translate-y-0",
-            "[transition:opacity_150ms_ease,translate_150ms_ease]",
-            "group-hover:translate-y-0 group-hover:opacity-100 group-hover:[transition:opacity_180ms_var(--ease-out),translate_220ms_var(--ease-out)]",
-            "group-focus-visible:translate-y-0 group-focus-visible:opacity-100",
-            selected && "translate-y-0 opacity-100",
-          )}
-        >
-          {captionFolder
-            ? `${captionFolder.slice(captionFolder.lastIndexOf("/") + 1)} · ${entry.name}`
-            : entry.name}
-        </span>
-
-        {video ? (
+        <span className="pointer-events-none absolute inset-x-2 bottom-2 flex items-end gap-1.5">
           <span
-            data-testid="video-badge"
+            aria-hidden="true"
             className={cn(
               GLASS_PILL,
-              "ml-auto flex shrink-0 items-center gap-1 px-3 py-1.5 text-[11px] leading-4 tabular-nums",
+              // Equal padding centres Geist's capitals and lowercase evenly in WebKitGTK (measured
+              // natively; Chromium draws it half a pixel lower, so do not tune this in a browser).
+              "min-w-0 truncate px-4 py-1.5 text-xs leading-4",
+              // Rises in from below the tile's edge and drops back out, a little faster. With
+              // reduced motion it only fades.
+              "translate-y-[calc(100%+0.5rem)] opacity-0 motion-reduce:translate-y-0",
+              "[transition:opacity_150ms_ease,translate_150ms_ease]",
+              "group-hover:translate-y-0 group-hover:opacity-100 group-hover:[transition:opacity_180ms_var(--ease-out),translate_220ms_var(--ease-out)]",
+              "group-focus-visible:translate-y-0 group-focus-visible:opacity-100",
+              selected && "translate-y-0 opacity-100",
             )}
           >
-            <Play className="size-2.5 fill-current" aria-hidden="true" />
-            {previewOn && remainingMs !== null
-              ? formatDuration(remainingMs)
-              : meta?.durationMs != null
-                ? formatDuration(meta.durationMs)
-                : null}
+            {captionFolder
+              ? `${captionFolder.slice(captionFolder.lastIndexOf("/") + 1)} · ${entry.name}`
+              : entry.name}
           </span>
-        ) : null}
-      </span>
 
-      <SelectionCheck selected={selected} selectionMode={selectionMode} />
-    </button>
+          {video ? (
+            <span
+              data-testid="video-badge"
+              className={cn(
+                GLASS_PILL,
+                "ml-auto flex shrink-0 items-center gap-1 px-3 py-1.5 text-[11px] leading-4 tabular-nums",
+              )}
+            >
+              <Play className="size-2.5 fill-current" aria-hidden="true" />
+              {previewOn && remainingMs !== null
+                ? formatDuration(remainingMs)
+                : meta?.durationMs != null
+                  ? formatDuration(meta.durationMs)
+                  : null}
+            </span>
+          ) : null}
+        </span>
+
+        <SelectionCheck selected={selected} selectionMode={selectionMode} />
+      </button>
+    </ImageContextMenu>
   );
 }

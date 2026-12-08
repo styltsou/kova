@@ -5,6 +5,7 @@ import { applyTheme } from "@/lib/theme";
 import { queryClient } from "@/lib/query-client";
 import { useToastStore } from "@/features/trash/toast-store";
 import { useUndoStore } from "@/features/trash/undo-store";
+import { useFolderActionStore } from "@/features/folders/folder-action-store";
 import { INITIAL_UI_STATE, useUIStore } from "@/stores/ui-store";
 
 Object.defineProperty(window, "matchMedia", {
@@ -64,7 +65,8 @@ beforeEach(async () => {
   localStorage.clear();
   useUIStore.setState({ ...INITIAL_UI_STATE });
   useToastStore.setState({ toast: null });
-  useUndoStore.setState({ batches: [] });
+  useUndoStore.getState().clear();
+  useFolderActionStore.setState({ request: null, flatteningPaths: [] });
   queryClient.clear();
   queryClient.setDefaultOptions({ queries: { retry: false, staleTime: 0 } });
   applyTheme("light");

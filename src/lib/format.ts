@@ -20,6 +20,13 @@ export function basename(path: string): string {
   return index >= 0 ? normalized.slice(index + 1) || "/" : normalized;
 }
 
+/** Shorten a user-supplied name in a toast while retaining its recognizable end/extension. */
+export function toastName(name: string): string {
+  const chars = Array.from(name);
+  if (chars.length <= 32) return name;
+  return `${chars.slice(0, 20).join("")}…${chars.slice(-11).join("")}`;
+}
+
 export function parentPath(path: string): string | null {
   const normalized = path.replace(/\/+$/, "");
   if (!normalized || normalized === "/") return null;

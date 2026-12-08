@@ -2,8 +2,9 @@ import { useEffect } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { itemPath, type GalleryItem } from "@/features/grid/items";
 import { useEditStore } from "@/features/edit/edit-store";
+import { useFolderActionStore } from "@/features/folders/folder-action-store";
 import { openSearch } from "@/features/search/open-search";
-import { useSearchStore } from "@/features/search/search-store";
+import { resultsShown, useSearchStore } from "@/features/search/search-store";
 import { undoLastAction } from "@/features/trash/actions";
 import { isEditableTarget } from "@/lib/shortcuts";
 import { useUIStore } from "@/stores/ui-store";
@@ -22,6 +23,7 @@ export function useAppShortcuts({ items, onOpenFolder }: AppShortcutOptions): vo
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
+      if (useFolderActionStore.getState().request) return;
       const store = useUIStore.getState();
       const modifier = event.ctrlKey || event.metaKey;
       const key = event.key.toLowerCase();
@@ -51,23 +53,30 @@ export function useAppShortcuts({ items, onOpenFolder }: AppShortcutOptions): vo
       // The viewer owns the keyboard while it is open.
       if (store.viewerPath) return;
 
-      // Find photos: opens search (or its setup), or returns to the search field. Settings and
+      // Find photos: opens the search field (or its setup), or closes it when open. Settings and
       // other dialogs keep the key.
       if (modifier && key === "f" && !event.shiftKey && !event.altKey) {
         if (store.settingsOpen || useSearchStore.getState().setupOpen) return;
         event.preventDefault();
-        void openSearch();
+        if (event.repeat) return;
+        if (useSearchStore.getState().active) useSearchStore.getState().leave();
+        else void openSearch();
         return;
       }
 
       if (isEditableTarget(event.target)) return;
       const search = useSearchStore.getState();
 
-      if (modifier && (key === "1" || key === "2")) {
+      if (modifier && !event.shiftKey && !event.altKey && (key === "1" || key === "2")) {
+        if (event.repeat || store.settingsOpen || search.setupOpen) return;
         event.preventDefault();
-        // Leaving search returns to the folder; then the chosen view applies.
-        search.leave();
-        store.setViewMode(key === "1" ? "folders" : "allPhotos");
+        if (key === "1") {
+          // Leaving search returns to the folder; then toggle its browse mode.
+          search.leave();
+          store.setViewMode(store.viewMode === "folders" ? "allPhotos" : "folders");
+        } else {
+          store.setLayout(store.layout === "grid" ? "masonry" : "grid");
+        }
         return;
       }
 
@@ -84,8 +93,8 @@ export function useAppShortcuts({ items, onOpenFolder }: AppShortcutOptions): vo
         return;
       }
 
-      // Escape clears the selection first; in search, the next one leaves it (approved
-      // 2026-12-07). Dialogs and menus handle their own Escape before it gets here.
+      // Escape clears the selection first; with search open, the next one closes it and returns
+      // to the folder (approved 2026-12-07, kept for inline search 2026-12-08). Dialogs and menus handle their own Escape before it gets here.
       if (key === "escape") {
         if (store.selectedPaths.length > 0) {
           event.preventDefault();
@@ -140,7 +149,7 @@ export function useAppShortcuts({ items, onOpenFolder }: AppShortcutOptions): vo
 
       if (event.key === "F5" && !event.shiftKey) {
         event.preventDefault();
-        if (search.active) search.refresh();
+        if (resultsShown(search)) search.refresh();
         else if (store.viewMode === "allPhotos") store.refreshTree();
         else void queryClient.invalidateQueries({ queryKey: ["folder", store.currentFolder] });
       }

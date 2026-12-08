@@ -4,6 +4,8 @@ import type {
   ApiError,
   ExifDetails,
   FolderListing,
+  FolderActionResult,
+  FlattenPlan,
   FolderSummary,
   ImageMeta,
   LaunchTarget,
@@ -104,6 +106,34 @@ export function trashImages(paths: string[]): Promise<TrashOutcome> {
 
 export function moveFiles(paths: string[], folder: string): Promise<MoveOutcome> {
   return invoke<MoveOutcome>("move_files", { paths, folder });
+}
+
+export function createFolder(path: string, name: string): Promise<FolderActionResult> {
+  return invoke("create_folder", { path, name });
+}
+
+export function renameFolder(path: string, name: string): Promise<FolderActionResult> {
+  return invoke("rename_folder", { path, name });
+}
+
+export function renameMedia(path: string, name: string): Promise<FolderActionResult> {
+  return invoke("rename_media", { path, name });
+}
+
+export function copyMediaFile(path: string): Promise<void> {
+  return invoke("copy_media_file", { path });
+}
+
+export function planFlattenFolder(path: string): Promise<FlattenPlan> {
+  return invoke("plan_flatten_folder", { path });
+}
+
+export function flattenFolder(path: string): Promise<FolderActionResult> {
+  return invoke("flatten_folder", { path });
+}
+
+export function trashFolder(path: string): Promise<FolderActionResult> {
+  return invoke("trash_folder", { path });
 }
 
 export function undoFileActions(tokens: string[]): Promise<UndoOutcome> {

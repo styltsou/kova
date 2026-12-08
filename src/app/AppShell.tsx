@@ -1,5 +1,15 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import { AnimatePresence } from "motion/react";
 import { FolderOpen, Images } from "lucide-react";
 import { Activity } from "@/app/Activity";
 import { SelectionPill } from "@/app/SelectionPill";
@@ -7,12 +17,14 @@ import { Sidebar } from "@/app/Sidebar";
 import { SidebarResizeHandle } from "@/app/SidebarResizeHandle";
 import { TitleBar } from "@/app/TitleBar";
 import { Toaster } from "@/components/shared/toaster";
+import { FolderActionDialogs } from "@/features/folders/FolderActionDialogs";
+import { GalleryFolderMenu } from "@/features/folders/FolderContextMenu";
 import { useToastStore } from "@/features/trash/toast-store";
 import { WindowResizeHandles } from "@/components/shared/window-resize-handles";
 import { GalleryView } from "@/features/grid/GalleryView";
-import { SearchView, searchItems } from "@/features/search/SearchView";
+import { SearchBar, SearchResultsView, searchItems } from "@/features/search/SearchView";
 import { SetupDialog } from "@/features/search/SetupDialog";
-import { useSearchStore } from "@/features/search/search-store";
+import { resultsShown, useSearchStore } from "@/features/search/search-store";
 import { useSearchEvents, useSearchWork } from "@/features/search/use-search-status";
 import { buildGalleryItems, buildTreeItems, imagePaths, itemPath } from "@/features/grid/items";
 import { useAppShortcuts } from "@/hooks/use-app-shortcuts";
@@ -58,6 +70,17 @@ export function AppShell() {
   const viewerPath = useUIStore((state) => state.viewerPath);
   const sidebarCollapsed = useUIStore((state) => state.sidebarCollapsed);
   const sidebarWidth = useUIStore((state) => state.sidebarWidth);
+  const viewerOpen = viewerPath !== null;
+  const shellRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const shell = shellRef.current;
+    if (!shell) return;
+    // Commit both viewer entry and return to the grid before restoring manual-toggle motion.
+    // Flushing here also finishes any sidebar slide interrupted by opening a photo.
+    shell.style.setProperty("--dur-sidebar", "0ms");
+    void shell.offsetWidth;
+    shell.style.removeProperty("--dur-sidebar");
+  }, [viewerOpen]);
   // The title bar's slot for the open photo's tools; the viewer renders into it.
   const [viewerTools, setViewerTools] = useState<HTMLElement | null>(null);
   const pendingOpenPath = useUIStore((state) => state.pendingOpenPath);
@@ -67,9 +90,12 @@ export function AppShell() {
     [sortKey, sortDirection],
   );
 
-  // Search shows its ranked results over the folder, which stays loaded underneath.
+  // The search field sits over the grid; once results arrive they take the grid's place, and the
+  // folder stays loaded underneath.
   useSearchEvents();
-  const searching = useSearchStore((state) => state.active);
+  const searchOpen = useSearchStore((state) => state.active);
+  const searchFolder = useSearchStore((state) => state.folder);
+  const searching = useSearchStore(resultsShown);
 
   const dirsQuery = useSpecialDirs();
   const allPhotos = useUIStore((state) => state.viewMode === "allPhotos");
@@ -257,7 +283,10 @@ export function AppShell() {
 
   return (
     <div
-      data-sidebar-open={!sidebarCollapsed}
+      ref={shellRef}
+      data-sidebar-open={!sidebarCollapsed && !viewerOpen}
+      // Keep the covered grid's geometry so viewing cannot disturb its scroll position.
+      data-gallery-sidebar-open={!sidebarCollapsed}
       style={{ "--sidebar-width": `${sidebarWidth}px` } as CSSProperties}
       className={cn(
         "relative flex h-full min-h-0 flex-col overflow-hidden bg-background text-foreground",
@@ -294,41 +323,51 @@ export function AppShell() {
       <div className="relative min-h-0 flex-1">
         {/* The grid stays mounted (and inert) under the viewer so scroll and selection survive. */}
         <div inert={viewerPath !== null} className="flex h-full min-h-0">
-          <main className="app-gallery flex min-w-0 shrink-0 flex-col">
-            {allPhotos && !searching && tree.truncated ? (
-              <p role="status" className="border-b border-border/60 px-3 py-1.5 text-xs">
-                Showing the first {tree.entries.length.toLocaleString()} photos. Open a subfolder to
-                see the rest.
-              </p>
-            ) : null}
-            {currentFolder && searching ? (
-              <SearchView
-                items={items}
-                metadata={metadata}
-                onOpenFolder={navigateTo}
-                onOpenFolderDialog={openFolderDialog}
-                onVisiblePathsChange={setVisiblePaths}
-              />
-            ) : currentFolder ? (
-              <GalleryView
-                folderPath={shownPath ?? currentFolder}
-                items={items}
-                metadata={metadata}
-                isLoading={allPhotos ? scanning : listingQuery.isLoading}
-                error={listingError}
-                onRetry={() => {
-                  if (allPhotos) useUIStore.getState().refreshTree();
-                  else void listingQuery.refetch();
-                }}
-                allPhotos={allPhotos}
-                onVisiblePathsChange={allPhotos ? setVisiblePaths : undefined}
-                onOpenFolder={navigateTo}
-                onOpenFolderDialog={openFolderDialog}
-              />
-            ) : (
-              <Welcome onOpenFolder={openFolderDialog} />
-            )}
-          </main>
+          <GalleryFolderMenu path={searching ? null : currentFolder}>
+            <main className="app-gallery flex min-w-0 shrink-0 flex-col">
+              {allPhotos && !searching && tree.truncated ? (
+                <p role="status" className="border-b border-border/60 px-3 py-1.5 text-xs">
+                  Showing the first {tree.entries.length.toLocaleString()} photos. Open a subfolder
+                  to see the rest.
+                </p>
+              ) : null}
+              <AnimatePresence initial={false}>
+                {currentFolder && searchOpen ? (
+                  <SearchBar
+                    key={searchFolder ?? ""}
+                    firstPath={items[0] ? itemPath(items[0]) : null}
+                  />
+                ) : null}
+              </AnimatePresence>
+              {currentFolder && searching ? (
+                <SearchResultsView
+                  items={items}
+                  metadata={metadata}
+                  onOpenFolder={navigateTo}
+                  onOpenFolderDialog={openFolderDialog}
+                  onVisiblePathsChange={setVisiblePaths}
+                />
+              ) : currentFolder ? (
+                <GalleryView
+                  folderPath={shownPath ?? currentFolder}
+                  items={items}
+                  metadata={metadata}
+                  isLoading={allPhotos ? scanning : listingQuery.isLoading}
+                  error={listingError}
+                  onRetry={() => {
+                    if (allPhotos) useUIStore.getState().refreshTree();
+                    else void listingQuery.refetch();
+                  }}
+                  allPhotos={allPhotos}
+                  onVisiblePathsChange={allPhotos ? setVisiblePaths : undefined}
+                  onOpenFolder={navigateTo}
+                  onOpenFolderDialog={openFolderDialog}
+                />
+              ) : (
+                <Welcome onOpenFolder={openFolderDialog} />
+              )}
+            </main>
+          </GalleryFolderMenu>
         </div>
 
         {viewerPath ? (
@@ -345,6 +384,7 @@ export function AppShell() {
 
       <SelectionPill items={items} />
       <Toaster />
+      <FolderActionDialogs />
       <DragGhost />
       <Suspense fallback={null}>
         <SettingsDialog />

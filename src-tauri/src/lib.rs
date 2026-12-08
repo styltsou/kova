@@ -1,6 +1,8 @@
+mod clipboard;
 mod commands;
 mod dto;
 mod events;
+mod folder_commands;
 #[cfg(target_os = "linux")]
 mod pinch;
 mod protocols;
@@ -74,6 +76,13 @@ pub fn run() {
             commands::image_details,
             commands::trash_images,
             commands::move_files,
+            folder_commands::create_folder,
+            folder_commands::rename_folder,
+            folder_commands::rename_media,
+            clipboard::copy_media_file,
+            folder_commands::plan_flatten_folder,
+            folder_commands::flatten_folder,
+            folder_commands::trash_folder,
             commands::undo_file_actions,
             commands::save_edit,
             commands::rotate_images,

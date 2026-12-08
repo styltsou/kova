@@ -1,4 +1,14 @@
 import { describe, expect, it } from "vitest";
+import { toastName } from "@/lib/format";
+
+describe("toast names", () => {
+  it("keeps short names and shortens long names with their ending", () => {
+    expect(toastName("photo.jpg")).toBe("photo.jpg");
+    expect(toastName("a".repeat(32))).toBe("a".repeat(32));
+    expect(toastName(`${"a".repeat(40)}.jpeg`)).toBe(`${"a".repeat(20)}…${"a".repeat(6)}.jpeg`);
+    expect(Array.from(toastName(`${"📷".repeat(35)}.jpg`))).toHaveLength(32);
+  });
+});
 import {
   formatAperture,
   formatCamera,

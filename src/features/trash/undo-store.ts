@@ -9,16 +9,28 @@ interface UndoState {
    * never needs to supply, which file a token refers to.
    */
   batches: string[][];
-  push: (tokens: string[]) => void;
+  messages: Record<string, string>;
+  push: (tokens: string[], message?: string) => void;
   pop: () => string[] | undefined;
   clear: () => void;
 }
 
 export const useUndoStore = create<UndoState>()((set, get) => ({
   batches: [],
-  push: (tokens) => {
+  messages: {},
+  push: (tokens, message) => {
     if (tokens.length === 0) return;
-    set((state) => ({ batches: [...state.batches, tokens].slice(-MAX_UNDO_BATCHES) }));
+    set((state) => {
+      const batches = [...state.batches, tokens].slice(-MAX_UNDO_BATCHES);
+      const messages: Record<string, string> = {};
+      for (const batch of batches) {
+        for (const token of batch) {
+          const known = tokens.includes(token) ? message : state.messages[token];
+          if (known) messages[token] = known;
+        }
+      }
+      return { batches, messages };
+    });
   },
   pop: () => {
     const batches = get().batches;
@@ -27,5 +39,5 @@ export const useUndoStore = create<UndoState>()((set, get) => ({
     set({ batches: batches.slice(0, -1) });
     return last;
   },
-  clear: () => set({ batches: [] }),
+  clear: () => set({ batches: [], messages: {} }),
 }));

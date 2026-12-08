@@ -28,6 +28,12 @@ export type ViewMode = "folders" | "allPhotos";
 export type GridLayoutMode = "grid" | "masonry";
 /** What Ctrl+S does in edit mode. */
 export type SaveShortcut = "ask" | SaveMode;
+/** What fills the viewer around the photo: the app canvas, or a blurred copy of the photo. */
+export type ViewerBackdrop = "plain" | "blur";
+
+function isViewerBackdrop(value: unknown): value is ViewerBackdrop {
+  return value === "plain" || value === "blur";
+}
 
 export interface UIState {
   sidebarCollapsed: boolean;
@@ -66,6 +72,8 @@ export interface UIState {
   settingsOpen: boolean;
   saveShortcut: SaveShortcut;
   setSaveShortcut: (saveShortcut: SaveShortcut) => void;
+  viewerBackdrop: ViewerBackdrop;
+  setViewerBackdrop: (backdrop: ViewerBackdrop) => void;
   pinnedFolders: string[];
   recentFolders: string[];
   /** Show videos in folders and All photos. */
@@ -153,6 +161,7 @@ export const INITIAL_UI_STATE = {
   pendingOpenPath: null,
   settingsOpen: false,
   saveShortcut: "ask" as SaveShortcut,
+  viewerBackdrop: "plain" as ViewerBackdrop,
   pinnedFolders: [] as string[],
   recentFolders: [] as string[],
   showVideos: true,
@@ -177,6 +186,7 @@ export const useUIStore = create<UIState>()(
       ...INITIAL_UI_STATE,
       setShowVideos: (showVideos) => set({ showVideos }),
       setPlayVideosOnHover: (playVideosOnHover) => set({ playVideosOnHover }),
+      setViewerBackdrop: (viewerBackdrop) => set({ viewerBackdrop }),
       setVideoVolume: (volume) =>
         set({ videoVolume: Number.isFinite(volume) ? Math.min(1, Math.max(0, volume)) : 1 }),
       setVideoMuted: (videoMuted) => set({ videoMuted }),
@@ -410,6 +420,7 @@ export const useUIStore = create<UIState>()(
         videoVolume: state.videoVolume,
         videoMuted: state.videoMuted,
         saveShortcut: state.saveShortcut,
+        viewerBackdrop: state.viewerBackdrop,
       }),
       // Version 3 added the All photos settings, 4 the layout and 5 the video settings; everything
       // saved earlier is kept. Version 6 resets the video volume: version 5 could save a volume
@@ -438,6 +449,9 @@ export const useUIStore = create<UIState>()(
             typeof saved?.sidebarWidth === "number" ? saved.sidebarWidth : DEFAULT_SIDEBAR_WIDTH,
           ),
           restoreFolder: saved?.currentFolder ?? null,
+          viewerBackdrop: isViewerBackdrop(saved?.viewerBackdrop)
+            ? saved.viewerBackdrop
+            : INITIAL_UI_STATE.viewerBackdrop,
         };
       },
     },

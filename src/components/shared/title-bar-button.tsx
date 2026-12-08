@@ -21,6 +21,7 @@ export function TitleBarButton({
   onClick,
   disabled,
   pressed,
+  keepFocus,
   children,
 }: {
   label: string;
@@ -28,6 +29,8 @@ export function TitleBarButton({
   onClick: () => void;
   disabled?: boolean;
   pressed?: boolean;
+  /** Clicking leaves keyboard focus where it was (a toggle for a field it closes). */
+  keepFocus?: boolean;
   children: ReactNode;
 }) {
   return (
@@ -38,6 +41,7 @@ export function TitleBarButton({
         aria-pressed={pressed}
         disabled={disabled}
         onClick={onClick}
+        onMouseDown={keepFocus ? (event) => event.preventDefault() : undefined}
         className={cn(iconButton, "aria-pressed:bg-foreground/[0.07] aria-pressed:text-foreground")}
       >
         {children}

@@ -4,7 +4,7 @@ These behaviours were **decided by the human** while using the app. They are pro
 decisions, not implementation details. Do not change them without explicit approval, and when
 one does change, update this file and the tests listed beside it in the same change.
 
-Last updated: 2026-12-07 (photo search, approved with T6).
+Last updated: 2026-12-08 (folder search as a field over the grid).
 
 ## Opening and selecting (grid)
 
@@ -99,16 +99,17 @@ They only move grid *focus* to the photo being shown, so closing returns to that
 | Enter | Open the focused photo or folder (also in selection mode) |
 | Space | Toggle the focused item. Exactly once; key-up activation is cancelled so the button's click does not toggle it back (unverified in WebKit; see `handleKeyUp` in `GalleryView.tsx`) |
 | Esc | Clear the selection |
-| Delete | Move the selected **photos** to Trash (folders are never trashed; nothing happens without a selection) |
+| Delete | Move the selected **photos** to Trash (folders are skipped by this shortcut; nothing happens without a selection) |
 | R / Shift+R | Quick-rotate clockwise / counter-clockwise: the selected photos, or the focused one when nothing is selected. Videos are skipped: a single video shows "Videos can't be rotated or edited"; in a mixed selection the photos rotate and a toast says how many videos were skipped |
 | E | Edit the focused photo (opens it in the viewer, in edit mode). On a video it shows "Videos can't be rotated or edited" |
-| Ctrl+Z | Undo the last file action: move to Trash, quick rotate, or a saved edit (works in the viewer too, and after the toast is gone) |
+| Ctrl+Z | Undo the last file action: move to Trash, quick rotate, a saved edit, folder rename or flatten (works in the viewer too, and after the toast is gone) |
 | Ctrl+A | Select everything |
 | Alt+←/→ | Back / forward through folder history |
 | F5 | Refresh (in All photos: search the tree again) |
-| Ctrl+1 / Ctrl+2 | Folders view / All photos |
+| Ctrl+1 | Toggle Browse: Folders / All photos |
+| Ctrl+2 | Toggle Layout: Grid / Masonry |
 | Ctrl+, | Open Settings (also **Settings…** in the main menu); Escape closes it |
-| Ctrl+F | Find photos: opens search over the current folder, or its setup when search is not set up; in search it returns to the field (see Photo search) |
+| Ctrl+F | Find photos: opens the search field over the current folder, or its setup when search is not set up; with the field open it closes it (see Photo search) |
 | Ctrl+O, Ctrl+B | Open folder, toggle sidebar |
 
 The viewer owns the keyboard while open (grid shortcuts are ignored except Ctrl+O). Its key
@@ -117,44 +118,53 @@ re-register as the listing changes and their order is not stable.
 
 ## Photo search
 
-Decided 2026-12-07 (T6, `docs/proposals/local-retrieval/`). Search is a temporary view over the
-folder, not a third view mode.
+Decided 2026-12-07 (T6, `docs/proposals/local-retrieval/`); reworked 2026-12-08 after the T6
+review. Folder search is a field over the grid, not a view of its own and not a third view mode.
+Searching everything (global search) will get its own design later.
 
-- **Entry:** **Ctrl+F**, the search button in the title bar (left of the view switch, pressed
-  while searching), or **Find photos…** in the main menu. Each opens search over the current
-  folder, or the setup dialog when no model is installed or no folder is searchable. Ignored while
-  the viewer, Settings or the setup dialog is open.
-- **Layout:** a compact heading at the top of the content area replaces the grid. It holds the
-  field (search icon, a clear button, a spinner while searching), a **Close search** button, the
-  scope switch, the result count and coverage, and **Refresh results** when newer results may
-  exist. The title bar keeps its breadcrumb; its view switch and sort are hidden while searching
-  (results are ranked, not sorted). No second title bar, no bottom bar.
+- **Entry:** **Ctrl+F** or the search button in the title bar (left of sort, pressed while the
+  field is open). Each opens the field over the current folder, focused, or the setup dialog when
+  no model is installed or no folder is searchable. Either one closes the field again when it is
+  open. There is no menu entry. Ignored while the viewer, Settings or the setup dialog is open.
+- **The field** appears at the top left of the content area, above the grid: a search icon and a
+  line of text, not a boxed input (no border or background; placeholder "Search <folder>"). Beside
+  it, in small muted text: the result count, coverage notes, **Refresh results** when newer
+  results may exist, and errors. A clear button and a spinner sit at the field's end.
+- **The grid stays.** Opening the field changes nothing below it: the folder's tiles, selection,
+  scroll and sort stay as they were while the field is empty or a search is running.
 - **Searching:** Enter sends the query; nothing runs while typing. A new submission replaces the
   previous one, and an older answer never overwrites a newer one. Results are capped at 100
   ("Top 100 matches"); scores are never shown.
-- **Scope:** **This folder and subfolders** (default, the folder search was opened from) or
-  **All searchable folders**, a segmented switch. Changing it re-runs the query shown. A folder no
-  searchable folder covers says so and offers **Add this folder to search** and **Search all
-  searchable folders**.
-- **Coverage:** the heading says when only part of the folder is searchable, how many photos are
-  still being prepared, which folders are unavailable, and how many photos could not be
-  prepared. With no results it says "No results available" and, while photos are still being
-  prepared, that a later search may find more. It never says no photo matches.
-- **Results** are ordinary tiles, captioned with their folder's name like All photos without
-  grouping. Results are a snapshot: indexing never reshuffles them. **Refresh results** (or F5)
-  runs the query again when indexing has progressed or files changed.
-- **Selection and opening** follow the grid contract unchanged. Search starts with an empty
-  selection; the folder's selection, focus and scroll are kept aside and restored on leaving.
-  The viewer steps through results in result order; closing it returns to the results.
+- **Scope** is always the folder the field was opened over and its subfolders. There is no scope
+  switch. A folder no searchable folder covers says so beside the field ("This folder isn't
+  searchable yet") with **Add this folder to search**, and its grid stays.
+- **Results** replace the folder's grid in place: ordinary tiles in rank order, captioned with
+  their folder's name like All photos without grouping, without folder cards. Sort gives way to a
+  static **Relevance** label while results show (results are ranked, not sorted). Results are a
+  snapshot: indexing never reshuffles them. **Refresh results** (or F5) runs the query again when
+  indexing has progressed or files changed.
+- **Coverage:** beside the field, it says when only part of the folder is searchable, how many
+  photos are still being prepared, which folders are unavailable, and how many photos could not
+  be prepared. With no results the grid area says "No results available" and, while photos are
+  still being prepared, that a later search may find more. It never says no photo matches.
+- **Selection and opening** follow the grid contract unchanged. Results have their own selection;
+  when they first replace the grid, the folder's selection and focus are kept aside, and they come
+  back with its scroll when the results are cleared. The viewer steps through results in result
+  order; closing it returns to the results.
 - **Actions** use the existing pipelines: Delete, R, E, saving and Ctrl+Z work as in the grid. A
   photo moved to the Trash leaves the results at once; a rotated or saved photo's thumbnail is
   reloaded.
-- **Escape:** in the field, it clears the text, then (empty field) leaves search. Outside the
-  field it clears the selection first, then leaves search. Menus, dialogs, the viewer and edit
-  mode keep their own Escape.
-- **Leaving:** Escape, **Close search**, or opening any folder or view (sidebar, breadcrumb,
-  Back/Forward, Ctrl+1/Ctrl+2, the viewer's folder link). Navigating away does not restore the
-  previous selection; Escape and Close search do.
+- **Clearing:** emptying the field (the clear button, Escape, or deleting the text) drops the
+  results and brings back the folder's grid as it was; the field stays open and focused.
+- **Escape:** in the field, it clears the text (and the results), then (empty field) closes the
+  field. Outside the field it clears the selection first, then closes search and returns to the
+  folder. Menus, dialogs, the viewer and edit mode keep their own Escape. Arrow Down in the field
+  moves into the grid.
+- **Closing:** an empty field closes when focus moves elsewhere in the window (switching to
+  another window keeps it). Escape, Ctrl+F, the search button, or opening any folder or view (sidebar,
+  breadcrumb, Back/Forward, Browse in the main menu or Ctrl+1, the viewer's folder link) also
+  close it. Navigating away does not restore the folder's selection; Escape and the search
+  button do.
 - **Setup dialog:** what search does and that nothing is uploaded; the model, its download size,
   licence and attribution; the folders to search (Pictures and the open folder, each with its
   full path; the open folder is not pre-ticked when it is Home or a filesystem root, and not
@@ -175,9 +185,11 @@ folder, not a third view mode.
 
 ## Folders and All photos
 
-- A two-option segmented control (**Folders** | **All photos**) sits just left of the sort button.
-  **Ctrl+1** / **Ctrl+2** do the same; both are ignored while the viewer is open. The choice is
-  global and persisted. Switching views clears the selection.
+- The main menu has a **Browse** radio group above Layout: **Folders** or **All photos**
+  (moved from the title bar on 2026-12-08, approved by the human). **Ctrl+1** toggles the two;
+  its shortcut is shown beside the Browse heading. Browse items are disabled while the viewer
+  is open. The choice is global and persisted. Switching views clears the selection. Choosing
+  a Browse option leaves search, even if it is already the chosen mode.
 - If the search could not read some folders or files (no permission, or a name that is not valid
   text), a quiet crossed-folder icon in the title bar says how many are not shown. **F5** searches
   again.
@@ -198,7 +210,10 @@ folder, not a third view mode.
 ## Layout
 
 - The main menu has a **Layout** radio group, **Grid** (default) or **Masonry**, in both views; the choice is
-  persisted. Masonry keeps the column width (and zoom sets the column count) but gives each photo its
+  persisted. **Ctrl+2** toggles the two, with the shortcut beside the Layout heading. Changing
+  layout works in search without leaving it. Both Browse and Layout shortcuts ignore key repeat,
+  Shift/Alt combinations, text fields, the viewer, Settings and the search setup dialog.
+  Masonry keeps the column width (and zoom sets the column count) but gives each photo its
   own height from its aspect ratio (a video uses its display size, rotation applied, so a portrait
   clip is a tall tile). Folders stay square, as do photos whose size is not known yet.
 - When shapes arrive or the window resizes, the focused tile (else the first visible one) stays at the
@@ -232,12 +247,17 @@ is not verified to cover native pinch on those platforms.
   fits); zoom anchors at the pointer; drag pans. There is no fit button.
 - Left/Right and Page Up/Down step with no wraparound; two neighbours each way are preloaded.
 - `I` toggles the info panel (file facts, and camera/lens/exposure when the file has EXIF).
+- **Background** (Settings → Viewer background, added 2026-12-08): **Plain** (default) is the app
+  canvas. **Blurred photo** fills the space around the photo or video with the grid's cached
+  thumbnail (never the full image), covering the viewer, blurred 48px, slightly saturated and
+  veiled with the canvas at 45% so the photo and glass controls stay the focus. It does not move
+  with zoom or pan, and edit mode keeps its plain canvas.
 - Delete moves the photo to Trash and carries on with the next photo, else the previous, else
   returns to the grid. If the move fails the photo stays open. The viewer has no Trash button
   (removed 2026-12-06); on a laptop without a Delete key it is Fn+Backspace.
 - The viewer draws no toolbar and no top fade (changed 2026-12-06). Its controls are:
-  - **In the title bar**, which is about the photo while it is open: the view switch and the sort
-    menu are replaced by Edit and Info (a toggle); videos get Info only. Rotate buttons are not
+  - **In the title bar**, which is about the photo while it is open: the sort menu is replaced
+    by Edit and Info (a toggle); videos get Info only. Rotate buttons are not
     shown (removed 2026-12-07): rotating lives in edit mode, and R / Shift+R still quick-rotate. They stay while the pointer rests, and
     step aside for edit mode, which has its own header. The title bar's other controls (menu,
     sidebar, back/forward, breadcrumb, activity, window controls) are unchanged.
@@ -319,12 +339,15 @@ is not verified to cover native pinch on those platforms.
 
 - The window is frameless; `TitleBar` draws everything. Left to right: main menu, sidebar
   toggle, back/forward, plain breadcrumb (no hover background; the folder name is the page's
-  only `h1`), activity, Find photos, view toggle, sort, window controls (view toggle and sort are
-  hidden while searching). There is no pin button for now
+  only `h1`), activity, Find photos, view toggle, sort, window controls (while search results show,
+  sort gives way to a static Relevance label). There is no pin button for now
   (hidden 2026-12-06 until it has a better place); pinning still works from the sidebar.
 - While a photo is open the sidebar toggle is disabled (dimmed like other disabled controls, no
-  hover): the viewer covers the sidebar, and Ctrl+B is already ignored there. It works again when
-  the viewer closes. The main menu has no sidebar entry (removed 2026-12-07).
+  hover): the sidebar is temporarily collapsed, and Ctrl+B is ignored there. Opening the viewer
+  hides the entire sidebar, including its title bar surface, instantly; the history arrows,
+  breadcrumb and toggle icon change instantly too. Closing restores its previous expanded or
+  collapsed state and width instantly, without a slide (changed 2026-12-08). The toggle works again
+  when the viewer closes. The main menu has no sidebar entry (removed 2026-12-07).
 - Shortcuts in tooltips and menus are drawn as keycaps, one per key (`components/ui/kbd.tsx`).
 - The sidebar extends behind the main menu, sidebar toggle and back/forward buttons (changed
   2026-12-07). Menu and toggle stay fixed while its surface slides beneath them. Back/forward
@@ -401,13 +424,16 @@ is not verified to cover native pinch on those platforms.
   top-right corner rounded, a hairline top/right border and no footer (changed 2026-12-07).
   Its navigation starts 10px below the title bar; its surface continues behind the leading
   title bar buttons. Menu and toggle stay fixed; history arrows slide to its right edge. Collapsed
-  content stays mounted to preserve scrolling, but is inert and hidden from assistive technology; it is also inert while the viewer covers it.
-- Opening and closing is one simultaneous 200ms `ease-drawer` slide: sidebar surface and rows
+  content stays mounted to preserve scrolling, but is inert and hidden from assistive technology;
+  the viewer temporarily collapses it without changing the saved preference. The covered grid
+  keeps its original geometry so opening and closing the viewer preserves its scroll position.
+- Manually opening and closing is one simultaneous 200ms `ease-drawer` slide: sidebar surface and rows
   together, gallery alongside, breadcrumb shifting within a clipped slot, history arrows moving
   to the panel's right edge. No child stagger or bounce. CSS transform transitions reverse from
   their current position on rapid toggles. Gallery and breadcrumb widths change once to the destination layout rather than
   recalculating the virtual grid/path on every animation frame. Reduced motion makes the layout
-  change immediate.
+  change immediate. Viewer entry and exit always change the sidebar and title bar layout instantly,
+  even if entry interrupts a manual sidebar animation.
 - The sidebar toggle shows its state through its icon, not a background: the inner pane of the
   panel glyph widens from the left when the sidebar is open (`SidebarToggleIcon`).
 - Section headings are sentence case ("Places", "Pinned", "Recent", "Folders"), never
@@ -434,6 +460,8 @@ is not verified to cover native pinch on those platforms.
   hairline ring and a soft shadow, rather than by a lighter `popover` fill.
 - **Videos**: **Show videos** (default on; off hides videos in both views) and **Play videos on
   hover** (default on) are switches that apply immediately and are persisted.
+- **Viewer background**: Plain (default) / Blurred photo, a full-width segmented control that
+  applies immediately and is persisted (see Viewer).
 - **When saving edits with Ctrl+S**: Ask (default) / Replace / Save as copy, persisted.
 - **Photo search**: before setup, a short explanation and **Set up photo search…**. After it: the
   model (size and state; Download / Resume download / Cancel / **Remove model…**, which asks once
@@ -444,23 +472,101 @@ is not verified to cover native pinch on those platforms.
   plus **Add folder…**. The dialog scrolls when it is taller than the window.
 - Settings is the home for app-wide options: add them here, not as title-bar controls.
 
+## Image context menu
+
+- Right-click an image or video tile for **Rename…**, **Copy**, and **Move to Trash**. Actions
+  apply to the clicked tile, without changing the existing selection. Rename edits the filename
+  stem while preserving its extension; it refuses collisions and is undoable using the Rust
+  ledger. Move to Trash uses the existing media Trash/Undo path without a confirmation.
+- Copy places the validated media file on the system clipboard using Linux `text/uri-list` and
+  `x-special/gnome-copied-files`, so it can be pasted into a file manager. Clipboard ownership
+  is held by the running app; OS clipboard managers may preserve it after exit. Windows and
+  macOS file-clipboard support remains a release follow-up and reports an error for now.
+
+## Folder actions
+
+Approved 2026-12-08, including the dialog sizing, copy and Cancel treatment.
+
+- **New folder…** is in the main menu and the empty gallery's context menu. It creates a direct
+  child of the folder open in the breadcrumb. The name starts selected. The main-menu item is
+  disabled in the viewer; search keeps its own text-field context menus.
+- Right-click a **folder tile** for **Rename…**, **Flatten folder**, a separator and
+  **Move to Trash…**. These act on that folder, without opening it or operating on a different
+  selection. The ordinary Delete shortcut still skips folders.
+- **Rename** changes only the folder's name, preserving its contents. New and renamed names
+  cannot contain path separators, parent traversal or control characters. Existing names are
+  never replaced, even if an empty directory or dangling symbolic link occupies the name.
+- **Flatten folder** runs directly from the context menu, without a confirmation. Rust checks
+  direct children and every destination for conflicts before moving anything. It lifts every
+  direct child, including hidden and non-media files, whole subfolders and symbolic links as
+  entries (never their targets). It does not recursively unpack subfolders. The emptied folder
+  goes to Trash. A known destination collision blocks the whole action; a later failure reports
+  the partial result and keeps every completed move undoable. Newly arrived children keep the
+  original folder in place. At most 100,000 direct children are planned in one action. A loading
+  toast reports the operation, followed by its result and **Undo**. Conflicts/failures are shown
+  in the toast. Duplicate jobs and Rename/Trash on that folder are disabled until it finishes.
+  Pending state survives tile unmounting. Dismissing its progress toast does not cancel the job.
+- **Move to Trash** opens a title-only shadcn AlertDialog: **Move “name” to Trash?** Cancel has
+  initial focus; no operation runs until **Move to Trash** is explicitly chosen. The entire
+  directory goes to Trash, including nested contents.
+- New folder, Rename and Trash dialogs have 16px titles, 14px supporting text when needed,
+  36px-tall buttons, a **secondary** Cancel button and no divider above the actions. The two
+  action buttons share the full content width equally, with a 12px gap. Name fields use a column
+  layout with a 6px gap between label and input. Dialog padding is 16px; name inputs sit 12px
+  above the action buttons, with 16px between the heading and field. **Rename** has a left-aligned
+  title, label and input text, with no description. Other dialog content keeps its centered alignment.
+  **Rename** has an accessible top-right close button, disabled while an operation is pending. Closing without submitting does not change files.
+  Confirmation dialogs use content width: the title and two buttons determine their natural
+  width; status and error messages wrap within it, and only the viewport caps the width. There
+  is no fixed baseline or minimum width. Loading keeps the action label's space to avoid
+  resizing the dialog.
+  The Trash confirmation uses **destructive-primary**, matching Mnemee: a red gradient
+  (`#dc302b` to `#c52222`), white text in both themes, a red border and darker hover colors.
+  These colors live in the existing theme tokens. Trash confirmations show only their title
+  and action buttons normally; explanatory descriptions were removed at the human's request.
+  Errors appear when relevant. Dialogs omit aria-describedby when no description is rendered.
+- Dialogs own the keyboard. Pending operations cannot be submitted twice or dismissed before
+  their result is reported. Errors remain in the dialog. Successful rename, flatten and folder
+  Trash offer Undo in the toast and through Ctrl+Z; Rust alone issues and consumes the tokens.
+  An interrupted undo keeps its progress and can be retried after resolving a conflict.
+- References to paths actually renamed or lifted (pinned, recent, navigation and selection)
+  follow the move and its undo. Trashed paths and the original flattened container are retained
+  as unavailable references until restored. Search-folder registrations remain path based;
+  renaming a registered root requires choosing its new path in Search settings. Changes wake
+  normal search reconciliation without extending the user's indexing consent to the parent.
+
 ## Surfaces and cursors
 
-- Menus, tooltips and the viewer's info card share one restrained surface (`GLASS` in
+- Text fields use an accent-colored border on pointer or keyboard focus, without a focus ring;
+  invalid fields keep a destructive border. Text selection uses a strong accent tint (90% accent mixed with black) and white text,
+  closer to a native selection highlight in both themes.
+
+- Menus, context menus, tooltips, toasts and the viewer's info card share one restrained surface (`GLASS` in
   `src/lib/glass.ts`): mostly opaque, lightly blurred, hairline ring, a barely-there shadow. **No
   inner highlight or gloss, and not highly transparent.** Do not imitate Apple's Liquid Glass.
 - Controls that float over content use the clearer `FLOATING_GLASS` (changed 2026-12-06/07, at the
   human's request): the name pills on tiles, the viewer's arrows, zoom island and video player,
-  edit mode's surfaces, and toasts. More translucent and more blurred, with a faint inner
+  and edit mode's surfaces. More translucent and more blurred, with a faint inner
   highlight so the edge reads over any picture; `ERROR_GLASS` is its red-tinted form for errors.
   They are pills or rounded cards, not `rounded-lg` boxes. Fade gradients are not used.
 - Keep it minimal: menus and the sidebar use `rounded-lg` at most, menu rows and tooltips
   `rounded-sm`/`rounded-md`; the sidebar, docked to an edge, carries no shadow, only a hairline
   border.
-- The toast is one floating glass pill, bottom centre (a rounded card if its text wraps); an
-  error toast uses `ERROR_GLASS` with a red icon. Its Undo and dismiss buttons are round. Undo has an
-  accent tint (12%, 22% on hover); dismiss has the same 14% hover tint as the viewer's glass
-  buttons; on an error toast the dismiss button is red
+- User-supplied file and folder names in toast messages are capped at 32 Unicode code points;
+  longer names keep the first 20 and last 11 around an ellipsis, preserving recognizable endings
+  and common extensions. This is display-only; filesystem paths and names remain unchanged.
+- The toast is one floating glass pill, bottom centre (a rounded card if its text wraps). All
+  toasts use the same mostly opaque `GLASS` as dropdowns and context menus (changed 2026-12-08);
+  error toasts keep a red icon and dismiss control. A toast with an action keeps its message
+  and **Undo** together in the main pill; **Dismiss** sits on its own 40px glass circle, 8px
+  to the right, vertically centered. Both surfaces enter and leave as one group. Toasts without
+  an action keep the inline dismiss button. The message width reserves room for the separate
+  circle on narrow windows; long text wraps. Undo and dismiss buttons remain round. Undo has
+  an accent tint (12%, 22% on hover); dismiss has the same 14% hover tint as the viewer's glass
+  buttons. Informational/success toasts stay 2 seconds, errors 3 seconds, and any toast with an
+  action 5 seconds (including partial failures with Undo). A loading toast has a spinner and
+  stays until the operation finishes or is dismissed.
+  On an error toast the dismiss button is red
   (its ✕, and a red tint on hover).
 - The grid keeps the same space (`GRID_PADDING`, 10px, the sidebar's inner gutter) from the title
   bar, the sidebar (or the window edge when it is collapsed) and the bottom. On the right the
@@ -541,7 +647,7 @@ touched by previewing.
     window.
   - No file name or hint: the name is the breadcrumb's last segment.
   The layout around the photo and the keys are unchanged.
-- **Save** replaces the original: the original goes to the Trash and the toast offers Undo for 6 s
+- **Save** replaces the original: the original goes to the Trash and the toast offers Undo for 5 s
   (Ctrl+Z later). **Save as copy** writes `name-edited.ext` (`-2`, `-3`, … if taken) and never
   overwrites anything; it is not undoable because nothing was lost. The viewer then moves to the
   copy.
@@ -607,7 +713,7 @@ Dragging a folder or photo from outside onto the window opens it (see Opening fr
 - Never permanent: everything goes to the freedesktop Trash.
 - Undo works by opaque tokens issued by Rust when a file is trashed or replaced (a recovery
   ledger). The frontend cannot name a file to restore, and a token Rust did not issue does nothing.
-- After a move, a toast reads "Moved N photo(s) to Trash" with **Undo** for 6 seconds; Ctrl+Z
+- After a move, a toast reads "Moved N photo(s) to Trash" with **Undo** for 5 seconds; Ctrl+Z
   undoes the most recent action later (in-memory history, 20 actions).
 - Undoing from the viewer reopens the restored photo. Undo never overwrites a file that
   appeared at the original path; it reports the problem and keeps the item undoable.
@@ -617,8 +723,10 @@ Dragging a folder or photo from outside onto the window opens it (see Opening fr
 
 - `src/App.test.tsx` → `describe("selection contract (docs/interaction.md)")` and the `viewer`
   and `application shell` blocks.
-- `src/App.test.tsx` → `describe("photo search (docs/interaction.md)")`: entry and setup, Enter
-  only, scope, latest request wins, Escape order and restored selection, viewer order, Trash from
+- `src/App.test.tsx` → `describe("photo search (docs/interaction.md)")`: entry and setup, the
+  grid staying under an empty field, closing on blur and by the button, results in place with
+  Relevance, clearing back to the folder, Enter only, latest request wins, Escape order and
+  restored selection, viewer order, Trash from
   results, leaving on navigation, coverage wording, Settings. `src/features/search/search.test.ts`
   covers the wording helpers.
 - `src/features/edit/*.test.ts` and `describe("editing")` in `src/App.test.tsx` → algebra and crop

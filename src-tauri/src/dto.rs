@@ -271,6 +271,40 @@ pub struct MoveOutcomeDto {
 pub struct UndoOutcomeDto {
     pub restored: Vec<UndoableDto>,
     pub failed: Vec<UndoFailureDto>,
+    pub path_changes: Vec<PathChangeDto>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PathChangeDto {
+    pub from: String,
+    pub to: String,
+}
+
+impl PathChangeDto {
+    pub fn from_paths(from: &std::path::Path, to: &std::path::Path) -> Option<Self> {
+        Some(Self {
+            from: from.to_str()?.into(),
+            to: to.to_str()?.into(),
+        })
+    }
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FolderActionDto {
+    pub path: String,
+    pub token: Option<String>,
+    pub warning: Option<String>,
+    pub path_changes: Vec<PathChangeDto>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FlattenPlanDto {
+    pub items: usize,
+    pub conflicts: usize,
+    pub parent: String,
 }
 
 /// An undo that did not happen. The token is still valid (the entry is kept) so it can be retried.

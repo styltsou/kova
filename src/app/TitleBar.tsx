@@ -6,9 +6,8 @@ import {
   ArrowRight,
   ArrowUp,
   ArrowUpDown,
-  Folder,
   FolderOpen,
-  Images,
+  FolderPlus,
   Maximize2,
   Menu,
   Minus,
@@ -23,9 +22,10 @@ import {
 import { Breadcrumb } from "@/app/Breadcrumb";
 import { iconButton, plainIconButton, TitleBarButton } from "@/components/shared/title-bar-button";
 import { SidebarToggleIcon } from "@/components/shared/sidebar-toggle-icon";
-import { SegmentedControl } from "@/components/shared/segmented-control";
 import { openSearch } from "@/features/search/open-search";
-import { useSearchStore } from "@/features/search/search-store";
+import { resultsShown, useSearchStore } from "@/features/search/search-store";
+import { useFolderActionStore } from "@/features/folders/folder-action-store";
+import { basename } from "@/lib/format";
 import { Shortcut } from "@/components/ui/kbd";
 import {
   DropdownMenu,
@@ -54,7 +54,6 @@ import {
   MAX_THUMBNAIL_SIZE,
   MIN_THUMBNAIL_SIZE,
   useUIStore,
-  type ViewMode,
 } from "@/stores/ui-store";
 import type { SortKey } from "@/types/gallery";
 
@@ -71,16 +70,6 @@ interface TitleBarProps {
 function isSortKey(value: string): value is SortKey {
   return value === "name" || value === "dateTaken" || value === "modified" || value === "size";
 }
-
-const VIEW_OPTIONS: Array<{
-  value: ViewMode;
-  label: string;
-  shortcut: string;
-  icon: typeof Folder;
-}> = [
-  { value: "folders", label: "Folders", shortcut: "Ctrl 1", icon: Folder },
-  { value: "allPhotos", label: "All photos", shortcut: "Ctrl 2", icon: Images },
-];
 
 export function TitleBar({
   currentFolder,
@@ -138,7 +127,8 @@ export function TitleBar({
   const goBack = useUIStore((state) => state.goBack);
   const goForward = useUIStore((state) => state.goForward);
   const navigateTo = useUIStore((state) => state.navigateTo);
-  const searching = useSearchStore((state) => state.active);
+  const searchOpen = useSearchStore((state) => state.active);
+  const showingResults = useSearchStore(resultsShown);
 
   const sortOption = getSortOption(sortKey);
   const directionLabel = sortDirection === "asc" ? "Ascending" : "Descending";
@@ -182,10 +172,17 @@ export function TitleBar({
               Open folder…
               <Shortcut keys="Ctrl O" className="ml-auto pl-4" />
             </DropdownMenuItem>
-            <DropdownMenuItem disabled={!currentFolder} onSelect={() => void openSearch()}>
-              <Search />
-              Find photos…
-              <Shortcut keys="Ctrl F" className="ml-auto pl-4" />
+            <DropdownMenuItem
+              disabled={!currentFolder || viewerPath !== null}
+              onSelect={() => {
+                if (currentFolder)
+                  useFolderActionStore
+                    .getState()
+                    .open("create", currentFolder, basename(currentFolder));
+              }}
+            >
+              <FolderPlus />
+              New folder…
             </DropdownMenuItem>
             <DropdownMenuItem
               disabled={!currentFolder}
@@ -199,8 +196,34 @@ export function TitleBar({
               <Shortcut keys="F5" className="ml-auto pl-4" />
             </DropdownMenuItem>
             <DropdownMenuSeparator />
-            <DropdownMenuLabel>Layout</DropdownMenuLabel>
+            <DropdownMenuLabel className="flex items-center">
+              Browse
+              <Shortcut keys="Ctrl 1" className="ml-auto pl-4" />
+            </DropdownMenuLabel>
             <DropdownMenuRadioGroup
+              aria-label="Browse"
+              value={viewMode}
+              onValueChange={(value) => {
+                if (viewerPath !== null || (value !== "folders" && value !== "allPhotos")) return;
+                useSearchStore.getState().leave();
+                if (showingResults) useUIStore.getState().clearSelection();
+                setViewMode(value);
+              }}
+            >
+              <DropdownMenuRadioItem value="folders" disabled={viewerPath !== null}>
+                Folders
+              </DropdownMenuRadioItem>
+              <DropdownMenuRadioItem value="allPhotos" disabled={viewerPath !== null}>
+                All photos
+              </DropdownMenuRadioItem>
+            </DropdownMenuRadioGroup>
+            <DropdownMenuSeparator />
+            <DropdownMenuLabel className="flex items-center">
+              Layout
+              <Shortcut keys="Ctrl 2" className="ml-auto pl-4" />
+            </DropdownMenuLabel>
+            <DropdownMenuRadioGroup
+              aria-label="Layout"
               value={layout}
               onValueChange={(value) => {
                 if (value === "grid" || value === "masonry") setLayout(value);
@@ -261,16 +284,18 @@ export function TitleBar({
         <Tip label="Toggle sidebar" shortcut="Ctrl B">
           <button
             type="button"
-            aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
-            aria-expanded={!sidebarCollapsed}
+            aria-label={
+              sidebarCollapsed || viewerPath !== null ? "Expand sidebar" : "Collapse sidebar"
+            }
+            aria-expanded={!sidebarCollapsed && viewerPath === null}
             aria-controls="app-sidebar"
             onClick={toggleSidebar}
             // Disabled (dimmed, no hover, out of the tab order) while a photo is open: the viewer
-            // covers the sidebar, so there is nothing to show or hide.
+            // temporarily hides the sidebar without changing its saved state.
             disabled={viewerPath !== null}
             className={plainIconButton}
           >
-            <SidebarToggleIcon expanded={!sidebarCollapsed} />
+            <SidebarToggleIcon expanded={!sidebarCollapsed && viewerPath === null} />
           </button>
         </Tip>
 
@@ -318,31 +343,38 @@ export function TitleBar({
       {activity}
 
       {viewerPath !== null ? (
-        // With a photo open the bar is about that photo: the view switch and sort belong to the
-        // grid. The viewer fills this slot with its tools (rotate, edit, info, back to grid).
+        // With a photo open the viewer fills this slot with its tools.
         <div ref={viewerToolsRef} className="mx-1 flex items-center gap-0.5" />
       ) : (
         <>
           <TitleBarButton
             label="Find photos"
             shortcut="Ctrl F"
-            pressed={searching}
+            pressed={searchOpen}
+            keepFocus={searchOpen}
             disabled={!currentFolder}
-            onClick={() => void openSearch()}
+            onClick={() => {
+              if (searchOpen) useSearchStore.getState().leave();
+              else void openSearch();
+            }}
           >
             <Search />
           </TitleBarButton>
-          {/* The view switch and sort are about the folder; search has its own order. */}
-          {searching ? null : (
+          {/* Results are ranked, not sorted: sort gives way to their order while they show. */}
+          {showingResults ? (
+            <Tip label="Search results are ordered by how well they match">
+              <span
+                className={cn(
+                  iconButton,
+                  "w-auto cursor-default gap-1.5 px-2 text-[13px] hover:bg-transparent",
+                )}
+              >
+                <ArrowUpDown />
+                <span className="hidden xl:inline">Relevance</span>
+              </span>
+            </Tip>
+          ) : (
             <>
-              <SegmentedControl
-                className="mx-1"
-                ariaLabel="View"
-                value={viewMode}
-                options={VIEW_OPTIONS}
-                onValueChange={setViewMode}
-              />
-
               <DropdownMenu>
                 <Tip label="Sort photos">
                   <DropdownMenuTrigger asChild>

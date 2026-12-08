@@ -7,6 +7,7 @@ import { thumbnailBucket, thumbnailUrl } from "@/lib/urls";
 import { SelectionCheck } from "@/features/grid/SelectionCheck";
 import { THUMBNAIL_RETRY_DELAYS_MS } from "@/features/grid/ImageTile";
 import { cn } from "@/lib/utils";
+import { FolderContextMenu } from "@/features/folders/FolderContextMenu";
 import { FOLDER_PREVIEW_LIMIT, type FileEntry, type FolderEntry } from "@/types/gallery";
 
 interface FolderTileProps {
@@ -110,117 +111,119 @@ export function FolderTile({
   const dimmed = empty && !selected && !dropTarget;
 
   return (
-    <button
-      type="button"
-      data-gallery-index={index}
-      data-drop-folder={entry.path}
-      data-drop-zone="grid"
-      data-drop-active={dropTarget || undefined}
-      tabIndex={focused ? 0 : -1}
-      aria-pressed={selected}
-      aria-label={`Folder ${entry.name}`}
-      data-dimmed={dimmed || undefined}
-      data-folder-previews={previews.length > 0 ? previews.length : undefined}
-      onClick={onClick}
-      className={cn(
-        // The folder is the whole tile. `@container`: its radii and the prints' corners scale with
-        // the tile (cqw).
-        "@container group relative block size-full select-none rounded-tile text-left",
-        // Keyboard focus is drawn along the folder's silhouette (below), not around the tile.
-        "outline-none",
-      )}
-    >
-      <span
-        aria-hidden="true"
+    <FolderContextMenu entry={entry}>
+      <button
+        type="button"
+        data-gallery-index={index}
+        data-drop-folder={entry.path}
+        data-drop-zone="grid"
+        data-drop-active={dropTarget || undefined}
+        tabIndex={focused ? 0 : -1}
+        aria-pressed={selected}
+        aria-label={`Folder ${entry.name}`}
+        data-dimmed={dimmed || undefined}
+        data-folder-previews={previews.length > 0 ? previews.length : undefined}
+        onClick={onClick}
         className={cn(
-          "absolute inset-0 transition-opacity",
-          dimmed && "opacity-55 group-hover:opacity-100 group-focus-visible:opacity-100",
+          // The folder is the whole tile. `@container`: its radii and the prints' corners scale with
+          // the tile (cqw).
+          "@container group relative block size-full select-none rounded-tile text-left",
+          // Keyboard focus is drawn along the folder's silhouette (below), not around the tile.
+          "outline-none",
         )}
       >
-        <svg
-          viewBox="0 0 100 100"
-          preserveAspectRatio="none"
-          className={cn(
-            "absolute inset-0 size-full transition-[fill]",
-            "fill-[color-mix(in_oklch,var(--foreground)_10%,var(--background))] group-hover:fill-[color-mix(in_oklch,var(--foreground)_14%,var(--background))]",
-            "dark:fill-[color-mix(in_oklch,var(--foreground)_15%,var(--background))] dark:group-hover:fill-[color-mix(in_oklch,var(--foreground)_20%,var(--background))]",
-          )}
-        >
-          <path d={FOLDER_PATH} />
-        </svg>
-
-        {previews.map((preview, slot) => {
-          const place = fan[slot];
-          if (!place) return null;
-          return (
-            <Print
-              key={preview.path}
-              entry={preview}
-              bucketSize={tileSize * PRINT_SHARE}
-              onFailed={handlePrintFailed}
-              style={
-                {
-                  left: `${place.left}%`,
-                  top: `${place.top}%`,
-                  zIndex: 10 - slot,
-                  "--tilt": `${place.tilt}deg`,
-                  // Away from the middle of the folder, when they part for a drop.
-                  "--spread": `${(place.left - FAN_CENTRE) * SPREAD}%`,
-                  "--lift": `${place.lift}%`,
-                  "--delay": `${place.delay}ms`,
-                } as CSSProperties
-              }
-            />
-          );
-        })}
-
-        {/* The glass front: the lower part of each print shows through it, blurred. */}
         <span
-          data-testid="folder-front"
+          aria-hidden="true"
           className={cn(
-            "absolute inset-x-0 bottom-0 z-20 flex h-[58%] flex-col justify-end rounded-[5cqw] px-[7cqw] pb-[6cqw]",
-            // Clearer at the top, where the prints show through; calmer behind the text.
-            "bg-linear-to-b from-background/50 to-background/80 to-70% backdrop-blur-[6px] backdrop-saturate-150",
-            // Its top edge reads as a flap of its own: a bright lip, a soft sheen just below it,
-            // and a shadow cast onto the back and the prints above.
-            "shadow-[inset_0_1px_0_rgb(255_255_255/0.95),inset_0_6px_8px_-6px_rgb(255_255_255/0.6),inset_0_0_0_1px_rgb(0_0_0/0.06),0_-1px_1px_rgb(0_0_0/0.05),0_-2px_8px_rgb(0_0_0/0.09)]",
-            "dark:shadow-[inset_0_1px_0_rgb(255_255_255/0.24),inset_0_6px_8px_-6px_rgb(255_255_255/0.08),inset_0_0_0_1px_rgb(255_255_255/0.06),0_-1px_1px_rgb(0_0_0/0.3),0_-2px_8px_rgb(0_0_0/0.35)]",
+            "absolute inset-0 transition-opacity",
+            dimmed && "opacity-55 group-hover:opacity-100 group-focus-visible:opacity-100",
           )}
         >
-          <span className="truncate text-[13px] font-medium leading-[18px] text-foreground/90">
-            {entry.name}
-          </span>
-          <span className="min-h-4 truncate text-[11.5px] leading-4 tabular-nums text-muted-foreground">
-            {summary ? describe(summary) : null}
+          <svg
+            viewBox="0 0 100 100"
+            preserveAspectRatio="none"
+            className={cn(
+              "absolute inset-0 size-full transition-[fill]",
+              "fill-[color-mix(in_oklch,var(--foreground)_10%,var(--background))] group-hover:fill-[color-mix(in_oklch,var(--foreground)_14%,var(--background))]",
+              "dark:fill-[color-mix(in_oklch,var(--foreground)_15%,var(--background))] dark:group-hover:fill-[color-mix(in_oklch,var(--foreground)_20%,var(--background))]",
+            )}
+          >
+            <path d={FOLDER_PATH} />
+          </svg>
+
+          {previews.map((preview, slot) => {
+            const place = fan[slot];
+            if (!place) return null;
+            return (
+              <Print
+                key={preview.path}
+                entry={preview}
+                bucketSize={tileSize * PRINT_SHARE}
+                onFailed={handlePrintFailed}
+                style={
+                  {
+                    left: `${place.left}%`,
+                    top: `${place.top}%`,
+                    zIndex: 10 - slot,
+                    "--tilt": `${place.tilt}deg`,
+                    // Away from the middle of the folder, when they part for a drop.
+                    "--spread": `${(place.left - FAN_CENTRE) * SPREAD}%`,
+                    "--lift": `${place.lift}%`,
+                    "--delay": `${place.delay}ms`,
+                  } as CSSProperties
+                }
+              />
+            );
+          })}
+
+          {/* The glass front: the lower part of each print shows through it, blurred. */}
+          <span
+            data-testid="folder-front"
+            className={cn(
+              "absolute inset-x-0 bottom-0 z-20 flex h-[58%] flex-col justify-end rounded-[5cqw] px-[7cqw] pb-[6cqw]",
+              // Clearer at the top, where the prints show through; calmer behind the text.
+              "bg-linear-to-b from-background/50 to-background/80 to-70% backdrop-blur-[6px] backdrop-saturate-150",
+              // Its top edge reads as a flap of its own: a bright lip, a soft sheen just below it,
+              // and a shadow cast onto the back and the prints above.
+              "shadow-[inset_0_1px_0_rgb(255_255_255/0.95),inset_0_6px_8px_-6px_rgb(255_255_255/0.6),inset_0_0_0_1px_rgb(0_0_0/0.06),0_-1px_1px_rgb(0_0_0/0.05),0_-2px_8px_rgb(0_0_0/0.09)]",
+              "dark:shadow-[inset_0_1px_0_rgb(255_255_255/0.24),inset_0_6px_8px_-6px_rgb(255_255_255/0.08),inset_0_0_0_1px_rgb(255_255_255/0.06),0_-1px_1px_rgb(0_0_0/0.3),0_-2px_8px_rgb(0_0_0/0.35)]",
+            )}
+          >
+            <span className="truncate text-[13px] font-medium leading-[18px] text-foreground/90">
+              {entry.name}
+            </span>
+            <span className="min-h-4 truncate text-[11.5px] leading-4 tabular-nums text-muted-foreground">
+              {summary ? describe(summary) : null}
+            </span>
           </span>
         </span>
-      </span>
 
-      {selected || dropTarget ? (
+        {selected || dropTarget ? (
+          <svg
+            aria-hidden="true"
+            data-testid={selected ? "folder-selected-outline" : "folder-drop-outline"}
+            viewBox="0 0 100 100"
+            preserveAspectRatio="none"
+            className="pointer-events-none absolute inset-0 z-30 size-full overflow-visible fill-none stroke-kova-accent stroke-2"
+          >
+            <path d={FOLDER_PATH} vectorEffect="non-scaling-stroke" />
+          </svg>
+        ) : null}
+
+        {/* Keyboard focus: the silhouette, tab included, just outside the selection outline. */}
         <svg
           aria-hidden="true"
-          data-testid={selected ? "folder-selected-outline" : "folder-drop-outline"}
+          data-testid="folder-focus-outline"
           viewBox="0 0 100 100"
           preserveAspectRatio="none"
-          className="pointer-events-none absolute inset-0 z-30 size-full overflow-visible fill-none stroke-kova-accent stroke-2"
+          className="pointer-events-none absolute inset-0 z-30 hidden size-full overflow-visible fill-none stroke-ring [stroke-width:5] group-focus-visible:block"
         >
           <path d={FOLDER_PATH} vectorEffect="non-scaling-stroke" />
         </svg>
-      ) : null}
 
-      {/* Keyboard focus: the silhouette, tab included, just outside the selection outline. */}
-      <svg
-        aria-hidden="true"
-        data-testid="folder-focus-outline"
-        viewBox="0 0 100 100"
-        preserveAspectRatio="none"
-        className="pointer-events-none absolute inset-0 z-30 hidden size-full overflow-visible fill-none stroke-ring [stroke-width:5] group-focus-visible:block"
-      >
-        <path d={FOLDER_PATH} vectorEffect="non-scaling-stroke" />
-      </svg>
-
-      <SelectionCheck selected={selected} selectionMode={selectionMode} />
-    </button>
+        <SelectionCheck selected={selected} selectionMode={selectionMode} />
+      </button>
+    </FolderContextMenu>
   );
 }
 

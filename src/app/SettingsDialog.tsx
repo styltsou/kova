@@ -2,7 +2,7 @@ import { SegmentedControl, type SegmentedOption } from "@/components/shared/segm
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Switch } from "@/components/ui/switch";
 import { SearchSettings } from "@/features/search/SearchSettings";
-import { useUIStore, type SaveShortcut } from "@/stores/ui-store";
+import { useUIStore, type SaveShortcut, type ViewerBackdrop } from "@/stores/ui-store";
 import type { ThemeMode } from "@/types/gallery";
 
 const THEME_OPTIONS: readonly SegmentedOption<ThemeMode>[] = [
@@ -15,6 +15,11 @@ const SAVE_OPTIONS: readonly SegmentedOption<SaveShortcut>[] = [
   { value: "ask", label: "Ask" },
   { value: "replace", label: "Replace" },
   { value: "copy", label: "Save as copy" },
+];
+
+const BACKDROP_OPTIONS: readonly SegmentedOption<ViewerBackdrop>[] = [
+  { value: "plain", label: "Plain" },
+  { value: "blur", label: "Blurred photo" },
 ];
 
 interface SettingRowProps {
@@ -46,6 +51,9 @@ export function SettingsDialog() {
   const playVideosOnHover = useUIStore((state) => state.playVideosOnHover);
   const setPlayVideosOnHover = useUIStore((state) => state.setPlayVideosOnHover);
 
+  const viewerBackdrop = useUIStore((state) => state.viewerBackdrop);
+  const setViewerBackdrop = useUIStore((state) => state.setViewerBackdrop);
+
   const saveShortcut = useUIStore((state) => state.saveShortcut);
   const setSaveShortcut = useUIStore((state) => state.setSaveShortcut);
 
@@ -65,6 +73,20 @@ export function SettingsDialog() {
             value={theme}
             options={THEME_OPTIONS}
             onValueChange={setTheme}
+            variant="label"
+            fill
+          />
+        </div>
+        <div className="border-t border-border/60 p-4">
+          <h3 className="text-[11px] font-medium tracking-wide text-muted-foreground">
+            Viewer background
+          </h3>
+          <SegmentedControl
+            className="mt-2 w-full"
+            ariaLabel="Viewer background"
+            value={viewerBackdrop}
+            options={BACKDROP_OPTIONS}
+            onValueChange={setViewerBackdrop}
             variant="label"
             fill
           />

@@ -63,6 +63,11 @@ pub(crate) fn validate(path: &Path) -> CoreResult<PathBuf> {
     Ok(parent.join(name))
 }
 
+/// Validate a supported regular media file without following a final symlink.
+pub fn validate_media(path: &Path) -> CoreResult<PathBuf> {
+    validate(path)
+}
+
 fn ids_for(original: &Path) -> CoreResult<HashSet<OsString>> {
     Ok(trash::os_limited::list()
         .map_err(trash_failure)?
@@ -75,7 +80,11 @@ fn ids_for(original: &Path) -> CoreResult<HashSet<OsString>> {
 /// Move one image to the Trash and return a receipt for undo.
 pub fn trash_image(path: &Path) -> CoreResult<TrashReceipt> {
     let original = validate(path)?;
+    trash_validated(original)
+}
 
+/// Shared Trash adaptation for paths already validated by the media or folder boundary.
+pub(crate) fn trash_validated(original: PathBuf) -> CoreResult<TrashReceipt> {
     // The same path may already be in the Trash from an earlier delete; the new item is the
     // one that was not there before.
     let before = ids_for(&original)?;

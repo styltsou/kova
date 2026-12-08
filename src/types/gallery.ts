@@ -120,6 +120,25 @@ export interface UndoFailure {
 export interface UndoOutcome {
   restored: Undoable[];
   failed: UndoFailure[];
+  pathChanges?: PathChange[];
+}
+
+export interface PathChange {
+  from: string;
+  to: string;
+}
+
+export interface FolderActionResult {
+  path: string;
+  token: string | null;
+  warning: string | null;
+  pathChanges: PathChange[];
+}
+
+export interface FlattenPlan {
+  items: number;
+  conflicts: number;
+  parent: string;
 }
 
 /** An edit as it crosses to Rust: mirror horizontally first, then rotate clockwise, then crop. */

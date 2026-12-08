@@ -7,7 +7,7 @@ import { useUIStore } from "@/stores/ui-store";
 import type { SearchStatus } from "@/types/search";
 
 /**
- * Ctrl+F, the title bar's search button and "Find photos…": open search over the current folder,
+ * Ctrl+F and the title bar's search button: open the search field over the current folder,
  * or the setup dialog when search is not set up yet.
  */
 export async function openSearch(): Promise<void> {

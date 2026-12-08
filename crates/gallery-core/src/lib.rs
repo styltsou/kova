@@ -6,6 +6,7 @@ pub mod edit;
 pub mod encode;
 pub mod error;
 pub mod fastdecode;
+pub mod folders;
 pub mod launch;
 pub mod ledger;
 pub mod media;

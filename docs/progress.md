@@ -4,7 +4,7 @@
 > Update it after every meaningful task. Do not mark a task complete unless its checks actually
 > ran and passed.
 
-Last updated: 2026-12-07
+Last updated: 2026-12-08
 
 ## Current milestone
 
@@ -12,6 +12,164 @@ Last updated: 2026-12-07
 2026-12-02) and **video support** (approved 2026-12-03) are built on Linux; their sections below
 list what is still unverified. **Do not begin M4 (polish) without approval.** The human is
 collecting UI/UX issues from a hands-on review.
+
+## Instant sidebar hiding in the viewer (2026-12-08, requested by the human)
+
+- [x] Opening a photo or video instantly collapses the full-height sidebar and moves the history
+      arrows, breadcrumb and toggle icon into the collapsed layout. Closing the viewer instantly
+      restores the saved expanded/collapsed state and width. Manual sidebar toggles keep their
+      existing animation, including after repeated viewer visits.
+- [x] Sidebar content remains mounted; the covered grid keeps its geometry to preserve scroll.
+      The saved sidebar preference is never changed by viewing. Regression tests cover both
+      sidebar states, repeated visits, next-photo navigation, Escape and Back to grid.
+- [x] Validation: Bun install, typecheck, lint, all 377 frontend tests, production build and changed
+      source formatting; Cargo fmt, workspace clippy and workspace tests. The Rust suite passed
+      with loopback access after the sandbox blocked the video-server tests from binding sockets.
+- [ ] Native Linux: verify instant entry/exit, opening during a manual sidebar slide, sidebar/grid
+      scroll retention, and video/edit mode. Windows/macOS: confirm the same behavior in their
+      webviews. This uses shared frontend code and adds no platform-specific implementation.
+
+## Input focus and text selection (2026-12-08, requested by the human)
+
+- Text inputs in folder dialogs and photo search use the accent border on focus, without the
+  previous ring. Invalid fields retain a destructive border. Text selection uses 90% accent
+  mixed with black and white text for a stronger, native-like highlight. The generated shadcn Input
+  remains intact; a shared wrapper supplies Kova's focus treatment.
+- [x] Bun install, typecheck, lint, production build and all 387 frontend tests pass. A narrowly
+  filtered search test lacked the tree mock supplied by the full suite; the full run passed.
+- [ ] Native Linux: verify focus visibility and selection contrast in light/dark WebKitGTK,
+  including pointer, keyboard focus and the invalid-name state.
+
+## Toast durations (2026-12-08, requested by the human)
+
+- Informational/success messages: 2 seconds; errors: 3 seconds; toasts offering an action
+  (including partial failures with Undo): 5 seconds. Loading remains until completion or
+  dismissal. Ctrl+Z can undo after the toast has gone. The `emil-design-eng` skill describes
+  notification behavior but does not prescribe visibility durations; these are design choices.
+- Bun install, typecheck, lint, production build and five targeted timer/Undo tests passed.
+
+## Toast name length (2026-12-08, requested by the human)
+
+- [x] User-supplied names in folder create/rename/flatten/Trash, image Copy, file moves, saved
+  copies and search preparation toasts are shortened to at most 32 Unicode code points; the
+  first 20 and final 11 remain, with an ellipsis. Full filesystem names are unchanged. Short
+  names remain unchanged. Existing wrapping and accessible status/error content remain.
+- [ ] Native Linux: check long names, non-Latin characters and emoji in toast layout.
+
+## Image context menu (2026-12-08, requested by the human)
+
+- [x] Image/video tiles have Rename, Copy and Move to Trash actions for the clicked item.
+      Rename keeps the extension, uses atomic no-replace and Rust-issued undo; Trash uses the
+      existing media Trash/Undo flow. Copy provides a file URI and GNOME copied-files clipboard
+      target via native GTK, validating media in Rust. Errors are surfaced in a toast.
+- [x] Validation: Bun install, typecheck, lint, production build and 382 frontend tests; a
+      subsequent targeted run passed all four image-context tests (including clipboard failure).
+      Cargo formatting/clippy and Rust workspace tests passed across split runs. The full serial
+      Rust run hit the known search-worker SQLite lock; that test passed alone and the rest of
+      the workspace passed separately with loopback access. The rename fixture covers collision,
+      extension preservation and Undo. No real photo folder was used in tests.
+- [ ] Native Linux: verify copy/paste into Files on Wayland and X11, including spaces, Unicode,
+      clipboard replacement and behavior after exit; test rename, collision, Trash and Undo.
+- [ ] Windows/macOS: implement and test native file clipboard formats; Copy currently reports a
+      clear unavailable error there. No new dependencies or broad clipboard capabilities.
+
+## Folder actions and menu-glass toasts (2026-12-08, requested by the human)
+
+- [x] Folder tiles have Rename, Flatten folder and Move to Trash in a glass context menu.
+      New folder is available from the main menu and empty gallery space. Global dialogs stay
+      mounted across tile virtualization/refetches, own the keyboard and prevent duplicate
+      submission or dismissal while a command is pending. Errors stay in the dialog.
+- [x] Move to Trash uses the generated shadcn AlertDialog with Cancel initially focused.
+      Folder Trash preserves the whole tree; the media Delete shortcut still skips folders.
+      Rename, flatten and folder Trash use Rust-issued undo tokens and descriptive undo messages.
+- [x] Flatten runs directly from its context-menu item, without a confirmation. Rust checks
+      direct children and destination conflicts before moving; all direct entries are lifted one
+      level only, preserving subfolders. Known collisions block all moves. Later failures return
+      an undoable partial receipt and a warning; interrupted undo keeps progress for retry. The
+      emptied container goes to Trash. No user-data tests use real photo folders.
+- [x] Rust folder operations live in `gallery-core/src/folders.rs`; Tauri only adapts commands.
+      Atomic no-replace rename uses Linux GNU `renameat2`, macOS `renamex_np` or Windows
+      `MoveFileExW`. No unsafe overwrite fallback or new dependencies. Only exact moved prefixes
+      remap UI path references and undo; search reconciliation is woken without widening consent.
+- [x] Dialog feedback applied: 16px titles, 14px descriptions, 36px-tall buttons, shorter copy,
+      secondary Cancel buttons and no divider above actions. Follow-up feedback: centered
+      content and equal-width buttons spanning the content width with a 12px gap. Spacing
+      tightened to 16px dialog padding, a 6px label/input gap, 16px heading/field spacing and
+      12px between name inputs and actions. Latest correction: Rename's title, label and input
+      text are left-aligned and its description is removed; Rename has a top-right close button
+      which cannot dismiss pending operations. Flatten's confirmation and close control were
+      removed when it became a direct action. Confirmations now size to title/
+      button content (with a viewport cap), with wrapping errors and stable loading width.
+      Trash confirmations show only the title and buttons, with errors shown as needed. Direct
+      Flatten reports loading/results/conflicts through toasts and offers Undo on success or
+      partial success. An in-flight guard prevents duplicate jobs and other context actions on
+      that folder. Its loading toast does not auto-expire while the job runs. The primary
+      danger variant copies Mnemee's red gradient, border, white text and hover palette into the
+      existing theme tokens, in both themes. Layout is scoped to the feature; shadcn controls and
+      the shared button primitive are retained. All toast backgrounds now use
+      dropdown/context-menu `GLASS`, preserving error icons, Undo duration and existing motion.
+- [x] Undo/action toast layout: message and action share the main glass pill; Dismiss is an
+      independent 40px glass circle, with an 8px gap and a shared entrance/exit. Main-pill width
+      morphing remains; responsive text wrapping reserves room for the circle. Non-action toasts
+      keep their inline dismiss control. No timer, action or Rust behavior changes.
+- [x] Toast-island validation: Bun install, typecheck, lint, production build, formatting and
+      13 notification/Undo/folder UI tests pass. Rendered actual Toaster markup with built styles
+      in headless Chrome: independent 40px dismiss circle, 8px gap, vertical centering, and
+      wrapped/narrow layouts checked. Native GTK visual behavior remains a manual check.
+- [x] Direct-Flatten follow-up: Bun install, typecheck, lint, production build, formatting and
+      all 379 frontend tests pass (`bun run test --maxWorkers=2`); the ten folder-action UI tests
+      also pass after the final recovery-order check. Coverage includes immediate execution,
+      conflict errors, loading/duplicate prevention, partial-result Undo and retained folder
+      Trash confirmation. Rust code and its preflight/recovery logic are unchanged.
+      Changed: folder action controller/store/menu/dialog, toast store/renderer, UI tests and
+      setup, interaction guide and decision record.
+- [x] Title-only confirmation follow-up: Bun install, typecheck, lint, build and ten folder-action
+      UI tests pass. Tests cover confirmation/preflight, Cancel focus, close controls and Undo.
+- [x] Mnemee reference follow-up: inspected its alert/button components and theme palette. Bun
+      install, typecheck, lint, build, source formatting and ten folder-action UI tests pass. A
+      generated local fixture rendered with the built CSS in headless Chrome: descriptions do
+      not widen the dialog; loading keeps its width; buttons stay equal; long titles cap at the
+      viewport; the red gradient and white text match in both themes. No native GTK visual claim.
+- [x] Dialog layout and close-control follow-up: Bun install, typecheck, lint, production build,
+      changed-source formatting and all ten folder-action UI tests pass. Rename's close control
+      is covered without invoking file mutations. No Rust code changed in this follow-up.
+- [x] Frontend validation: Bun install, typecheck, lint, production build and 375 tests. Rust
+      formatting/clippy pass. Ten new folder fixture tests pass, including late collisions,
+      partial failure, entry replacement, hidden/non-media items, symlinks/non-UTF-8 names and
+      whole-folder Trash/undo.
+- [x] All Rust tests pass across split runs: the timing-sensitive existing search test
+      `retrieval::t5_tests::queries_are_answered_while_paused_or_while_a_pass_runs` passed alone;
+      the remaining workspace suite passed serially with just that test excluded and loopback
+      access enabled for the video-server tests.
+- [ ] A clean standard workspace run: the search test above hit `search catalog: database is
+      locked` in both the first full run and a serial full run. Its search/catalog code was not
+      changed by this task. The first parallel frontend run also hit the existing grid resize
+      test's 5s timeout; a separate full frontend rerun passed all 375 tests.
+- [ ] Native Linux: final context-menu/context-key, dialog focus, short-window and large-name
+      checks; create and drag into a folder, rename, one-level flatten, whole-folder Trash and
+      all corresponding undo paths on generated fixture folders.
+- [ ] Windows/macOS: build and exercise the native no-replace rename and Trash adapters,
+      context keys and path/display handling. Other targets, including Linux musl, currently
+      refuse folder rename/flatten rather than using an unsafe fallback.
+- Known path-based behavior: renaming a configured Search root leaves its old registration
+  unavailable until its new path is selected in Search settings. Flatten never enables search
+  of the broader parent implicitly. The broader M4 and local-search T7 gates remain unchanged.
+
+## Browse and Layout menu toggles (2026-12-08, requested by the human)
+
+- [x] Moved Folders / All photos from the title bar to a Browse radio group above Layout in the
+      main menu. The active option stays checked; Browse is disabled in the viewer.
+- [x] Ctrl+1 now toggles Browse and Ctrl+2 toggles Grid / Masonry; their hints sit beside the
+      section labels. Preferences persist. Repeat, Shift/Alt combinations, text fields, the
+      viewer, Settings and search setup do not trigger either shortcut.
+- [x] Browse leaves search and clears selection; Layout works without leaving search. Updated
+      app integration tests, the interaction contract and the decision record. No backend,
+      dependency or preference-format changes; the broader M4 gate remains unchanged.
+- [x] Validation: Bun install, typecheck, lint, 367 frontend tests, production build and changed
+      source formatting; Cargo fmt, workspace clippy and workspace tests. The Rust suite passed
+      with loopback access after the sandbox prevented the video-server tests from binding sockets.
+- [ ] Native Linux: check menu placement, keyboard toggles, persisted preferences and Browse
+      switching with populated folders. Windows/macOS: confirm native shortcut handling.
 
 ## Full-height sidebar (2026-12-07, requested by the human)
 
@@ -393,8 +551,10 @@ quality report). T9 (indexing while Kova is closed) is optional and not in this 
       resume, and the "ready" toast. Only a local-file install has run so far.
 - [ ] Searching while the first pass runs, and whether browsing, scrolling and the viewer stay
       smooth during it (open since T4).
-- [ ] The search bar at narrow window widths and in dark mode; keyboard focus (field, Arrow Down
-      into results) and the Escape order in WebKitGTK; Ctrl+F.
+- [ ] Inline folder search (reworked 2026-12-08): the field's look over the grid at narrow widths
+      and in dark mode; focus (Ctrl+F, the toggle button keeping focus, closing on blur, Arrow
+      Down into the grid) and the Escape order in WebKitGTK; the folder's scroll and selection
+      coming back after clearing results.
 - [ ] Trash, rotate, edit and Ctrl+Z from search results on real files (use a copy of a folder).
 - [ ] Packaged offline smoke test: installed `.deb`/AppImage, model installed from the setup
       dialog, then network off; a pass completes and search answers.

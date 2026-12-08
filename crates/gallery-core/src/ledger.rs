@@ -11,6 +11,7 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 
 use crate::error::{CoreError, CoreResult};
+use crate::folders::FolderReceipt;
 use crate::relocate::{MoveReceipt, revert_move};
 use crate::save::revert_replace;
 use crate::trash::{TrashReceipt, restore};
@@ -26,6 +27,7 @@ enum Entry {
         original: TrashReceipt,
     },
     Moved(MoveReceipt),
+    Folder(FolderReceipt),
 }
 
 #[derive(Default)]
@@ -86,6 +88,25 @@ impl RecoveryLedger {
         self.insert(Entry::Moved(receipt))
     }
 
+    pub fn record_folder(&self, receipt: FolderReceipt) -> String {
+        self.insert(Entry::Folder(receipt))
+    }
+
+    pub fn folder_moves(&self, token: &str) -> Vec<(PathBuf, PathBuf)> {
+        match self.inner.lock().expect("ledger lock").entries.get(token) {
+            Some(Entry::Folder(receipt)) => receipt.moves(),
+            _ => Vec::new(),
+        }
+    }
+
+    pub fn affected_paths(&self, token: &str) -> Vec<PathBuf> {
+        match self.inner.lock().expect("ledger lock").entries.get(token) {
+            Some(Entry::Folder(receipt)) => receipt.affected_paths(),
+            Some(Entry::Trashed(receipt)) => vec![receipt.original_path.clone()],
+            _ => Vec::new(),
+        }
+    }
+
     /// Where `token`'s file is now, when the token undoes a move. Undoing empties that path.
     pub fn moved_to(&self, token: &str) -> Option<PathBuf> {
         match self.inner.lock().ok()?.entries.get(token) {
@@ -104,21 +125,21 @@ impl RecoveryLedger {
     /// Undo one operation. Returns the path that was restored. The entry is consumed only on
     /// success, so a failure (for example a name collision) can be retried.
     pub fn undo(&self, token: &str) -> CoreResult<PathBuf> {
-        let entry = {
-            let inner = self.inner.lock().expect("ledger lock");
-            inner.entries.get(token).cloned()
-        }
-        .ok_or_else(|| CoreError::RestoreFailed("That action can no longer be undone.".into()))?;
+        // Serialize undo operations. Folder receipts retain progress if a later move fails.
+        let mut inner = self.inner.lock().expect("ledger lock");
+        let entry = inner.entries.get_mut(token).ok_or_else(|| {
+            CoreError::RestoreFailed("That action can no longer be undone.".into())
+        })?;
 
-        let restored = match &entry {
+        let restored = match entry {
             Entry::Trashed(receipt) => restore(receipt).map(|()| receipt.original_path.clone()),
             Entry::Replaced { edited, original } => {
                 revert_replace(edited, original).map(|()| original.original_path.clone())
             }
             Entry::Moved(receipt) => revert_move(receipt).map(|()| receipt.from.clone()),
+            Entry::Folder(receipt) => receipt.undo(),
         }?;
 
-        let mut inner = self.inner.lock().expect("ledger lock");
         inner.entries.remove(token);
         inner.order.retain(|known| known != token);
         Ok(restored)

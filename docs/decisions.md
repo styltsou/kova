@@ -787,3 +787,226 @@ border. Pointer capture keeps tracking outside the hit area; a second pointer ca
 **Validation:** Browser drag, accent border, title-bar hit area, 400px maximum at the 900px minimum
 window width, 200px minimum, keyboard steps and reload persistence checked. Native Linux feel with
 a populated gallery remains for the human; the broader M4 gate is unchanged.
+
+
+## 2026-12-08 — Browse in the main menu and one shortcut per setting
+
+**Decision (requested by the human):** Move Folders / All photos from the title bar into a
+Browse radio group above Layout in the main menu. Use Ctrl+1 to toggle Browse and Ctrl+2 to
+toggle Grid / Masonry, with each shortcut beside its section heading. This replaces the old
+Ctrl+1 = Folders / Ctrl+2 = All photos mapping. The numeric assignment is the implementation
+choice for the requested single shortcut per two-option setting.
+
+**Context:** The human preferred quieter title-bar chrome, matching the existing layout menu.
+Keep explicit radio choices in the menu so the chosen mode remains inspectable. Browse keeps
+its persisted preference, selection clearing and per-view scroll restoration. It is disabled in
+the viewer and leaves search when selected; Layout can change search results without leaving.
+
+**Consequences:** No dependency, data-format, backend or platform-specific changes. Held keys
+and Shift/Alt variants do not trigger either toggle, nor do text fields, the viewer, Settings
+or search setup. Native Linux keyboard and menu feel still need a hands-on check. This is the
+requested narrow UI change; the broader M4 gate remains unchanged.
+
+
+## 2026-12-08 — Folder actions and readable undo toasts
+
+**Decision (requested by the human):** Folder tiles have Rename, Flatten and Move to Trash in
+their context menu. New folder is available from the main menu and empty gallery space. Flatten
+lifts only direct children into the selected folder's parent; subfolders remain intact. Trash
+requires a shadcn AlertDialog with Cancel initially focused. All these dialogs use larger text
+and buttons (16px titles, 14px descriptions, 36px buttons), concise copy, a secondary Cancel
+button and no action divider, following the human's live feedback.
+
+**Safety and ownership:** `gallery-core::folders` validates and canonicalizes boundaries,
+refuses final symbolic-link folders and roots, checks every destination before flattening and
+uses atomic no-replace renames. Linux GNU uses `renameat2(RENAME_NOREPLACE)`, macOS
+`renamex_np(RENAME_EXCL)`, and Windows `MoveFileExW` without replacement/copy flags. There is no
+check-then-overwrite fallback. Other targets (including Linux musl) currently refuse these moves.
+New folders use `create_dir`; whole folders use the existing Trash adaptation, without extending
+the media-only Trash shortcut. No production operation permanently removes user files.
+
+**Recovery:** The Rust ledger records folder rename/flatten receipts as single opaque tokens.
+Flatten includes hidden files, non-media files, subfolders and links as entries. It refuses all
+known conflicts before moving; a later failure returns a warning and a token for the completed
+subset. Undo checks entry identities, never overwrites, and retains incremental progress when a
+conflict interrupts it. The original container goes to Trash only after an empty check; if a new
+item appears before that check it remains in place. Concurrent arrivals between the check and
+Trash remain recoverable with the folder in Trash. Undo history is in memory, like existing file
+actions. New-folder creation does not offer Undo.
+
+**Integration:** Add typed folder commands and a flatten preview, plus path changes on undo.
+React remaps only paths Rust actually moved, preserving references across rename, flatten and
+undo without remapping unrelated siblings. Existing search reconciliation is woken; search
+registrations stay path based, so a renamed registered root must be selected again. In
+particular flatten never silently enables indexing of the broader parent folder. No dependency
+or persisted preference/catalog-format changes; official shadcn AlertDialog and ContextMenu
+components were generated with the existing installed CLI, keeping the button primitive.
+AlertDialog content is nested in its overlay like the established Dialog component, so WebKitGTK
+does not sample the content into the scrim blur.
+
+**Toast surface:** Use the existing `GLASS` constant for all toasts, matching dropdowns and
+context menus. Error toasts keep their red icon and dismiss button; shape, Undo duration and
+motion are unchanged. The earlier more transparent `FLOATING_GLASS`/`ERROR_GLASS` fills remain
+for photo controls and viewer errors, not toast backgrounds.
+
+**Platform validation:** Rust fixture tests exercise the Linux path only. Native Linux dialog,
+context-key and end-to-end file-action checks remain manual; Windows/macOS implementations
+require native validation before release. The broader M4 and local-search T7 gates remain.
+
+
+## 2026-12-08 — Center folder dialogs and split actions equally
+
+**Decision (requested by the human):** Center the content of New folder, Rename, Flatten and
+Trash dialogs, including name-field labels and text. Both buttons span the content width in
+equal columns, separated by 12px. Keep Cancel secondary. Replace the name label's block/space-y
+layout with a flex column and a real 12px label/input gap: the inline label text did not receive
+the intended vertical margin. Keep the larger typography and buttons and omit action dividers.
+
+**Destructive hierarchy:** The Trash confirmation uses the shadcn destructive variant with a
+solid destructive fill and contrasting theme text. The fill is scoped to this primary action;
+other destructive controls retain their existing treatment. Dialog/AlertDialog, Button and Input
+remain the generated shadcn components, with feature-level layout wrappers. No backend,
+interaction flow, dependencies or global primitive changes.
+
+
+## 2026-12-08 — Rename alignment and explicit dialog close controls
+
+**Decision (clarified by the human):** Rename's title, field label and input text align left,
+with no description. The earlier request for centering did not mean centering this text.
+Rename and Flatten have a top-right close button; both are disabled while the operation is
+pending. Equal-width action buttons, secondary Cancel, larger typography and the 12px field
+gap remain. Other dialogs keep their existing alignment and descriptions.
+
+**Implementation:** Keep the existing shadcn Dialog/AlertDialog and use shadcn icon Buttons for
+the close controls. Rename omits aria-describedby when it has no description. Modal focus and
+file-action behavior are preserved; tests verify both new controls close without submitting.
+
+
+## 2026-12-08 — Compact folder-dialog spacing
+
+**Decision (requested by the human):** Reduce dialog padding from 20px to 16px, label/input
+spacing from 12px to 6px, heading/field spacing from 20px to 16px and name input/action spacing
+from 24px to 12px. Confirmation dialogs also use 16px padding and 12px content/action spacing.
+Keep the existing typography, button sizes, alignment and equal-width action columns.
+
+
+## 2026-12-08 — Content-sized confirmations and Mnemee's primary danger palette
+
+**Decision (requested by the human):** Confirmation width follows the title and the natural
+space needed by two equal buttons, plus padding. Long descriptions, loading and error messages
+wrap without determining the width. Only the viewport caps the width; there is no arbitrary
+fixed baseline or minimum. Names in the Rename/Create input dialogs keep their existing sizing.
+
+**Reference:** Inspected Mnemee's alert-dialog, collection/folder delete dialogs, button
+variants and `apps/web/src/index.css`. Its alerts use capped widths and equally flexible footer
+buttons; Kova follows the human's content-width request while retaining its approved centered
+confirmation text, secondary Cancel, equal action columns and borderless action area.
+
+**Danger styling:** Add Mnemee's exact `destructive-primary` palette to Kova's existing
+`theme.css`: top #dc302b, bottom/edge #c52222, hover top #d22b27, hover bottom #b91f1f, white
+foreground. Inherit those values in dark mode rather than using the lighter contextual-error
+red with dark text. Add one Button variant for this gradient, edge and subtle shadow; other
+destructive controls retain their existing styles. No new dependencies or primitive library
+migration.
+
+**Implementation:** AlertDialog gains a `content` size variant. Descriptions/status/error text
+are excluded from intrinsic width and fill the final content width. During an operation the
+button label keeps its layout space and a centered spinner replaces it visually, preventing
+the content-sized dialog from resizing.
+
+
+## 2026-12-08 — Title-only folder confirmations
+
+**Decision (requested by the human):** Remove explanatory descriptions from Flatten and Move
+to Trash. The normal confirmation shows its title and action buttons; loading, conflicts and
+errors appear when relevant. Flatten still completes its Rust preflight before enabling the
+action. Keep content sizing, equal-width buttons, focus/cancellation and the Mnemee danger
+palette. Omit aria-describedby rather than leaving a reference to a nonexistent description.
+
+
+## 2026-12-08 — Flatten is a direct action; whole-folder Trash still confirms
+
+**Decision (approved by the human):** Flatten runs on context-menu selection without a dialog
+and offers Undo afterward. Keep the confirmation for whole-folder Trash, which also removes
+hidden and non-media contents. The Flatten label no longer has an ellipsis.
+
+**Implementation:** Use the existing Rust flatten command, whose own preflight refuses known
+destination collisions before moving anything. Remove the frontend preview query and Flatten
+modal branch. Keep the existing backend, receipts, partial-failure warnings and Rust-issued undo
+tokens. A transient per-path guard survives tile unmounting and disables duplicate Flatten and
+Rename/Trash actions on that folder while it runs. The modal request type excludes Flatten.
+
+**Feedback:** A loading toast (spinner, no automatic expiry) reports work, then the existing
+result/error toast takes its place. Completed and partial moves offer Undo; an outright refusal
+shows its error. Dismissing the loading toast does not cancel the filesystem operation.
+
+
+## 2026-12-08 — Separate dismiss island for Undo/action toasts
+
+**Decision (requested by the human):** Keep the message and Undo together in the toast pill.
+For toasts with an action, place Dismiss in a separate 40px circular GLASS surface, 8px to the
+right and vertically centered. Use the same restrained menu-glass fill as the message pill,
+including on hover. Non-action toasts retain their inline dismiss control.
+
+**Motion/layout:** Both surfaces use the existing shared entrance/exit parent, with no new
+independent motion. The main pill retains its size morph. Reserve the circle and gap in the
+message's responsive max width; wrap long words. Timers, Undo, dismiss semantics and focus
+accessibility are unchanged.
+
+
+## 2026-12-08 — Image tile context actions
+
+**Decision (requested by the human):** Image/video tile context menus provide Rename, Copy and
+Move to Trash for the clicked item. Copy means the image file on the system clipboard, not a
+duplicate or decoded pixels. Rename keeps the file extension, refuses collisions with atomic
+no-replace, and records the existing Rust undo receipt. Trash follows the existing media path.
+
+**Platform:** Linux uses GTK clipboard ownership on the main thread with `text/uri-list` and
+`x-special/gnome-copied-files`, canonical regular supported media validated by gallery-core.
+No file bytes travel through IPC and no new dependencies or capabilities are introduced.
+Clipboard ownership is tied to the running app unless a clipboard manager persists it. Windows
+and macOS currently return a clear unsupported error; native implementations and validation
+are required before release. Actions apply to the clicked tile; selected others remain selected.
+
+
+## 2026-12-08 — Bound names in toast messages
+
+**Decision (requested by the human):** Shorten user-supplied file and folder names only when
+formatting toast messages. Names longer than 32 Unicode code points show the first 20 and last
+11 with an ellipsis between, retaining recognizable beginnings and common extensions. Short
+names remain unchanged. Full paths, disk operations, other UI and error messages are not cut.
+The toast's existing width cap and wrapping continue to handle long non-name messages.
+
+
+## 2026-12-08 — Shorter toast visibility
+
+**Decision (requested by the human):** Show informational/success toasts for 3 seconds, errors
+for 4 seconds, and toasts with an actionable Undo for 5 seconds, including partial-error toasts.
+Loading remains until completion or dismissal; Ctrl+Z retains the existing undo history. These
+values are implementation judgment: the `emil-design-eng` skill discusses toast timing and
+handling but does not specify exact visibility durations.
+
+
+## 2026-12-08 — Shorten non-action toasts further
+
+**Decision (requested by the human):** Informational/success toasts stay for 2 seconds and
+errors for 3 seconds. Action toasts remain at 5 seconds; loading remains until completion or
+dismissal. Ctrl+Z continues to work after the action toast disappears.
+
+
+## 2026-12-08 — Accent borders for text input focus
+
+**Decision (requested by the human):** Text inputs use the Kova accent as their border on focus
+from keyboard or pointer, with no external focus ring. Invalid inputs keep a destructive border.
+Text selection uses a 30% accent/background mix with normal foreground text in both themes.
+Apply to shared folder-dialog text fields and the search field; keep the generated shadcn Input
+unchanged via a small wrapper. Focus treatment for buttons and other controls remains as before.
+Native WebKitGTK appearance remains for manual verification.
+
+
+## 2026-12-08 — Stronger accent text selection
+
+**Decision (requested by the human):** Replace the muted accent/background text selection with
+a native-like, stronger highlight: 90% of the current Kova accent mixed with black, with white
+text. This maintains at least 4.7:1 text contrast for the current light and dark accents.
+Focus borders and other control focus treatments are unchanged.

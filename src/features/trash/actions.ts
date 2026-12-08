@@ -7,13 +7,14 @@ import {
   undoFileActions,
 } from "@/lib/bindings";
 import { queryClient } from "@/lib/query-client";
-import { basename, formatCount, parentFolder } from "@/lib/format";
+import { basename, formatCount, parentFolder, toastName } from "@/lib/format";
 import { queryKeys } from "@/lib/query-keys";
 import { useEditProgressStore } from "@/features/edit/progress-store";
 import { useSearchStore } from "@/features/search/search-store";
 import { useToastStore } from "@/features/trash/toast-store";
 import { useUndoStore } from "@/features/trash/undo-store";
 import { useUIStore } from "@/stores/ui-store";
+import { applyPathChanges } from "@/features/folders/path-changes";
 import {
   FOLDER_PREVIEW_LIMIT,
   isVideoKind,
@@ -36,7 +37,7 @@ import {
 /** Shown when R or E reaches a video, in the grid and the viewer. */
 export const VIDEOS_LOCKED_MESSAGE = "Videos can't be rotated or edited";
 
-function refreshListings(): Promise<unknown> {
+export function refreshListings(): Promise<unknown> {
   return Promise.all([
     queryClient.invalidateQueries({ queryKey: ["folder"] }),
     queryClient.invalidateQueries({ queryKey: ["folder-summary"] }),
@@ -151,8 +152,13 @@ export async function movePhotos(entries: FileEntry[], folder: string): Promise<
         : `${done}${formatCount(outcome.failed.length, "photo")} couldn't be moved.`;
     toasts.show({ kind: "error", message: `${lead} ${firstFailure(outcome.failed)}`, ...undo });
   } else {
-    const what = entries.length === 1 ? entries[0]?.name : formatCount(moved.length, "photo");
-    toasts.show({ kind: "info", message: `Moved ${what} to ${basename(folder)}`, ...undo });
+    const what =
+      entries.length === 1 ? toastName(entries[0]?.name ?? "") : formatCount(moved.length, "photo");
+    toasts.show({
+      kind: "info",
+      message: `Moved ${what} to ${toastName(basename(folder))}`,
+      ...undo,
+    });
   }
 
   await refreshListings();
@@ -232,7 +238,10 @@ export async function saveEditedPhoto(
         action: () => void undoLastAction(),
       });
     } else {
-      toasts.show({ kind: "info", message: `Saved a copy as ${basename(result.path)}.${caveat}` });
+      toasts.show({
+        kind: "info",
+        message: `Saved a copy as ${toastName(basename(result.path))}.${caveat}`,
+      });
     }
     return result;
   } catch (error) {
@@ -249,9 +258,14 @@ export async function undoLastAction(): Promise<void> {
     toasts.show({ kind: "info", message: "Nothing to undo" });
     return;
   }
+  const message = useUndoStore.getState().messages[batch[0] ?? ""];
 
   try {
     const outcome = await undoFileActions(batch);
+    applyPathChanges(outcome.pathChanges ?? []);
+    if (message && useUIStore.getState().viewMode === "allPhotos") {
+      useUIStore.getState().refreshTree();
+    }
     void refreshListings();
     // A restored photo is back on disk but not in these results; a replaced one changed again.
     useSearchStore.getState().touchPaths(outcome.restored.map((entry) => entry.path));
@@ -259,26 +273,29 @@ export async function undoLastAction(): Promise<void> {
 
     if (outcome.failed.length > 0) {
       // Rust keeps a token whose undo failed, so the same action can be retried.
-      useUndoStore.getState().push(outcome.failed.map((failure) => failure.token));
+      useUndoStore.getState().push(
+        outcome.failed.map((failure) => failure.token),
+        message,
+      );
       toasts.show({
         kind: "error",
         message:
-          `Couldn't undo ${formatCount(outcome.failed.length, "photo")}. ${outcome.failed[0]?.error.message ?? ""}`.trim(),
+          `Couldn't undo ${formatCount(outcome.failed.length, message ? "folder action" : "photo")}. ${outcome.failed[0]?.error.message ?? ""}`.trim(),
       });
     } else {
       toasts.show({
         kind: "info",
-        message: `Restored ${formatCount(outcome.restored.length, "photo")}`,
+        message: message ?? `Restored ${formatCount(outcome.restored.length, "photo")}`,
       });
     }
 
     // Undoing from the viewer brings the photo back on screen.
     const restored = outcome.restored[0];
-    if (restored && useUIStore.getState().viewerPath !== null) {
+    if (!message && restored && useUIStore.getState().viewerPath !== null) {
       useUIStore.getState().openViewer(restored.path);
     }
   } catch (error) {
-    useUndoStore.getState().push(batch);
+    useUndoStore.getState().push(batch, message);
     toasts.show({ kind: "error", message: `Couldn't undo. ${errorMessage(error)}` });
   }
 }

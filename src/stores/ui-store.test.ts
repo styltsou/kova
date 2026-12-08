@@ -132,4 +132,15 @@ describe("grid zoom steps", () => {
     const saved = localStorage.getItem("kova-ui") ?? "";
     expect(saved).not.toContain("gridWidth");
   });
+
+  it("persists the viewer background and falls back to plain for an unknown value", () => {
+    expect(INITIAL_UI_STATE.viewerBackdrop).toBe("plain");
+    useUIStore.getState().setViewerBackdrop("blur");
+    const options = useUIStore.persist.getOptions();
+    expect(options.partialize?.(useUIStore.getState())).toMatchObject({ viewerBackdrop: "blur" });
+    const merged = options.merge?.({ viewerBackdrop: "sparkles" }, useUIStore.getState()) as {
+      viewerBackdrop: string;
+    };
+    expect(merged.viewerBackdrop).toBe("plain");
+  });
 });

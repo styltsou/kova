@@ -1,15 +1,18 @@
-import { useEffect, useMemo, useRef, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, type FocusEvent, type KeyboardEvent } from "react";
+import * as m from "motion/react-m";
+import { AnimatePresence } from "motion/react";
 import { FolderPlus, Loader2, RefreshCw, Search, SearchX, X } from "lucide-react";
-import { SegmentedControl, type SegmentedOption } from "@/components/shared/segmented-control";
 import { Tip } from "@/components/ui/tooltip";
 import { GalleryView } from "@/features/grid/GalleryView";
 import type { GalleryItem } from "@/features/grid/items";
+import { GRID_PADDING } from "@/features/grid/layout";
 import type { MetadataMap } from "@/hooks/use-metadata";
-import { useSearchStore, type SearchScope } from "@/features/search/search-store";
+import { resultsShown, useSearchStore } from "@/features/search/search-store";
 import { refreshSearchStatus, useSearchStatus } from "@/features/search/use-search-status";
 import { useToastStore } from "@/features/trash/toast-store";
 import { errorMessage, searchAddFolder } from "@/lib/bindings";
-import { basename, formatCount, isPathInside, parentPath } from "@/lib/format";
+import { basename, formatCount, isPathInside, parentPath, toastName } from "@/lib/format";
+import { EASE_OUT } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { useUIStore } from "@/stores/ui-store";
 import { isVideoKind } from "@/types/gallery";
@@ -19,11 +22,6 @@ import {
   type Coverage,
   type SearchHit,
 } from "@/types/search";
-
-const SCOPE_OPTIONS: readonly SegmentedOption<SearchScope>[] = [
-  { value: "folder", label: "This folder and subfolders" },
-  { value: "all", label: "All searchable folders" },
-];
 
 /** Search results as grid items, in rank order, captioned with their folder's name. */
 export function searchItems(hits: readonly SearchHit[], showVideos: boolean): GalleryItem[] {
@@ -63,114 +61,43 @@ export function coverageNotes(coverage: Coverage): string[] {
   return notes;
 }
 
-interface SearchViewProps {
-  items: GalleryItem[];
-  metadata: MetadataMap | undefined;
-  onOpenFolder: (path: string) => void;
-  onOpenFolderDialog: () => void;
-  onVisiblePathsChange: (paths: string[]) => void;
-}
+/** The field opening, and closing (quicker: the system answering, not the user deciding). */
+const ENTER_S = 0.15;
+const EXIT_S = 0.1;
 
-/** The search surface: a compact heading above the results, in place of the folder's grid. */
-export function SearchView({
-  items,
-  metadata,
-  onOpenFolder,
-  onOpenFolderDialog,
-  onVisiblePathsChange,
-}: SearchViewProps) {
-  const phase = useSearchStore((state) => state.phase);
-  const results = useSearchStore((state) => state.results);
-  const error = useSearchStore((state) => state.error);
-  const request = useSearchStore((state) => state.request);
-  const folder = useSearchStore((state) => state.folder);
-  const scope = useSearchStore((state) => state.scope);
-  const status = useSearchStatus().data;
-  const listed = useMemo(() => status?.folders.map((entry) => entry.path) ?? [], [status]);
-  const folderSearchable =
-    folder !== null &&
-    listed.some((root) => isPathInside(folder, root) || isPathInside(root, folder));
+/** The end slot swapping between the spinner and Clear: a short fade with a hint of scale. */
+const SLOT_MOTION = {
+  initial: { opacity: 0, scale: 0.8 },
+  animate: { opacity: 1, scale: 1, transition: { duration: 0.14, ease: EASE_OUT } },
+  exit: { opacity: 0, scale: 0.8, transition: { duration: 0.1, ease: EASE_OUT } },
+} as const;
 
-  let body;
-  if (phase === "error" && error) {
-    body = (
-      <Message icon={<SearchX />} title="Search didn't work" tone="error">
-        {error.message}
-      </Message>
-    );
-  } else if (phase === "searching" && !results) {
-    body = (
-      <Message icon={<Loader2 className="animate-spin" />} title="Searching…">
-        The first search after a while loads the search model, which takes a few seconds.
-      </Message>
-    );
-  } else if (!results) {
-    body =
-      scope === "folder" && !folderSearchable && status ? (
-        <NotSearchable folder={folder} />
-      ) : (
-        <Message icon={<Search />} title="Describe what you're looking for">
-          For example “a dog on a beach” or “receipt from a restaurant”. Press Enter to search.
-        </Message>
-      );
-  } else if (results.coverage.kind === "none" && scope === "folder") {
-    body = <NotSearchable folder={folder} />;
-  } else if (results.hits.length === 0 && items.length === 0) {
-    const waiting = results.coverage.waiting;
-    body = (
-      <Message icon={<SearchX />} title="No results available">
-        {waiting > 0
-          ? `${formatCount(waiting, "photo")} are still being prepared, so a later search may find more.`
-          : "Try describing it differently, or search all searchable folders."}
-      </Message>
-    );
-  } else {
-    body = (
-      <GalleryView
-        folderPath={String(results.request)}
-        items={items}
-        metadata={metadata}
-        isLoading={false}
-        error={null}
-        onRetry={() => useSearchStore.getState().refresh()}
-        onOpenFolder={onOpenFolder}
-        onOpenFolderDialog={onOpenFolderDialog}
-        search
-        onVisiblePathsChange={onVisiblePathsChange}
-      />
-    );
-  }
-
-  return (
-    <section className="flex min-h-0 flex-1 flex-col" aria-label="Photo search">
-      <SearchHeading key={folder ?? ""} />
-      <div className="flex min-h-0 flex-1 flex-col" aria-busy={phase === "searching"}>
-        {body}
-      </div>
-      <span className="sr-only" role="status">
-        {phase === "done" && results
-          ? `${formatCount(results.hits.length, "match", "matches")} for ${results.query}`
-          : ""}
-      </span>
-      {/* Keeps request numbers visible to tests and debugging without showing them. */}
-      <span hidden data-search-request={request} />
-    </section>
-  );
-}
-
-function SearchHeading() {
+/**
+ * The search field over the grid: a line of text at its top left rather than a boxed input, with
+ * what the search found beside it. The grid below is the folder's until results arrive.
+ */
+export function SearchBar({ firstPath }: { firstPath: string | null }) {
   const draft = useSearchStore((state) => state.draft);
   const setDraft = useSearchStore((state) => state.setDraft);
   const submit = useSearchStore((state) => state.submit);
   const leave = useSearchStore((state) => state.leave);
-  const scope = useSearchStore((state) => state.scope);
-  const setScope = useSearchStore((state) => state.setScope);
   const folder = useSearchStore((state) => state.folder);
   const phase = useSearchStore((state) => state.phase);
   const results = useSearchStore((state) => state.results);
+  const error = useSearchStore((state) => state.error);
   const outdated = useSearchStore((state) => state.outdated);
+  const request = useSearchStore((state) => state.request);
   const focusField = useSearchStore((state) => state.focusField);
   const inputRef = useRef<HTMLInputElement | null>(null);
+
+  const status = useSearchStatus().data;
+  const listed = useMemo(() => status?.folders.map((entry) => entry.path) ?? [], [status]);
+  const notSearchable =
+    (status !== undefined &&
+      folder !== null &&
+      !listed.some((root) => isPathInside(folder, root) || isPathInside(root, folder))) ||
+    results?.coverage.kind === "none";
+  const shown = resultsShown({ results });
 
   useEffect(() => {
     const input = inputRef.current;
@@ -186,7 +113,7 @@ function SearchHeading() {
       return;
     }
     if (event.key === "Escape") {
-      // Text first, then the search itself (approved 2026-12-07).
+      // Text (and its results) first, then the field itself.
       event.preventDefault();
       event.stopPropagation();
       if (draft !== "") setDraft("");
@@ -197,108 +124,170 @@ function SearchHeading() {
       const grid = document.querySelector<HTMLElement>(
         '[role="region"][aria-labelledby="gallery-heading"]',
       );
-      const first = useSearchStore.getState().results?.hits[0]?.path;
-      if (!grid || !first) return;
+      if (!grid || !firstPath) return;
       event.preventDefault();
-      useUIStore.getState().setFocusedPath(first);
+      useUIStore.getState().setFocusedPath(firstPath);
       grid.focus();
     }
   };
 
-  const summary = results
-    ? results.hits.length >= SEARCH_MAX_RESULTS
-      ? `Top ${SEARCH_MAX_RESULTS} matches`
-      : formatCount(results.hits.length, "match", "matches")
-    : null;
-  const notes = results ? coverageNotes(results.coverage) : [];
+  // An empty field closes when focus moves elsewhere in the window: nothing was searched, so
+  // nothing is lost. Switching to another window keeps it.
+  const handleBlur = (event: FocusEvent<HTMLInputElement>) => {
+    if (!document.hasFocus()) return;
+    if (event.currentTarget.value.trim() !== "") return;
+    const state = useSearchStore.getState();
+    if (state.results !== null || state.phase === "searching") return;
+    leave();
+  };
+
+  const summary =
+    shown && results
+      ? results.hits.length >= SEARCH_MAX_RESULTS
+        ? `Top ${SEARCH_MAX_RESULTS} matches`
+        : formatCount(results.hits.length, "match", "matches")
+      : null;
+  const notes = shown && results ? coverageNotes(results.coverage) : [];
 
   return (
-    <div className="flex flex-col gap-2 border-b border-border/60 px-2.5 pt-2.5 pb-2">
-      <div className="flex items-center gap-1.5">
-        <label className="relative flex min-w-0 flex-1 items-center">
-          <Search
-            className="pointer-events-none absolute left-2.5 size-4 text-muted-foreground"
-            aria-hidden="true"
-          />
-          <input
-            ref={inputRef}
-            type="search"
-            value={draft}
-            maxLength={SEARCH_MAX_QUERY_CHARS}
-            onChange={(event) => setDraft(event.currentTarget.value)}
-            onKeyDown={handleKeyDown}
-            placeholder="Describe a photo, then press Enter"
-            aria-label="Search photos"
-            enterKeyHint="search"
-            spellCheck={false}
-            className={cn(
-              "h-8 w-full min-w-0 rounded-lg border border-input bg-transparent pr-8 pl-8 text-[13px] outline-none transition-colors",
-              "placeholder:text-muted-foreground focus-visible:border-kova-accent/70 focus-visible:ring-2 focus-visible:ring-kova-accent/25",
-              "[&::-webkit-search-cancel-button]:hidden",
-            )}
-          />
-          {phase === "searching" ? (
-            <Loader2
-              className="absolute right-2.5 size-3.5 animate-spin text-muted-foreground"
-              aria-label="Searching"
-            />
-          ) : draft !== "" ? (
-            <Tip label="Clear">
-              <button
-                type="button"
-                aria-label="Clear search text"
-                onClick={() => {
-                  setDraft("");
-                  inputRef.current?.focus();
-                }}
-                className="absolute right-1.5 inline-flex size-5 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-foreground/[0.08] hover:text-foreground [&_svg]:size-3.5"
-              >
-                <X />
-              </button>
-            </Tip>
-          ) : null}
-        </label>
-        <Tip label="Close search" shortcut="Esc">
-          <button
-            type="button"
-            aria-label="Close search"
-            onClick={() => leave()}
-            className="inline-flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-foreground/[0.07] hover:text-foreground [&_svg]:size-4"
-          >
-            <X />
-          </button>
-        </Tip>
-      </div>
-      <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-muted-foreground">
-        <SegmentedControl
-          ariaLabel="Search in"
-          value={scope}
-          options={SCOPE_OPTIONS}
-          onValueChange={setScope}
-          variant="label"
+    // The row opens downwards and eases the grid down with it; its content slides and fades in on
+    // the same curve and lands on the same frame, sharpening from a slight blur. Closing is
+    // quicker still: the content fades first, then the space folds away.
+    <m.div
+      initial={{ height: 0 }}
+      animate={{ height: "auto", transition: { duration: ENTER_S, ease: EASE_OUT } }}
+      exit={{ height: 0, transition: { duration: EXIT_S, ease: EASE_OUT } }}
+      className="shrink-0 overflow-hidden"
+    >
+      <m.div
+        role="search"
+        aria-label="Photo search"
+        aria-busy={phase === "searching"}
+        initial={{ opacity: 0, y: -6, filter: "blur(3px)" }}
+        animate={{
+          opacity: 1,
+          y: 0,
+          filter: "blur(0px)",
+          transition: {
+            y: { duration: ENTER_S, ease: EASE_OUT },
+            filter: { duration: ENTER_S, ease: EASE_OUT },
+            opacity: { duration: ENTER_S - 0.03, delay: 0.03, ease: EASE_OUT },
+          },
+        }}
+        exit={{
+          opacity: 0,
+          y: -6,
+          filter: "blur(3px)",
+          transition: {
+            y: { duration: EXIT_S, ease: EASE_OUT },
+            filter: { duration: EXIT_S, ease: EASE_OUT },
+            opacity: { duration: EXIT_S - 0.04, ease: EASE_OUT },
+          },
+        }}
+        className="flex h-[52px] items-center gap-3 pt-3.5 pb-1.5"
+        style={{ paddingInline: GRID_PADDING + 2 }}
+      >
+        {/* The icon takes the text's colour: the placeholder's while empty, the text's once typed.
+            It sits 1.5px low: the lens centres above the lowercase letters otherwise (measured
+            with Geist at 17px in a 36px row). */}
+        <Search
+          className={cn(
+            "size-5 shrink-0 translate-y-[1.5px] transition-colors duration-150",
+            draft === "" ? "text-muted-foreground/80" : "text-foreground",
+          )}
+          aria-hidden="true"
         />
-        {scope === "folder" && folder ? (
-          <span className="min-w-0 truncate" title={folder}>
-            in {basename(folder)}
-          </span>
-        ) : null}
-        {summary ? <span className="text-foreground/80">{summary}</span> : null}
-        {notes.length > 0 ? <span>{notes.join(" · ")}</span> : null}
-        {outdated && results ? (
-          <button
-            type="button"
-            onClick={() => useSearchStore.getState().refresh()}
-            className="inline-flex h-6 items-center gap-1 rounded-md px-1.5 text-kova-accent-text transition-colors hover:bg-foreground/[0.07]"
-          >
-            <RefreshCw className="size-3" aria-hidden="true" />
-            Refresh results
-          </button>
-        ) : null}
-      </div>
-    </div>
+        <input
+          ref={inputRef}
+          type="search"
+          value={draft}
+          maxLength={SEARCH_MAX_QUERY_CHARS}
+          onChange={(event) => setDraft(event.currentTarget.value)}
+          onKeyDown={handleKeyDown}
+          onBlur={handleBlur}
+          placeholder={folder ? `Search ${basename(folder)}` : "Search this folder"}
+          aria-label="Search photos"
+          aria-description="Describe a photo, then press Enter. Searches this folder and its subfolders."
+          enterKeyHint="search"
+          spellCheck={false}
+          className={cn(
+            "h-9 min-w-0 flex-1 bg-transparent text-[17px] font-medium tracking-[-0.01em] text-foreground outline-none",
+            "placeholder:font-normal placeholder:text-muted-foreground/80",
+            "[&::-webkit-search-cancel-button]:hidden",
+          )}
+        />
+
+        <div className="flex min-w-0 shrink items-center gap-x-3 overflow-hidden text-xs whitespace-nowrap text-muted-foreground">
+          {phase === "error" && error ? (
+            <span className="flex items-center gap-1.5 text-destructive">
+              <SearchX className="size-3.5" aria-hidden="true" />
+              Search didn't work: {error.message}
+            </span>
+          ) : notSearchable ? (
+            <NotSearchable folder={folder} />
+          ) : null}
+          {summary ? <span className="text-foreground/80">{summary}</span> : null}
+          {notes.length > 0 ? <span>{notes.join(" · ")}</span> : null}
+          {outdated && shown ? (
+            <button
+              type="button"
+              onClick={() => useSearchStore.getState().refresh()}
+              className="inline-flex h-6 items-center gap-1 rounded-md px-1.5 text-kova-accent-text transition-colors hover:bg-foreground/[0.07]"
+            >
+              <RefreshCw className="size-3" aria-hidden="true" />
+              Refresh results
+            </button>
+          ) : null}
+        </div>
+
+        {/* The far right: a spinner while searching, else Clear once there is text. */}
+        <span className="relative flex size-7 shrink-0 items-center justify-center">
+          <AnimatePresence initial={false}>
+            {phase === "searching" ? (
+              <m.span
+                key="spinner"
+                {...SLOT_MOTION}
+                className="absolute inset-0 flex items-center justify-center"
+              >
+                <Loader2
+                  className="size-[18px] animate-spin text-muted-foreground"
+                  aria-label="Searching"
+                />
+              </m.span>
+            ) : draft !== "" ? (
+              <m.span key="clear" {...SLOT_MOTION} className="absolute inset-0">
+                <Tip label="Clear" shortcut="Esc">
+                  <button
+                    type="button"
+                    aria-label="Clear search"
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={() => {
+                      setDraft("");
+                      inputRef.current?.focus();
+                    }}
+                    className="inline-flex size-7 items-center justify-center rounded-full text-muted-foreground transition-[background-color,color,transform] duration-150 ease-out hover:bg-foreground/[0.08] hover:text-foreground active:scale-[0.94] [&_svg]:size-[18px]"
+                  >
+                    <X />
+                  </button>
+                </Tip>
+              </m.span>
+            ) : null}
+          </AnimatePresence>
+        </span>
+
+        <span className="sr-only" role="status">
+          {phase === "done" && shown && results
+            ? `${formatCount(results.hits.length, "match", "matches")} for ${results.query}`
+            : ""}
+        </span>
+        {/* Keeps request numbers visible to tests and debugging without showing them. */}
+        <span hidden data-search-request={request} />
+      </m.div>
+    </m.div>
   );
 }
 
+/** A folder no searchable folder covers: said beside the field, with a way to add it. */
 function NotSearchable({ folder }: { folder: string | null }) {
   const add = async () => {
     if (!folder) return;
@@ -307,7 +296,7 @@ function NotSearchable({ folder }: { folder: string | null }) {
       refreshSearchStatus();
       useToastStore.getState().show({
         kind: "info",
-        message: `Preparing ${basename(folder)} for search. Results appear as photos are ready.`,
+        message: `Preparing ${toastName(basename(folder))} for search. Results appear as photos are ready.`,
       });
       useSearchStore.getState().refresh();
     } catch (error) {
@@ -315,58 +304,66 @@ function NotSearchable({ folder }: { folder: string | null }) {
     }
   };
   return (
-    <Message icon={<FolderPlus />} title="This folder isn't searchable yet">
-      <span className="block">
-        Kova only searches the folders you choose. {folder ? basename(folder) : "This folder"} is
-        not one of them.
-      </span>
-      <span className="mt-3 flex justify-center gap-2">
-        <button
-          type="button"
-          onClick={() => void add()}
-          className="inline-flex h-7 items-center gap-1.5 rounded-md bg-primary px-2.5 text-xs font-medium text-primary-foreground hover:bg-primary/85"
-        >
-          <FolderPlus className="size-3.5" aria-hidden="true" />
-          Add this folder to search
-        </button>
-        <button
-          type="button"
-          onClick={() => useSearchStore.getState().setScope("all")}
-          className="inline-flex h-7 items-center rounded-md border border-border px-2.5 text-xs font-medium hover:bg-muted"
-        >
-          Search all searchable folders
-        </button>
-      </span>
-    </Message>
+    <span className="flex items-center gap-1.5">
+      This folder isn't searchable yet
+      <button
+        type="button"
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={() => void add()}
+        className="inline-flex h-6 items-center gap-1 rounded-md px-1.5 text-kova-accent-text transition-colors hover:bg-foreground/[0.07]"
+      >
+        <FolderPlus className="size-3" aria-hidden="true" />
+        Add this folder to search
+      </button>
+    </span>
   );
 }
 
-function Message({
-  icon,
-  title,
-  tone = "neutral",
-  children,
-}: {
-  icon: ReactNode;
-  title: string;
-  tone?: "neutral" | "error";
-  children: ReactNode;
-}) {
+interface SearchResultsProps {
+  items: GalleryItem[];
+  metadata: MetadataMap | undefined;
+  onOpenFolder: (path: string) => void;
+  onOpenFolderDialog: () => void;
+  onVisiblePathsChange: (paths: string[]) => void;
+}
+
+/** The results, in the grid's place: the same tiles, in rank order. */
+export function SearchResultsView({
+  items,
+  metadata,
+  onOpenFolder,
+  onOpenFolderDialog,
+  onVisiblePathsChange,
+}: SearchResultsProps) {
+  const results = useSearchStore((state) => state.results);
+  if (!results) return null;
+
+  if (items.length === 0) {
+    const waiting = results.coverage.waiting;
+    return (
+      <div className="flex flex-1 flex-col items-center justify-center px-6 pb-16 text-center">
+        <h2 className="text-sm font-medium">No results available</h2>
+        <p className="mt-1 max-w-sm text-xs leading-5 text-muted-foreground">
+          {waiting > 0
+            ? `${formatCount(waiting, "photo")} are still being prepared, so a later search may find more.`
+            : "Try describing it differently."}
+        </p>
+      </div>
+    );
+  }
+
   return (
-    <div className="flex flex-1 flex-col items-center justify-center px-6 pb-16 text-center">
-      <span
-        className={cn(
-          "mb-4 flex size-11 items-center justify-center rounded-full [&_svg]:size-5",
-          tone === "error"
-            ? "bg-destructive/10 text-destructive"
-            : "bg-muted text-muted-foreground",
-        )}
-        aria-hidden="true"
-      >
-        {icon}
-      </span>
-      <h2 className="text-sm font-medium">{title}</h2>
-      <div className="mt-1 max-w-sm text-xs leading-5 text-muted-foreground">{children}</div>
-    </div>
+    <GalleryView
+      folderPath={String(results.request)}
+      items={items}
+      metadata={metadata}
+      isLoading={false}
+      error={null}
+      onRetry={() => useSearchStore.getState().refresh()}
+      onOpenFolder={onOpenFolder}
+      onOpenFolderDialog={onOpenFolderDialog}
+      search
+      onVisiblePathsChange={onVisiblePathsChange}
+    />
   );
 }

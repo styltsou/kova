@@ -103,6 +103,13 @@
   --accent: oklch(0.97 0 0);
   --accent-foreground: oklch(0.205 0 0);
   --destructive: oklch(0.577 0.245 27.325);
+  /* Mnemee's primary danger palette. Deliberately the same red and white text in both themes. */
+  --destructive-primary-top: #dc302b;
+  --destructive-primary-bottom: #c52222;
+  --destructive-primary-hover-top: #d22b27;
+  --destructive-primary-hover-bottom: #b91f1f;
+  --destructive-primary-edge: #c52222;
+  --destructive-primary-foreground: #ffffff;
   --border: oklch(0.922 0 0);
   --input: oklch(0.922 0 0);
   --ring: oklch(0.708 0 0);
@@ -161,6 +168,11 @@
 }
 
 @layer base {
+  ::selection {
+    background: color-mix(in srgb, var(--kova-accent) 90%, black);
+    color: white;
+  }
+
   * {
     @apply border-border outline-ring/50;
   }
@@ -278,7 +290,7 @@ body[data-photo-drag] [data-radix-popper-content-wrapper] {
   transform: translateX(0);
 }
 
-[data-sidebar-open="true"] .app-gallery {
+[data-gallery-sidebar-open="true"] .app-gallery {
   width: calc(100% - var(--sidebar-width));
   transform: translateX(var(--sidebar-width));
 }
