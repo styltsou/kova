@@ -64,8 +64,6 @@ interface TitleBarProps {
   maximized: boolean;
   activity: ReactNode;
   onOpenFolder: () => void;
-  /** The pointer entered or left the sidebar toggle (the hover preview). */
-  onSidebarHoverChange: (hovering: boolean) => void;
   /** Where the viewer puts its own tools while a photo is open. */
   viewerToolsRef: (node: HTMLElement | null) => void;
 }
@@ -80,12 +78,10 @@ export function TitleBar({
   maximized,
   activity,
   onOpenFolder,
-  onSidebarHoverChange,
   viewerToolsRef,
 }: TitleBarProps) {
   const queryClient = useQueryClient();
   const sidebarCollapsed = useUIStore((state) => state.sidebarCollapsed);
-  const sidebarPeek = useUIStore((state) => state.sidebarPeek);
   const toggleSidebar = useUIStore((state) => state.toggleSidebar);
   const viewMode = useUIStore((state) => state.viewMode);
   const setViewMode = useUIStore((state) => state.setViewMode);
@@ -141,8 +137,6 @@ export function TitleBar({
   const DirectionIcon = sortDirection === "asc" ? ArrowUp : ArrowDown;
   const zoomPercent = Math.round((thumbnailSize / DEFAULT_THUMBNAIL_SIZE) * 100);
   const native = inNativeShell();
-  // The peek shows the expanded layout while the pointer is on the toggle or the panel.
-  const sidebarShown = (!sidebarCollapsed || sidebarPeek) && viewerPath === null;
 
   // Dragging the bar moves the window; double-click maximizes. Controls and the portaled
   // menus (whose events still bubble through React) must not start a drag.
@@ -300,21 +294,15 @@ export function TitleBar({
             aria-label={
               sidebarCollapsed || viewerPath !== null ? "Expand sidebar" : "Collapse sidebar"
             }
-            aria-expanded={sidebarShown}
+            aria-expanded={!sidebarCollapsed && viewerPath === null}
             aria-controls="app-sidebar"
             onClick={toggleSidebar}
-            onPointerEnter={(event) => {
-              if (event.pointerType !== "touch") onSidebarHoverChange(true);
-            }}
-            onPointerLeave={(event) => {
-              if (event.pointerType !== "touch") onSidebarHoverChange(false);
-            }}
             // Disabled (dimmed, no hover, out of the tab order) while a photo is open: the viewer
             // temporarily hides the sidebar without changing its saved state.
             disabled={viewerPath !== null}
             className={plainIconButton}
           >
-            <SidebarToggleIcon expanded={sidebarShown} />
+            <SidebarToggleIcon expanded={!sidebarCollapsed && viewerPath === null} />
           </button>
         </Tip>
 

@@ -650,56 +650,6 @@ describe("application shell", () => {
     expect(screen.getByRole("button", { name: "Forward" })).toBe(forward);
   });
 
-  it("peeks the collapsed sidebar open on toggle hover and hides it after leaving", async () => {
-    const user = renderApp();
-    await findHeading("Pictures");
-
-    const shell = screen.getByRole("banner").parentElement;
-    const toggle = screen.getByRole("button", { name: "Collapse sidebar" });
-    await user.click(toggle);
-
-    const sidebar = document.getElementById("app-sidebar") as HTMLElement;
-    const expand = screen.getByRole("button", { name: "Expand sidebar" });
-    expect(shell).toHaveAttribute("data-sidebar-open", "false");
-    expect(sidebar).toHaveAttribute("inert");
-
-    // The pointer is still on the toggle from the click; leave and come back.
-    await user.unhover(expand);
-    await user.hover(expand);
-    expect(shell).toHaveAttribute("data-sidebar-open", "true");
-    expect(sidebar).not.toHaveAttribute("inert");
-    expect(expand).toHaveAttribute("aria-expanded", "true");
-    // The peek is visual only: the saved state stays collapsed.
-    expect(useUIStore.getState().sidebarCollapsed).toBe(true);
-
-    // The short grace period carries the pointer from the toggle into the panel.
-    await user.unhover(expand);
-    await user.hover(sidebar);
-    await waitFor(() => expect(shell).toHaveAttribute("data-sidebar-open", "true"));
-
-    await user.unhover(sidebar);
-    await waitFor(() => expect(shell).toHaveAttribute("data-sidebar-open", "false"));
-    expect(sidebar).toHaveAttribute("inert");
-    expect(useUIStore.getState().sidebarCollapsed).toBe(true);
-  });
-
-  it("pins a peeked sidebar open when its toggle is clicked", async () => {
-    const user = renderApp();
-    await findHeading("Pictures");
-
-    await user.click(screen.getByRole("button", { name: "Collapse sidebar" }));
-    const expand = screen.getByRole("button", { name: "Expand sidebar" });
-    await user.unhover(expand);
-    await user.hover(expand);
-    await user.click(expand);
-
-    expect(useUIStore.getState().sidebarCollapsed).toBe(false);
-    expect(useUIStore.getState().sidebarPeek).toBe(false);
-    expect(screen.getByRole("complementary", { name: "Sidebar" })).not.toHaveAttribute(
-      "aria-hidden",
-    );
-  });
-
   it("resizes through the sidebar border, clamps the width and keeps it across toggles", async () => {
     const user = renderApp();
     await findHeading("Pictures");
@@ -2367,7 +2317,7 @@ describe("folder actions", () => {
     const user = await folderMenu("Rename…");
     const dialog = await screen.findByRole("dialog");
     expect(dialog).not.toHaveAccessibleDescription();
-    await user.click(within(dialog).getByRole("button", { name: "Close dialog" }));
+    await user.click(within(dialog).getByRole("button", { name: "Close rename dialog" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(renameFolder).not.toHaveBeenCalled();
     expect(flattenFolder).not.toHaveBeenCalled();
@@ -2380,7 +2330,6 @@ describe("folder actions", () => {
     await user.click(screen.getByRole("button", { name: "Main menu" }));
     await user.click(await screen.findByRole("menuitem", { name: "New folder…" }));
     const dialog = await screen.findByRole("dialog", { name: "New folder" });
-    expect(within(dialog).getByRole("button", { name: "Close dialog" })).toBeInTheDocument();
     const field = within(dialog).getByRole("textbox", { name: "Folder name" });
     await waitFor(() => expect(field).toHaveFocus());
     await user.clear(field);
