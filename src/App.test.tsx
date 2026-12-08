@@ -3242,7 +3242,7 @@ describe("command palette (docs/interaction.md)", () => {
     });
     const { user, dialog } = await openPalette();
     await user.keyboard("zzzz");
-    expect(await within(dialog).findByText("Similar photos")).toBeInTheDocument();
+    expect(await within(dialog).findByText("Loose matches")).toBeInTheDocument();
     expect(within(dialog).getByRole("option", { name: "beach.jpg" })).toBeInTheDocument();
   });
 

@@ -573,7 +573,7 @@ function photoSections({
     { id: "photos", heading: preparing, photos: [...strong, ...close, ...weak] },
     {
       id: "loose",
-      heading: preparing ? `Similar photos · ${preparing}` : "Similar photos",
+      heading: preparing ? `Loose matches · ${preparing}` : "Loose matches",
       photos: loose,
     },
   ].filter((section) => section.photos.length > 0);

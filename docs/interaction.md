@@ -204,7 +204,7 @@ search.
   2026-12-09; only a note while photos are still being prepared) in this order: names that match strongly (the whole name, its start, or a word in it;
   at once, no model needed), photos close in meaning (after a 300 ms pause, only those that reach
   the model's own close-match floor), then names that contain the text anywhere else. A photo is
-  listed once. When none of these turn up, the four best meaning results show as **Similar photos**.
+  listed once. When none of these turn up, the four best meaning results show as **Loose matches**.
   Name search covers the searchable folders only, and not videos yet (the search catalog skips
   them). The floor is provisional until calibrated on real libraries. Before photo search is set
   up, one row offers to set it up.

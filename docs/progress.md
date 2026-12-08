@@ -24,7 +24,7 @@ query run the human scores); step 3 sets it.
 - [x] `ModelSpec::close_match_floor` per model; search hits carry `close`. SigLIP 2's 0.08 is
       provisional. The folder search view does not use `close` yet.
 - [x] Palette: chips removed; one Photos list (strong names, close meaning, other names), and
-      Similar photos when nothing else turns up. Rust and frontend tests cover grading, scope, stale files, the floor and grouping.
+      Loose matches when nothing else turns up. Rust and frontend tests cover grading, scope, stale files, the floor and grouping.
 - [ ] Videos by name: the search catalog skips videos, so adding them needs a catalog change.
 - [ ] Folders without photos of their own anywhere below are not found by name.
 - [ ] Native Linux: check speed of name search on a large library and the grouping by eye.
