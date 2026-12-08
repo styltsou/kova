@@ -650,6 +650,56 @@ describe("application shell", () => {
     expect(screen.getByRole("button", { name: "Forward" })).toBe(forward);
   });
 
+  it("peeks the collapsed sidebar open on toggle hover and hides it after leaving", async () => {
+    const user = renderApp();
+    await findHeading("Pictures");
+
+    const shell = screen.getByRole("banner").parentElement;
+    const toggle = screen.getByRole("button", { name: "Collapse sidebar" });
+    await user.click(toggle);
+
+    const sidebar = document.getElementById("app-sidebar") as HTMLElement;
+    const expand = screen.getByRole("button", { name: "Expand sidebar" });
+    expect(shell).toHaveAttribute("data-sidebar-open", "false");
+    expect(sidebar).toHaveAttribute("inert");
+
+    // The pointer is still on the toggle from the click; leave and come back.
+    await user.unhover(expand);
+    await user.hover(expand);
+    expect(shell).toHaveAttribute("data-sidebar-open", "true");
+    expect(sidebar).not.toHaveAttribute("inert");
+    expect(expand).toHaveAttribute("aria-expanded", "true");
+    // The peek is visual only: the saved state stays collapsed.
+    expect(useUIStore.getState().sidebarCollapsed).toBe(true);
+
+    // The short grace period carries the pointer from the toggle into the panel.
+    await user.unhover(expand);
+    await user.hover(sidebar);
+    await waitFor(() => expect(shell).toHaveAttribute("data-sidebar-open", "true"));
+
+    await user.unhover(sidebar);
+    await waitFor(() => expect(shell).toHaveAttribute("data-sidebar-open", "false"));
+    expect(sidebar).toHaveAttribute("inert");
+    expect(useUIStore.getState().sidebarCollapsed).toBe(true);
+  });
+
+  it("pins a peeked sidebar open when its toggle is clicked", async () => {
+    const user = renderApp();
+    await findHeading("Pictures");
+
+    await user.click(screen.getByRole("button", { name: "Collapse sidebar" }));
+    const expand = screen.getByRole("button", { name: "Expand sidebar" });
+    await user.unhover(expand);
+    await user.hover(expand);
+    await user.click(expand);
+
+    expect(useUIStore.getState().sidebarCollapsed).toBe(false);
+    expect(useUIStore.getState().sidebarPeek).toBe(false);
+    expect(screen.getByRole("complementary", { name: "Sidebar" })).not.toHaveAttribute(
+      "aria-hidden",
+    );
+  });
+
   it("resizes through the sidebar border, clamps the width and keeps it across toggles", async () => {
     const user = renderApp();
     await findHeading("Pictures");
@@ -2317,7 +2367,7 @@ describe("folder actions", () => {
     const user = await folderMenu("Rename…");
     const dialog = await screen.findByRole("dialog");
     expect(dialog).not.toHaveAccessibleDescription();
-    await user.click(within(dialog).getByRole("button", { name: "Close rename dialog" }));
+    await user.click(within(dialog).getByRole("button", { name: "Close dialog" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(renameFolder).not.toHaveBeenCalled();
     expect(flattenFolder).not.toHaveBeenCalled();
@@ -2330,6 +2380,7 @@ describe("folder actions", () => {
     await user.click(screen.getByRole("button", { name: "Main menu" }));
     await user.click(await screen.findByRole("menuitem", { name: "New folder…" }));
     const dialog = await screen.findByRole("dialog", { name: "New folder" });
+    expect(within(dialog).getByRole("button", { name: "Close dialog" })).toBeInTheDocument();
     const field = within(dialog).getByRole("textbox", { name: "Folder name" });
     await waitFor(() => expect(field).toHaveFocus());
     await user.clear(field);
@@ -3295,28 +3346,30 @@ describe("command palette (docs/interaction.md)", () => {
     expect(field).toHaveFocus();
   });
 
-  it("picks the appearance from its own list", async () => {
-    const { user } = await openPalette();
-    await user.keyboard("{Tab}dark");
+  /** Opens a picker from the Actions tab by typing its name. */
+  async function openPicker(user: ReturnType<typeof renderApp>, typed: string, name: string) {
+    await user.keyboard(`{Tab}${typed}`);
     await user.keyboard("{Enter}");
-    await screen.findByRole("dialog", { name: "Appearance" });
-    await user.click(screen.getByRole("option", { name: "Dark" }));
+    return screen.findByRole("listbox", { name });
+  }
+
+  it("picks the theme from a popover beside its row", async () => {
+    const { user } = await openPalette();
+    const list = await openPicker(user, "dark", "Change theme");
+    // The palette stays open behind it, on the Actions tab.
+    expect(screen.getByRole("dialog", { name: "Actions" })).toBeInTheDocument();
+    await user.click(within(list).getByRole("option", { name: /^Dark/ }));
     expect(useUIStore.getState().theme).toBe("dark");
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
-  it("previews the highlighted theme, and Escape puts the stored one back", async () => {
+  it("previews the highlighted theme; Escape closes the popover and puts it back", async () => {
     useUIStore.setState({ theme: "light" });
     const { user } = await openPalette();
     const root = document.documentElement;
-    await user.keyboard("{Tab}dark");
-    await user.keyboard("{Enter}");
-    const list = await screen.findByRole("dialog", { name: "Appearance" });
-    // The list opens on the current theme, so nothing changes yet.
-    expect(within(list).getByRole("option", { name: /^Light/ })).toHaveAttribute(
-      "aria-selected",
-      "true",
-    );
+    const list = await openPicker(user, "dark", "Change theme");
+    // It opens on the current theme, so nothing changes yet.
+    expect(within(list).getByRole("option", { selected: true })).toHaveTextContent("Light");
     expect(root).not.toHaveClass("dark");
 
     await user.keyboard("{ArrowDown}");
@@ -3324,55 +3377,70 @@ describe("command palette (docs/interaction.md)", () => {
     expect(useUIStore.getState().theme).toBe("light");
 
     await user.keyboard("{Escape}");
-    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(screen.queryByRole("listbox", { name: "Change theme" })).toBeNull();
+    expect(screen.getByRole("dialog", { name: "Actions" })).toBeInTheDocument();
     expect(root).not.toHaveClass("dark");
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(useUIStore.getState().theme).toBe("light");
   });
 
-  it("keeps the previewed theme on Enter, and drops it on the way back to Actions", async () => {
+  it("keeps the previewed theme on Enter; Backspace or Left drops it", async () => {
     useUIStore.setState({ theme: "light" });
     const { user } = await openPalette();
     const root = document.documentElement;
-    await user.keyboard("{Tab}dark");
-    await user.keyboard("{Enter}");
-    await screen.findByRole("dialog", { name: "Appearance" });
+    await openPicker(user, "dark", "Change theme");
     await user.keyboard("{ArrowDown}");
     expect(root).toHaveClass("dark");
     await user.keyboard("{Backspace}");
-    await screen.findByRole("dialog", { name: "Actions" });
+    expect(screen.queryByRole("listbox", { name: "Change theme" })).toBeNull();
     expect(root).not.toHaveClass("dark");
 
-    await user.keyboard("dark");
     await user.keyboard("{Enter}");
-    await screen.findByRole("dialog", { name: "Appearance" });
+    await screen.findByRole("listbox", { name: "Change theme" });
+    await user.keyboard("{ArrowDown}{ArrowLeft}");
+    expect(screen.queryByRole("listbox", { name: "Change theme" })).toBeNull();
+    expect(root).not.toHaveClass("dark");
+
+    await user.keyboard("{Enter}");
+    await screen.findByRole("listbox", { name: "Change theme" });
     await user.keyboard("{ArrowDown}{Enter}");
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(useUIStore.getState().theme).toBe("dark");
     expect(root).toHaveClass("dark");
   });
 
-  it("opens the theme list on the current theme, not the first row", async () => {
+  it("chooses by number, and filters by typing without touching the field", async () => {
+    useUIStore.setState({ theme: "light" });
+    const { user } = await openPalette();
+    const list = await openPicker(user, "change theme", "Change theme");
+    const field = screen.getByRole("combobox");
+    await user.keyboard("sys");
+    expect(field).toHaveValue("change theme");
+    expect(within(list).getAllByRole("option")).toHaveLength(1);
+    await user.keyboard("{Backspace}{Backspace}{Backspace}");
+    expect(within(list).getAllByRole("option")).toHaveLength(3);
+
+    await user.keyboard("2");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(useUIStore.getState().theme).toBe("dark");
+  });
+
+  it("opens the theme popover on the current theme, not the first row", async () => {
     useUIStore.setState({ theme: "dark" });
     const { user } = await openPalette();
-    await user.keyboard("{Tab}change theme");
-    await user.keyboard("{Enter}");
-    const list = await screen.findByRole("dialog", { name: "Appearance" });
-    await waitFor(() =>
-      expect(within(list).getByRole("option", { selected: true })).toHaveTextContent("Dark"),
-    );
+    const list = await openPicker(user, "change theme", "Change theme");
+    expect(within(list).getByRole("option", { selected: true })).toHaveTextContent("Dark");
     expect(document.documentElement).toHaveClass("dark");
   });
 
-  it("opens the sort list on the current sort", async () => {
+  it("opens the sort popover on the current sort", async () => {
     const { user } = await openPalette();
     const { SORT_OPTIONS } = await import("@/lib/sort");
     const last = SORT_OPTIONS[SORT_OPTIONS.length - 1]!;
     act(() => useUIStore.getState().setSortKey(last.value));
-    await user.keyboard("{Tab}sort by");
-    await user.keyboard("{Enter}");
-    const list = await screen.findByRole("dialog", { name: "Sort by" });
-    const selected = within(list).getByRole("option", { selected: true });
-    expect(selected).toHaveTextContent(last.label);
+    const list = await openPicker(user, "sort by", "Sort by");
+    expect(within(list).getByRole("option", { selected: true })).toHaveTextContent(last.label);
   });
 
   it("keeps the viewer's keys to itself while open over a photo", async () => {

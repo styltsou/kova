@@ -37,6 +37,7 @@ import { useLaunchTarget } from "@/hooks/use-launch-target";
 import { useFolderListing, useSpecialDirs } from "@/hooks/use-folder-listing";
 import { useMetadata } from "@/hooks/use-metadata";
 import { useMetadataProgress, useThumbProgress } from "@/hooks/use-progress-events";
+import { useSidebarPeek } from "@/hooks/use-sidebar-peek";
 import { useThemeSync } from "@/hooks/use-theme-sync";
 import { useTreeListing } from "@/hooks/use-tree-listing";
 import { useAspectRatios } from "@/hooks/use-aspect-ratios";
@@ -72,8 +73,15 @@ export function AppShell() {
   const sortDirection = useUIStore((state) => state.sortDirection);
   const viewerPath = useUIStore((state) => state.viewerPath);
   const sidebarCollapsed = useUIStore((state) => state.sidebarCollapsed);
+  const sidebarPeek = useUIStore((state) => state.sidebarPeek);
   const sidebarWidth = useUIStore((state) => state.sidebarWidth);
   const viewerOpen = viewerPath !== null;
+  const sidebarShown = (!sidebarCollapsed || sidebarPeek) && !viewerOpen;
+  const setSidebarHover = useSidebarPeek();
+  // The preview belongs to the pointer; a photo opening takes the sidebar away entirely.
+  useEffect(() => {
+    if (viewerOpen) useUIStore.getState().setSidebarPeek(false);
+  }, [viewerOpen]);
   const shellRef = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const shell = shellRef.current;
@@ -287,9 +295,9 @@ export function AppShell() {
   return (
     <div
       ref={shellRef}
-      data-sidebar-open={!sidebarCollapsed && !viewerOpen}
+      data-sidebar-open={sidebarShown}
       // Keep the covered grid's geometry so viewing cannot disturb its scroll position.
-      data-gallery-sidebar-open={!sidebarCollapsed}
+      data-gallery-sidebar-open={!sidebarCollapsed || sidebarPeek}
       style={{ "--sidebar-width": `${sidebarWidth}px` } as CSSProperties}
       className={cn(
         "relative flex h-full min-h-0 flex-col overflow-hidden bg-background text-foreground",
@@ -301,6 +309,7 @@ export function AppShell() {
         currentFolder={currentFolder}
         onNavigate={navigateTo}
         onOpenFolder={openFolderDialog}
+        onHoverChange={setSidebarHover}
       />
       {!sidebarCollapsed && viewerPath === null ? <SidebarResizeHandle /> : null}
       <TitleBar
@@ -309,6 +318,7 @@ export function AppShell() {
         home={home}
         maximized={windowState.maximized}
         onOpenFolder={openFolderDialog}
+        onSidebarHoverChange={setSidebarHover}
         activity={
           <Activity
             watchError={listingQuery.watchError}

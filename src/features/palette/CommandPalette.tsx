@@ -1,4 +1,11 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type KeyboardEvent,
+} from "react";
 import { Command as Cmdk, defaultFilter } from "cmdk";
 import {
   ArrowDown,
@@ -8,7 +15,6 @@ import {
   Check,
   ChevronRight,
   CornerDownLeft,
-  Delete,
   Loader2,
   Monitor,
   Moon,
@@ -40,7 +46,9 @@ import { useUIStore } from "@/stores/ui-store";
 import { isVideoKind, type FileEntry, type SpecialDirs, type ThemeMode } from "@/types/gallery";
 import type { NameFileHit, NameFolderHit, SearchHit } from "@/types/search";
 
-type Mode = "search" | "actions" | "sort" | "theme";
+type Mode = "search" | "actions";
+/** A choice that opens beside its row instead of acting at once. */
+type PickerKind = "sort" | "theme";
 
 /** Folders and photos share one grid: a row of folders, then up to three rows of photos. */
 const COLUMNS = 4;
@@ -56,9 +64,12 @@ const CARD =
 const MODE_TEXT: Record<Mode, { title: string; chip: string; placeholder: string }> = {
   search: { title: "Search", chip: "", placeholder: "Search folders, or describe a photo…" },
   actions: { title: "Actions", chip: "Actions", placeholder: "Search actions…" },
-  sort: { title: "Sort by", chip: "Sort", placeholder: "Sort by…" },
-  theme: { title: "Appearance", chip: "Mode", placeholder: "Light, dark or system…" },
 };
+
+const PICKER_TITLE: Record<PickerKind, string> = { sort: "Sort by", theme: "Change theme" };
+/** The popover's width (w-60), for keeping it inside the window. */
+const PICKER_WIDTH = 240;
+const PICKER_EXIT_MS = 100;
 
 const THEME_OPTIONS: { value: ThemeMode; label: string; icon: typeof Sun }[] = [
   { value: "light", label: "Light", icon: Sun },
@@ -83,6 +94,8 @@ export function CommandPalette(props: CommandPaletteProps) {
 
   /** The command just run put the keyboard somewhere itself; closing must not take it back. */
   const keepFocus = useRef(false);
+  /** Escape closes an open picker first, and only then the palette. */
+  const escapeHandler = useRef<() => boolean>(() => false);
 
   // No open or close animation: it is a keyboard surface, used constantly.
   return (
@@ -92,6 +105,9 @@ export function CommandPalette(props: CommandPaletteProps) {
         <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-background/55 backdrop-blur-lg">
           <DialogPrimitive.Content
             aria-describedby={undefined}
+            onEscapeKeyDown={(event) => {
+              if (escapeHandler.current()) event.preventDefault();
+            }}
             onCloseAutoFocus={(event) => {
               if (keepFocus.current) event.preventDefault();
               keepFocus.current = false;
@@ -103,6 +119,9 @@ export function CommandPalette(props: CommandPaletteProps) {
               close={() => setOpen(false)}
               holdFocus={() => {
                 keepFocus.current = true;
+              }}
+              onEscape={(handler) => {
+                escapeHandler.current = handler;
               }}
             />
           </DialogPrimitive.Content>
@@ -125,7 +144,12 @@ function PaletteBody({
   onOpenFolderDialog,
   close,
   holdFocus,
-}: CommandPaletteProps & { close: () => void; holdFocus: () => void }) {
+  onEscape,
+}: CommandPaletteProps & {
+  close: () => void;
+  holdFocus: () => void;
+  onEscape: (handler: () => boolean) => void;
+}) {
   const [mode, setMode] = useState<Mode>("search");
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState("");
@@ -141,16 +165,56 @@ function PaletteBody({
   const changeMode = (next: Mode) => {
     setMode(next);
     setSelected("");
-    if (next === "sort" || next === "theme" || mode === "sort" || mode === "theme") setQuery("");
   };
 
-  // A picker opens on its current choice (for the theme, the preview then starts as no change).
-  // Set after the list is up: cmdk highlights the first row when the previous list's rows go.
+  /**
+   * Sort by and Change theme open a popover beside their row. It takes the keys while open
+   * (typing filters it, with no field of its own); its kind outlives it for the exit motion.
+   */
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [pickerKind, setPickerKind] = useState<PickerKind>("sort");
+  const [pickerQuery, setPickerQuery] = useState("");
+  const [pickerSelected, setPickerSelected] = useState("");
+  const [anchor, setAnchor] = useState<Anchor | null>(null);
+  const frameRef = useRef<HTMLDivElement>(null);
+  const picker = pickerOpen ? pickerKind : null;
+  const presence = usePresence(pickerOpen, PICKER_EXIT_MS);
+  const pickerRows = pickerEntries(pickerKind, pickerQuery);
+  const pickerHighlighted = pickerRows.some((entry) => entry.value === pickerSelected)
+    ? pickerSelected
+    : (pickerRows[0]?.value ?? "");
+
+  const openPicker = (kind: PickerKind, id: string) => {
+    const frame = frameRef.current?.getBoundingClientRect();
+    const row = listRef.current
+      ?.querySelector(`[cmdk-item][data-value="${id}"]`)
+      ?.getBoundingClientRect();
+    if (frame && row) {
+      setAnchor({
+        top: row.top - frame.top,
+        right: row.right - frame.left,
+        height: row.height,
+        frameLeft: frame.left,
+        frameTop: frame.top,
+      });
+    }
+    setPickerKind(kind);
+    setPickerQuery("");
+    // It opens on the current choice, so the theme preview starts as no change.
+    setPickerSelected(pickerEntries(kind, "").find((entry) => entry.current)?.value ?? "");
+    setPickerOpen(true);
+  };
+  const closePicker = () => {
+    setPickerOpen(false);
+    setPickerQuery("");
+  };
   useEffect(() => {
-    if (mode !== "sort" && mode !== "theme") return;
-    const current = pickerEntries(mode, "").find((entry) => entry.current);
-    if (current) setSelected(current.value);
-  }, [mode]);
+    onEscape(() => {
+      if (!pickerOpen) return false;
+      closePicker();
+      return true;
+    });
+  });
 
   const then = (action: () => void) => () => {
     close();
@@ -188,7 +252,6 @@ function PaletteBody({
     mode === "actions"
       ? rankGroups(commandGroups({ items, searchStatus, onOpenFolderDialog }), query)
       : [];
-  const pickerRows = mode === "sort" || mode === "theme" ? pickerEntries(mode, query) : [];
 
   const openPhoto = (path: string) =>
     then(() => {
@@ -196,7 +259,7 @@ function PaletteBody({
       useUIStore.getState().openTarget(parentPath(path) ?? path, path);
     });
   const runCommand = (command: Command) => () => {
-    if (command.picker) changeMode(command.picker);
+    if (command.picker) openPicker(command.picker, command.id);
     else if (command.run) {
       if (command.takesFocus) holdFocus();
       then(command.run)();
@@ -211,7 +274,6 @@ function PaletteBody({
     ...groups.flatMap((group) =>
       group.commands.map((command) => ({ value: command.id, run: runCommand(command) })),
     ),
-    ...pickerRows.map((entry) => ({ value: entry.value, run: then(entry.run) })),
   ];
   const highlighted = rows.some((row) => row.value === selected)
     ? selected
@@ -223,8 +285,8 @@ function PaletteBody({
    * puts back the stored theme, which Enter has just set when it chose one.
    */
   const preview =
-    mode === "theme"
-      ? THEME_OPTIONS.find((option) => `theme:${option.value}` === highlighted)?.value
+    picker === "theme"
+      ? THEME_OPTIONS.find((option) => `theme:${option.value}` === pickerHighlighted)?.value
       : undefined;
   useEffect(() => {
     if (!preview) return;
@@ -276,14 +338,54 @@ function PaletteBody({
     return true;
   };
 
+  const choose = (value: string) =>
+    then(pickerRows.find((entry) => entry.value === value)?.run ?? (() => undefined))();
+
+  /** Every key goes to the open picker; the field behind it keeps its text. */
+  const pickerKey = (event: KeyboardEvent) => {
+    const { key } = event;
+    if (key === "Escape") return;
+    event.preventDefault();
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    const at = pickerRows.findIndex((entry) => entry.value === pickerHighlighted);
+    const step = (by: number) =>
+      setPickerSelected(pickerRows[(at + by + pickerRows.length) % pickerRows.length]?.value ?? "");
+    if (key === "ArrowDown") step(1);
+    else if (key === "ArrowUp") step(-1);
+    else if (key === "Home") setPickerSelected(pickerRows[0]?.value ?? "");
+    else if (key === "End") setPickerSelected(pickerRows[pickerRows.length - 1]?.value ?? "");
+    else if (key === "Enter" || key === "ArrowRight") {
+      if (pickerHighlighted) choose(pickerHighlighted);
+    } else if (key === "ArrowLeft") closePicker();
+    else if (key === "Backspace") {
+      if (pickerQuery) {
+        setPickerQuery(pickerQuery.slice(0, -1));
+        setPickerSelected("");
+      } else closePicker();
+    } else if (key === "Tab") {
+      closePicker();
+      changeMode("search");
+    } else if (/^[1-9]$/.test(key)) {
+      const entry = pickerRows[Number(key) - 1];
+      if (entry) choose(entry.value);
+    } else if (key.length === 1) {
+      setPickerQuery(pickerQuery + key);
+      setPickerSelected("");
+    }
+  };
+
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (picker) {
+      pickerKey(event);
+      return;
+    }
     if (event.key.startsWith("Arrow")) setKeyboardNav(true);
     if (event.key === "Tab") {
       event.preventDefault();
       changeMode(mode === "search" ? "actions" : "search");
-    } else if (event.key === "Backspace" && mode !== "search" && query === "") {
+    } else if (event.key === "Backspace" && mode === "actions" && query === "") {
       event.preventDefault();
-      changeMode(mode === "actions" ? "search" : "actions");
+      changeMode("search");
     } else if (moveInGrid(event)) {
       event.preventDefault();
     }
@@ -296,273 +398,411 @@ function PaletteBody({
   return (
     <>
       <DialogPrimitive.Title className="sr-only">{text.title}</DialogPrimitive.Title>
-      <Cmdk
-        label={text.title}
-        shouldFilter={false}
-        loop
-        value={highlighted}
-        onValueChange={setSelected}
-        disablePointerSelection={keyboardNav}
-        onPointerMove={(event) => {
-          if (keyboardNav && (event.movementX || event.movementY)) setKeyboardNav(false);
-        }}
-        onKeyDown={handleKeyDown}
-        className="flex flex-col gap-2"
-      >
-        <div className={cn(CARD, "flex h-14 items-center gap-2.5 bg-background px-4")}>
-          {mode === "search" ? (
-            // The spinner takes the icon's place while photos are being searched.
-            photos.searching ? (
-              <Loader2
-                aria-label="Searching photos"
-                className="size-5 shrink-0 animate-spin text-foreground"
-              />
-            ) : (
-              // Muted while empty, the text's colour once something is typed, as in folder search.
-              <Search
-                aria-hidden="true"
-                className={cn(
-                  "size-5 shrink-0 transition-colors duration-150",
-                  query === "" ? "text-muted-foreground/80" : "text-foreground",
-                )}
-              />
-            )
-          ) : (
-            <span className="inline-flex h-7 shrink-0 items-center rounded-md border border-border/70 bg-muted/70 px-2.5 text-[13px] font-medium">
-              {text.chip}
-            </span>
-          )}
-          <Cmdk.Input
-            autoFocus
-            value={query}
-            maxLength={200}
-            onValueChange={(value) => {
-              setQuery(value);
-              setSelected("");
-            }}
-            placeholder={text.placeholder}
-            // Lifted 1px: Geist centres its capitals, so lowercase text would sit low next to
-            // the icon.
-            className="h-full min-w-0 flex-1 -translate-y-px bg-transparent text-[17px] outline-none placeholder:text-muted-foreground"
-          />
-          <Kbd size="lg">Esc</Kbd>
-        </div>
-
-        <div
+      <div ref={frameRef} className="relative">
+        <Cmdk
+          label={text.title}
+          shouldFilter={false}
+          loop
+          value={highlighted}
+          onValueChange={setSelected}
+          disablePointerSelection={keyboardNav || picker !== null}
+          onPointerMove={(event) => {
+            if (keyboardNav && (event.movementX || event.movementY)) setKeyboardNav(false);
+          }}
+          onKeyDown={handleKeyDown}
+          // Steps back while a picker is open, shrinking toward the row it opened from so the
+          // popover stays beside it.
+          style={
+            anchor
+              ? { transformOrigin: `${anchor.right}px ${anchor.top + anchor.height / 2}px` }
+              : undefined
+          }
           className={cn(
-            CARD,
-            "bg-muted/90 backdrop-blur-[20px] backdrop-saturate-[1.3] dark:bg-[color-mix(in_oklab,var(--muted)_55%,var(--background))]",
+            "flex flex-col gap-2 transition-transform ease-out motion-reduce:transition-none",
+            picker ? "scale-[0.97] duration-200" : "duration-150",
           )}
         >
-          <div className="overflow-hidden rounded-b-xl border-b border-border/70 bg-background">
-            <Cmdk.List
-              ref={listRef}
-              className={cn(
-                "scroll-py-12 overflow-y-auto overscroll-contain p-2 [&::-webkit-scrollbar]:hidden",
-                mode === "search"
-                  ? "max-h-[min(37rem,calc(92vh-13rem))]"
-                  : "max-h-[min(30rem,58vh)]",
-              )}
-            >
-              {folders.length > 0 ? (
-                <Cmdk.Group
-                  heading="Folders"
-                  className={cn(groupClass, gridClass, "mb-3 last:mb-0")}
-                >
-                  {folders.map((path) => (
-                    <FolderCell
-                      key={path}
-                      path={path}
-                      name={folderName(path, dirs)}
-                      onSelect={select(`folder:${path}`)}
-                    />
-                  ))}
-                </Cmdk.Group>
-              ) : null}
+          <div className={cn(CARD, "flex h-14 items-center gap-2.5 bg-background px-4")}>
+            {mode === "search" ? (
+              // The spinner takes the icon's place while photos are being searched.
+              photos.searching ? (
+                <Loader2
+                  aria-label="Searching photos"
+                  className="size-5 shrink-0 animate-spin text-foreground"
+                />
+              ) : (
+                // Muted while empty, the text's colour once something is typed, as in folder search.
+                <Search
+                  aria-hidden="true"
+                  className={cn(
+                    "size-5 shrink-0 transition-colors duration-150",
+                    query === "" ? "text-muted-foreground/80" : "text-foreground",
+                  )}
+                />
+              )
+            ) : (
+              <span className="inline-flex h-7 shrink-0 items-center rounded-md border border-border/70 bg-muted/70 px-2.5 text-[13px] font-medium">
+                {text.chip}
+              </span>
+            )}
+            <Cmdk.Input
+              autoFocus
+              value={query}
+              maxLength={200}
+              onValueChange={(value) => {
+                setQuery(value);
+                setSelected("");
+              }}
+              placeholder={text.placeholder}
+              // Lifted 1px: Geist centres its capitals, so lowercase text would sit low next to
+              // the icon.
+              className="h-full min-w-0 flex-1 -translate-y-px bg-transparent text-[17px] outline-none placeholder:text-muted-foreground"
+            />
+            <Kbd size="lg">Esc</Kbd>
+          </div>
 
-              {sections.map((section) => (
-                <Cmdk.Group
-                  key={section.id}
-                  heading={section.heading || undefined}
-                  className={cn(groupClass, gridClass, "mb-3 last:mb-0")}
-                >
-                  {section.photos.map((photo) => (
-                    <Cmdk.Item
-                      key={photo.path}
-                      value={`photo:${photo.path}`}
-                      onSelect={select(`photo:${photo.path}`)}
-                      aria-label={photo.name}
-                      className="relative aspect-square cursor-pointer overflow-hidden rounded-lg bg-muted/60 outline-hidden data-[selected=true]:ring-2 data-[selected=true]:ring-kova-accent data-[selected=true]:ring-offset-2 data-[selected=true]:ring-offset-background"
-                    >
-                      <Thumbnail
-                        photo={photo}
-                        onMissing={() => setMissing((gone) => new Set(gone).add(photo.path))}
-                      />
-                      {isVideoKind(photo.kind) ? (
-                        <Play
-                          aria-hidden="true"
-                          className="absolute right-1.5 bottom-1.5 size-4 fill-white text-white drop-shadow"
-                        />
-                      ) : null}
-                    </Cmdk.Item>
-                  ))}
-                </Cmdk.Group>
-              ))}
-
-              {loading && !needsSetup ? (
-                <div aria-hidden="true">
-                  <p className="px-2 pt-2 pb-2 text-xs font-medium text-muted-foreground">Photos</p>
-                  <div className="grid grid-cols-4 gap-4 px-2 pb-1">
-                    {Array.from({ length: MAX_PHOTOS }, (_, index) => (
-                      <div
-                        key={index}
-                        className="aspect-square animate-pulse rounded-lg bg-muted/60"
+          <div
+            className={cn(
+              CARD,
+              "bg-muted/90 backdrop-blur-[20px] backdrop-saturate-[1.3] dark:bg-[color-mix(in_oklab,var(--muted)_55%,var(--background))]",
+            )}
+          >
+            <div className="overflow-hidden rounded-b-xl border-b border-border/70 bg-background">
+              <Cmdk.List
+                ref={listRef}
+                className={cn(
+                  "scroll-py-12 overflow-y-auto overscroll-contain p-2 [&::-webkit-scrollbar]:hidden",
+                  mode === "search"
+                    ? "max-h-[min(37rem,calc(92vh-13rem))]"
+                    : "max-h-[min(30rem,58vh)]",
+                )}
+              >
+                {folders.length > 0 ? (
+                  <Cmdk.Group
+                    heading="Folders"
+                    className={cn(groupClass, gridClass, "mb-3 last:mb-0")}
+                  >
+                    {folders.map((path) => (
+                      <FolderCell
+                        key={path}
+                        path={path}
+                        name={folderName(path, dirs)}
+                        onSelect={select(`folder:${path}`)}
                       />
                     ))}
-                  </div>
-                </div>
-              ) : null}
+                  </Cmdk.Group>
+                ) : null}
 
-              {needsSetup ? (
-                <Cmdk.Group heading="Photos" className={groupClass}>
-                  <Cmdk.Item value="setup" onSelect={select("setup")} className={itemClass}>
-                    <Search aria-hidden="true" className={iconClass} />
-                    Set up photo search
-                    <OpenMark />
-                  </Cmdk.Item>
-                </Cmdk.Group>
-              ) : null}
-
-              {names.error && typed ? (
-                <p className="px-3 py-3 text-[13px] text-destructive">
-                  Name search didn't work: {names.error}
-                </p>
-              ) : null}
-
-              {photos.error ? (
-                <p className="px-3 py-3 text-[13px] text-destructive">
-                  Photo search didn't work: {photos.error}
-                </p>
-              ) : null}
-
-              {groups.map((group, index) => (
-                <div key={group.heading}>
-                  {index > 0 ? <div className="mx-2 my-1.5 h-px bg-border/60" /> : null}
+                {sections.map((section) => (
                   <Cmdk.Group
-                    heading={
-                      <span className="flex min-w-0 items-center justify-between gap-4">
-                        <span className="shrink-0">{group.heading}</span>
-                        <span className="min-w-0 truncate font-normal text-muted-foreground/70">
-                          {group.subject}
-                        </span>
-                      </span>
-                    }
-                    className={groupClass}
+                    key={section.id}
+                    heading={section.heading || undefined}
+                    className={cn(groupClass, gridClass, "mb-3 last:mb-0")}
                   >
-                    {group.commands.map((command) => (
+                    {section.photos.map((photo) => (
                       <Cmdk.Item
-                        key={command.id}
-                        value={command.id}
-                        onSelect={select(command.id)}
-                        className={cn(itemClass, command.destructive && "text-destructive")}
+                        key={photo.path}
+                        value={`photo:${photo.path}`}
+                        onSelect={select(`photo:${photo.path}`)}
+                        aria-label={photo.name}
+                        className="relative aspect-square cursor-pointer overflow-hidden rounded-lg bg-muted/60 outline-hidden data-[selected=true]:ring-2 data-[selected=true]:ring-kova-accent data-[selected=true]:ring-offset-2 data-[selected=true]:ring-offset-background"
                       >
-                        <command.icon
-                          aria-hidden="true"
-                          className={cn(iconClass, "text-current")}
+                        <Thumbnail
+                          photo={photo}
+                          onMissing={() => setMissing((gone) => new Set(gone).add(photo.path))}
                         />
-                        <span className="truncate">{command.label}</span>
-                        {command.keys ? (
-                          <Shortcut
-                            keys={command.keys}
-                            className={cn(
-                              "ml-auto",
-                              // The button takes the keys' place on the highlighted row.
-                              leadsOn(command) && "group-data-[selected=true]/item:hidden",
-                            )}
+                        {isVideoKind(photo.kind) ? (
+                          <Play
+                            aria-hidden="true"
+                            className="absolute right-1.5 bottom-1.5 size-4 fill-white text-white drop-shadow"
                           />
                         ) : null}
-                        {leadsOn(command) ? <OpenMark /> : null}
                       </Cmdk.Item>
                     ))}
                   </Cmdk.Group>
-                </div>
-              ))}
+                ))}
 
-              {pickerRows.length > 0 ? (
-                <Cmdk.Group heading={text.title} className={groupClass}>
-                  {pickerRows.map((entry) => (
-                    <Cmdk.Item
-                      key={entry.value}
-                      value={entry.value}
-                      onSelect={select(entry.value)}
-                      className={itemClass}
-                    >
-                      {entry.icon ? <entry.icon aria-hidden="true" className={iconClass} /> : null}
-                      <span className="truncate">{entry.label}</span>
-                      {entry.current ? (
-                        <Check
-                          aria-label="Current"
-                          className="ml-auto size-4 text-muted-foreground"
+                {loading && !needsSetup ? (
+                  <div aria-hidden="true">
+                    <p className="px-2 pt-2 pb-2 text-xs font-medium text-muted-foreground">
+                      Photos
+                    </p>
+                    <div className="grid grid-cols-4 gap-4 px-2 pb-1">
+                      {Array.from({ length: MAX_PHOTOS }, (_, index) => (
+                        <div
+                          key={index}
+                          className="aspect-square animate-pulse rounded-lg bg-muted/60"
                         />
-                      ) : null}
+                      ))}
+                    </div>
+                  </div>
+                ) : null}
+
+                {needsSetup ? (
+                  <Cmdk.Group heading="Photos" className={groupClass}>
+                    <Cmdk.Item value="setup" onSelect={select("setup")} className={itemClass}>
+                      <Search aria-hidden="true" className={iconClass} />
+                      Set up photo search
+                      <OpenMark />
                     </Cmdk.Item>
-                  ))}
-                </Cmdk.Group>
-              ) : null}
+                  </Cmdk.Group>
+                ) : null}
 
-              {nothing ? (
-                <p className="px-3 py-10 text-center text-[14px] text-muted-foreground">
-                  {mode === "search" ? "No results available." : "Nothing found."}
-                </p>
-              ) : null}
-            </Cmdk.List>
+                {names.error && typed ? (
+                  <p className="px-3 py-3 text-[13px] text-destructive">
+                    Name search didn't work: {names.error}
+                  </p>
+                ) : null}
+
+                {photos.error ? (
+                  <p className="px-3 py-3 text-[13px] text-destructive">
+                    Photo search didn't work: {photos.error}
+                  </p>
+                ) : null}
+
+                {groups.map((group, index) => (
+                  <div key={group.heading}>
+                    {index > 0 ? <div className="mx-2 my-1.5 h-px bg-border/60" /> : null}
+                    <Cmdk.Group
+                      heading={
+                        <span className="flex min-w-0 items-center justify-between gap-4">
+                          <span className="shrink-0">{group.heading}</span>
+                          <span className="min-w-0 truncate font-normal text-muted-foreground/70">
+                            {group.subject}
+                          </span>
+                        </span>
+                      }
+                      className={groupClass}
+                    >
+                      {group.commands.map((command) => (
+                        <Cmdk.Item
+                          key={command.id}
+                          value={command.id}
+                          onSelect={select(command.id)}
+                          className={cn(itemClass, command.destructive && "text-destructive")}
+                        >
+                          <command.icon
+                            aria-hidden="true"
+                            className={cn(iconClass, "text-current")}
+                          />
+                          <span className="truncate">{command.label}</span>
+                          {command.keys ? (
+                            <Shortcut
+                              keys={command.keys}
+                              className={cn(
+                                "ml-auto",
+                                // The button takes the keys' place on the highlighted row.
+                                leadsOn(command) && "group-data-[selected=true]/item:hidden",
+                              )}
+                            />
+                          ) : null}
+                          {leadsOn(command) ? <OpenMark /> : null}
+                        </Cmdk.Item>
+                      ))}
+                    </Cmdk.Group>
+                  </div>
+                ))}
+
+                {nothing ? (
+                  <p className="px-3 py-10 text-center text-[14px] text-muted-foreground">
+                    {mode === "search" ? "No results available." : "Nothing found."}
+                  </p>
+                ) : null}
+              </Cmdk.List>
+            </div>
+
+            <div className="flex items-center gap-x-4 px-4 py-2.5 text-xs leading-5 text-muted-foreground">
+              <span className="inline-flex items-center gap-1">
+                <Kbd>Tab</Kbd>
+                <span>{mode === "search" ? "for actions" : "to search"}</span>
+              </span>
+              <span className="ml-auto inline-flex items-center gap-1">
+                {mode === "search" ? (
+                  <>
+                    <Kbd aria-label="Left arrow">
+                      <ArrowLeft aria-hidden="true" className="size-3" />
+                    </Kbd>
+                    <Kbd aria-label="Right arrow">
+                      <ArrowRight aria-hidden="true" className="size-3" />
+                    </Kbd>
+                  </>
+                ) : null}
+                <Kbd aria-label="Up arrow">
+                  <ArrowUp aria-hidden="true" className="size-3" />
+                </Kbd>
+                <Kbd aria-label="Down arrow">
+                  <ArrowDown aria-hidden="true" className="size-3" />
+                </Kbd>
+                <span>to navigate</span>
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <Kbd aria-label="Enter">
+                  <CornerDownLeft aria-hidden="true" className="size-3" />
+                </Kbd>
+                <span>to select</span>
+              </span>
+            </div>
           </div>
+        </Cmdk>
+        {picker ? (
+          // The palette behind steps back: a click there closes the picker, not a row.
+          <div
+            aria-hidden="true"
+            className="absolute inset-0"
+            onPointerDown={(event) => {
+              event.preventDefault();
+              closePicker();
+            }}
+          />
+        ) : null}
+        {presence.mounted && anchor ? (
+          <PickerPopover
+            kind={pickerKind}
+            anchor={anchor}
+            visible={presence.visible}
+            leaving={!pickerOpen}
+            rows={pickerRows}
+            highlighted={pickerHighlighted}
+            onHighlight={setPickerSelected}
+            onChoose={choose}
+          />
+        ) : null}
+      </div>
+    </>
+  );
+}
 
-          <div className="flex items-center gap-x-4 px-4 py-2.5 text-xs leading-5 text-muted-foreground">
-            <span className="inline-flex items-center gap-1">
-              {mode === "search" || mode === "actions" ? (
-                <>
-                  <Kbd>Tab</Kbd>
-                  <span>{mode === "search" ? "for actions" : "to search"}</span>
-                </>
-              ) : (
-                <>
-                  <Kbd aria-label="Backspace">
-                    <Delete aria-hidden="true" className="size-3" />
-                  </Kbd>
-                  <span>back to actions</span>
-                </>
-              )}
-            </span>
-            <span className="ml-auto inline-flex items-center gap-1">
-              {mode === "search" ? (
-                <>
-                  <Kbd aria-label="Left arrow">
-                    <ArrowLeft aria-hidden="true" className="size-3" />
-                  </Kbd>
-                  <Kbd aria-label="Right arrow">
-                    <ArrowRight aria-hidden="true" className="size-3" />
-                  </Kbd>
-                </>
-              ) : null}
-              <Kbd aria-label="Up arrow">
-                <ArrowUp aria-hidden="true" className="size-3" />
-              </Kbd>
-              <Kbd aria-label="Down arrow">
-                <ArrowDown aria-hidden="true" className="size-3" />
-              </Kbd>
-              <span>to navigate</span>
-            </span>
-            <span className="inline-flex items-center gap-1">
-              <Kbd aria-label="Enter">
-                <CornerDownLeft aria-hidden="true" className="size-3" />
-              </Kbd>
-              <span>to select</span>
+interface Anchor {
+  /** The row's top, right edge and height, from the palette's top-left corner. */
+  top: number;
+  right: number;
+  height: number;
+  /** Where the palette sits in the window, for keeping the popover inside it. */
+  frameLeft: number;
+  frameTop: number;
+}
+
+/** Keeps something mounted for its exit motion; `visible` flips a frame after mounting. */
+function usePresence(open: boolean, exitMs: number) {
+  const [mounted, setMounted] = useState(open);
+  const [visible, setVisible] = useState(false);
+  useEffect(() => {
+    if (open) {
+      let frame = requestAnimationFrame(() => {
+        frame = requestAnimationFrame(() => setVisible(true));
+      });
+      setMounted(true);
+      return () => cancelAnimationFrame(frame);
+    }
+    setVisible(false);
+    const timer = window.setTimeout(() => setMounted(false), exitMs);
+    return () => window.clearTimeout(timer);
+  }, [open, exitMs]);
+  return { mounted: mounted || open, visible: open && visible };
+}
+
+type PickerRow = ReturnType<typeof pickerEntries>[number];
+
+/** A small list beside the row it opened from, numbered for one-key choosing. */
+function PickerPopover({
+  kind,
+  anchor,
+  visible,
+  leaving,
+  rows,
+  highlighted,
+  onHighlight,
+  onChoose,
+}: {
+  kind: PickerKind;
+  anchor: Anchor;
+  visible: boolean;
+  /** Closed and on its way out: no longer there for the pointer or assistive tech. */
+  leaving: boolean;
+  rows: PickerRow[];
+  highlighted: string;
+  onHighlight: (value: string) => void;
+  onChoose: (value: string) => void;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  // Starts over the row's chevron button (24px wide, px-3 in from the row's edge) and hides it,
+  // so the popover reads as the button opening up.
+  const left = Math.min(
+    anchor.right - 40,
+    window.innerWidth - anchor.frameLeft - PICKER_WIDTH - 12,
+  );
+  // A little above the row's top, so the two edges don't line up.
+  const wantedTop = anchor.top - 3;
+
+  // Kept inside the window once its height is known.
+  useLayoutEffect(() => {
+    const element = ref.current;
+    if (!element) return;
+    const height = element.offsetHeight;
+    const top = Math.max(
+      12 - anchor.frameTop,
+      Math.min(wantedTop, window.innerHeight - anchor.frameTop - height - 12),
+    );
+    element.style.top = `${top}px`;
+    // Grows out of the chevron button it covers (its centre is 24px in from the row's edge),
+    // so it spreads towards the bottom right.
+    const buttonX = anchor.right - 24 - left;
+    element.style.transformOrigin = `${buttonX}px ${anchor.top + anchor.height / 2 - top}px`;
+  });
+
+  const style: CSSProperties = { left, top: wantedTop };
+  return (
+    <div
+      ref={ref}
+      role="listbox"
+      aria-label={PICKER_TITLE[kind]}
+      aria-hidden={leaving || undefined}
+      data-visible={visible}
+      style={style}
+      // Clicks here must leave the keyboard in the palette's field.
+      onPointerDown={(event) => event.preventDefault()}
+      className={cn(
+        CARD,
+        "absolute z-10 w-60 bg-popover p-1.5 text-popover-foreground",
+        leaving && "pointer-events-none",
+        "transition-[opacity,scale] duration-150 ease-out",
+        "data-[visible=false]:scale-[0.96] data-[visible=false]:opacity-0 data-[visible=false]:duration-100",
+        "motion-reduce:data-[visible=false]:scale-100",
+      )}
+    >
+      <p className="px-2.5 pt-1.5 pb-2 text-[14px] font-medium">{PICKER_TITLE[kind]}</p>
+      <div className="mx-1 mb-1 h-px bg-border/60" />
+      {rows.map((entry, index) => (
+        <div key={entry.value}>
+          {entry.value === "sort:direction" && index > 0 ? (
+            <div className="mx-1 my-1 h-px bg-border/60" />
+          ) : null}
+          <div
+            role="option"
+            aria-selected={entry.value === highlighted}
+            data-selected={entry.value === highlighted}
+            onPointerMove={() => {
+              if (entry.value !== highlighted) onHighlight(entry.value);
+            }}
+            onClick={() => onChoose(entry.value)}
+            className={cn(
+              "group/item flex h-9 cursor-pointer items-center gap-2.5 rounded-lg px-2.5 text-[14px] select-none data-[selected=true]:bg-foreground/[0.08]",
+              SELECTED_KBD,
+            )}
+          >
+            {entry.icon ? <entry.icon aria-hidden="true" className="size-4 shrink-0" /> : null}
+            <span className="truncate">{entry.label}</span>
+            <span className="ml-auto flex shrink-0 items-center gap-2">
+              {entry.current ? <Check aria-label="Current" className="size-4" /> : null}
+              {index < 9 ? <Kbd>{index + 1}</Kbd> : null}
             </span>
           </div>
         </div>
-      </Cmdk>
-    </>
+      ))}
+      {rows.length === 0 ? (
+        <p className="px-2.5 py-3 text-[13px] text-muted-foreground">Nothing found.</p>
+      ) : null}
+    </div>
   );
 }
 
@@ -753,7 +993,7 @@ function rankGroups(groups: CommandGroup[], query: string): CommandGroup[] {
     .map((entry) => entry.group);
 }
 
-function pickerEntries(mode: "sort" | "theme", query: string) {
+function pickerEntries(mode: PickerKind, query: string) {
   const ui = useUIStore.getState();
   const allPhotos = ui.viewMode === "allPhotos";
   const entries =
@@ -815,7 +1055,13 @@ const gridClass =
   "[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:pb-2 [&_[cmdk-group-items]]:grid [&_[cmdk-group-items]]:grid-cols-4 [&_[cmdk-group-items]]:gap-4 [&_[cmdk-group-items]]:px-2 [&_[cmdk-group-items]]:pb-1";
 
 // No transition: a fading row scrolling away from the held highlight reads as a smear.
-const itemClass =
-  "group/item flex min-h-10 cursor-pointer items-center gap-3 rounded-lg px-3 py-2 text-[14px] outline-hidden select-none data-[selected=true]:bg-foreground/[0.08] data-[selected=true]:[&_[data-slot=kbd]]:bg-foreground/[0.13] data-[selected=true]:[&_[data-slot=kbd]]:text-foreground/90 dark:data-[selected=true]:[&_[data-slot=kbd]]:bg-foreground/[0.18] dark:data-[selected=true]:[&_[data-slot=kbd]]:text-foreground dark:data-[selected=true]:[&_[data-slot=kbd]]:ring-foreground/[0.06]";
+/** On the highlighted row, key chips step up so they stay readable over its tint. */
+const SELECTED_KBD =
+  "data-[selected=true]:[&_[data-slot=kbd]]:bg-foreground/[0.13] data-[selected=true]:[&_[data-slot=kbd]]:text-foreground/90 dark:data-[selected=true]:[&_[data-slot=kbd]]:bg-foreground/[0.18] dark:data-[selected=true]:[&_[data-slot=kbd]]:text-foreground dark:data-[selected=true]:[&_[data-slot=kbd]]:ring-foreground/[0.06]";
+
+const itemClass = cn(
+  "group/item flex min-h-10 cursor-pointer items-center gap-3 rounded-lg px-3 py-2 text-[14px] outline-hidden select-none data-[selected=true]:bg-foreground/[0.08]",
+  SELECTED_KBD,
+);
 
 const iconClass = "size-[18px] shrink-0 text-muted-foreground";

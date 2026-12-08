@@ -218,11 +218,24 @@ search.
   Move to Trash with the usual Undo, asking first for a folder or 20 or more photos; a selection
   of folders only gets just Move to Trash, and a mixed one gets rotate and Move to Trash), the current folder, navigation, and view
   settings. In the viewer only the photo's actions, appearance and Settings. Some commands appear
-  only once something is typed (rename folder, zoom, videos). **Sort by** and **Change theme** (also found by typing light, dark or system) open their own list in the palette, Actions that open a list or a dialog (these two, rename, new folder, open folder and photo search setup) have no "…" in their name; while highlighted they show a filled chevron button on the right, in place of any key chips. Choosing from either list closes the palette. Each list opens with the current choice highlighted.
-- **Theme preview** (decided 2026-12-09): the theme list opens on the current theme, and the
-  highlighted theme is shown on the whole window as you move through the list (keys or pointer).
-  Enter keeps it; Escape, Backspace back to Actions or Tab put the stored theme back. Sort has no
-  preview (the grid is blurred behind the palette).
+  only once something is typed (rename folder, zoom, videos). Actions that open a list or a
+  dialog (Sort by, Change theme, rename, new folder, open folder, photo search setup) have no "…"
+  in their name; while highlighted they show a filled chevron button on the right, in place of any
+  key chips. **Change theme** is also found by typing light, dark or system.
+- **Pickers** (decided 2026-12-09, after Claude's own palette): **Sort by** and **Change theme**
+  open a small popover that starts over the row's chevron button, hiding it, and over the palette's edge, instead of
+  a list in the palette. It holds a title and the choices numbered 1 to 9; Sort's "Reverse the
+  order" sits under a divider. It opens on the current choice. While it is open it takes the keys:
+  Up and Down move, Enter or Right chooses, a number chooses at once, typing filters the choices
+  (nothing shows what was typed; the field keeps its text; Backspace removes it), and Escape, Left
+  or Backspace with nothing typed close it, back to the palette. A click on the palette closes it
+  too. Choosing closes the palette.
+- **Picker motion:** the palette steps back (scale 0.97, 200 ms, towards the row) while the popover
+  scales in from the chevron button it covers, towards the bottom right (0.96 and transparent to full, 150 ms) and leaves in 100 ms; the
+  strong ease-out curve throughout. Reduced motion keeps only the fade.
+- **Theme preview** (decided 2026-12-09): the highlighted theme is shown on the whole window as you
+  move through the theme popover (keys or pointer). Choosing keeps it; closing the popover any other
+  way puts the stored theme back. Sort has no preview (the grid is blurred behind the palette).
 
 ## Scroll position
 
@@ -486,6 +499,13 @@ is not verified to cover native pinch on those platforms.
   even if entry interrupts a manual sidebar animation.
 - The sidebar toggle shows its state through its icon, not a background: the inner pane of the
   panel glyph widens from the left when the sidebar is open (`SidebarToggleIcon`).
+- When the sidebar is collapsed, resting the pointer on its toggle previews it open: the panel,
+  gallery, breadcrumb and history move to the expanded layout with the same 200ms drawer curve.
+  The preview stays while the pointer is inside the panel, and closes 120ms after leaving both
+  the toggle and the panel, so crossing from one into the other does not flicker. It never
+  changes the saved collapsed state; clicking the toggle while previewing pins it open. The
+  preview is mouse/pen only and is suppressed while a photo is open. Reduced motion makes the
+  change immediate.
 - Section headings are sentence case ("Places", "Pinned", "Recent", "Folders"), never
   all-caps. Rows are 32px tall with a translucent hover and a subtle active tint. **Home** leads
   the Places list; Pictures, Screenshots, Documents, Downloads and Desktop follow in that fixed order, and
@@ -579,9 +599,10 @@ Approved 2026-12-08, including the dialog sizing, copy and Cancel treatment.
   36px-tall buttons, a **secondary** Cancel button and no divider above the actions. The two
   action buttons share the full content width equally, with a 12px gap. Name fields use a column
   layout with a 6px gap between label and input. Dialog padding is 16px; name inputs sit 12px
-  above the action buttons, with 16px between the heading and field. **Rename** has a left-aligned
-  title, label and input text, with no description. Other dialog content keeps its centered alignment.
-  **Rename** has an accessible top-right close button, disabled while an operation is pending. Closing without submitting does not change files.
+  above the action buttons, with 16px between the heading and field. **New folder** and **Rename**
+  share the left-aligned title, label and input text; New folder adds one supporting line naming
+  the parent folder. Both have an accessible top-right close button, disabled while an operation
+  is pending. Closing without submitting does not change files.
   Confirmation dialogs use content width: the title and two buttons determine their natural
   width; status and error messages wrap within it, and only the viewport caps the width. There
   is no fixed baseline or minimum width. Loading keeps the action label's space to avoid

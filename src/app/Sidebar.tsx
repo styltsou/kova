@@ -15,6 +15,8 @@ interface SidebarProps {
   currentFolder: string | null;
   onNavigate: (path: string) => void;
   onOpenFolder: () => void;
+  /** The pointer entered or left the panel (the hover preview keeps it open). */
+  onHoverChange: (hovering: boolean) => void;
 }
 
 function SidebarLink({
@@ -110,9 +112,17 @@ function Section({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-export function Sidebar({ dirs, currentFolder, onNavigate, onOpenFolder }: SidebarProps) {
+export function Sidebar({
+  dirs,
+  currentFolder,
+  onNavigate,
+  onOpenFolder,
+  onHoverChange,
+}: SidebarProps) {
   const collapsed = useUIStore((state) => state.sidebarCollapsed);
+  const peeked = useUIStore((state) => state.sidebarPeek);
   const viewerOpen = useUIStore((state) => state.viewerPath !== null);
+  const hidden = (collapsed && !peeked) || viewerOpen;
   const pinnedFolders = useUIStore((state) => state.pinnedFolders);
   const recentFolders = useUIStore((state) => state.recentFolders);
   const togglePinned = useUIStore((state) => state.togglePinned);
@@ -129,9 +139,15 @@ export function Sidebar({ dirs, currentFolder, onNavigate, onOpenFolder }: Sideb
     <aside
       id="app-sidebar"
       aria-label="Sidebar"
-      aria-hidden={collapsed || viewerOpen || undefined}
-      inert={collapsed || viewerOpen || undefined}
+      aria-hidden={hidden || undefined}
+      inert={hidden || undefined}
       data-drop-region="sidebar"
+      onPointerEnter={(event) => {
+        if (event.pointerType !== "touch") onHoverChange(true);
+      }}
+      onPointerLeave={(event) => {
+        if (event.pointerType !== "touch") onHoverChange(false);
+      }}
       className="app-sidebar absolute inset-y-0 left-0 z-20 flex min-h-0 flex-col overflow-hidden rounded-tr-lg border-t border-r border-sidebar-border/80 bg-sidebar text-sidebar-foreground"
     >
       <ScrollArea className="min-h-0 flex-1">
