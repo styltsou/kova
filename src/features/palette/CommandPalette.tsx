@@ -763,6 +763,6 @@ const gridClass =
 
 // No transition: a fading row scrolling away from the held highlight reads as a smear.
 const itemClass =
-  "flex min-h-10 cursor-pointer items-center gap-3 rounded-lg px-3 py-2 text-[14px] outline-hidden select-none data-[selected=true]:bg-foreground/[0.08]";
+  "flex min-h-10 cursor-pointer items-center gap-3 rounded-lg px-3 py-2 text-[14px] outline-hidden select-none data-[selected=true]:bg-foreground/[0.08] data-[selected=true]:[&_[data-slot=kbd]]:bg-foreground/[0.18] data-[selected=true]:[&_[data-slot=kbd]]:text-foreground data-[selected=true]:[&_[data-slot=kbd]]:ring-foreground/15";
 
 const iconClass = "size-[18px] shrink-0 text-muted-foreground";
