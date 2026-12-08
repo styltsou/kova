@@ -50,6 +50,8 @@ import type { SearchStatus } from "@/types/search";
 export interface Command {
   id: string;
   label: string;
+  /** Other words that find it when typed. */
+  keywords?: string[];
   icon: LucideIcon;
   /** Space-separated keys, as `Shortcut` draws them. */
   keys?: string;
@@ -60,6 +62,8 @@ export interface Command {
   takesFocus?: boolean;
   /** Opens a list inside the palette instead of closing it. */
   picker?: "sort" | "theme";
+  /** Asks for more in a dialog before doing anything. */
+  opens?: boolean;
   run?: () => void;
 }
 
@@ -135,7 +139,8 @@ function photoGroup(items: GalleryItem[]): CommandGroup | null {
       {
         id: "rename-photo",
         takesFocus: true,
-        label: "Rename…",
+        label: "Rename",
+        opens: true,
         icon: SquarePen,
         run: () => useFolderActionStore.getState().open("renameMedia", single.path, single.name),
       },
@@ -202,14 +207,16 @@ function folderGroup(folder: string, status: SearchStatus | undefined): CommandG
     {
       id: "new-folder",
       takesFocus: true,
-      label: "New folder…",
+      label: "New folder",
+      opens: true,
       icon: FolderPlus,
       run: () => useFolderActionStore.getState().open("create", folder, basename(folder)),
     },
     {
       id: "rename-folder",
       takesFocus: true,
-      label: "Rename folder…",
+      label: "Rename folder",
+      opens: true,
       icon: SquarePen,
       searchOnly: true,
       run: () => useFolderActionStore.getState().open("rename", folder, basename(folder)),
@@ -274,7 +281,8 @@ function navigateGroup(onOpenFolderDialog: () => void): CommandGroup {
   }
   commands.push({
     id: "open-folder",
-    label: "Open folder…",
+    label: "Open folder",
+    opens: true,
     icon: FolderOpen,
     keys: "Ctrl O",
     run: onOpenFolderDialog,
@@ -306,7 +314,7 @@ function viewGroup(inViewer: boolean): CommandGroup {
         keys: "Ctrl 2",
         run: () => useUIStore.getState().setLayout(masonry ? "grid" : "masonry"),
       },
-      { id: "sort", label: "Sort by…", icon: ArrowUpDown, picker: "sort" },
+      { id: "sort", label: "Sort by", icon: ArrowUpDown, picker: "sort" },
       {
         id: "sidebar",
         label: ui.sidebarCollapsed ? "Show sidebar" : "Hide sidebar",
@@ -340,7 +348,13 @@ function viewGroup(inViewer: boolean): CommandGroup {
     );
   }
   commands.push(
-    { id: "theme", label: "Light, dark or system…", icon: Moon, picker: "theme" },
+    {
+      id: "theme",
+      label: "Change theme",
+      keywords: ["light", "dark", "system", "appearance", "mode"],
+      icon: Moon,
+      picker: "theme",
+    },
     {
       id: "settings",
       takesFocus: true,

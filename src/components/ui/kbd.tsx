@@ -1,4 +1,5 @@
 import * as React from "react";
+import { ArrowLeft, ArrowRight, ArrowUp } from "lucide-react";
 import { cn } from "cn";
 
 function Kbd({
@@ -30,13 +31,27 @@ function KbdGroup({ className, ...props }: React.ComponentProps<"span">) {
   );
 }
 
+/** Arrow keys are drawn as icons: the font's own arrow characters come out thin and small. */
+const ARROWS: Record<string, { label: string; icon: typeof ArrowUp }> = {
+  "←": { label: "Left arrow", icon: ArrowLeft },
+  "→": { label: "Right arrow", icon: ArrowRight },
+  "↑": { label: "Up arrow", icon: ArrowUp },
+};
+
 /** A shortcut written as space-separated keys ("Ctrl Shift Z"), one keycap each. */
 function Shortcut({ keys, className }: { keys: string; className?: string }) {
   return (
     <KbdGroup className={className}>
-      {keys.split(" ").map((key) => (
-        <Kbd key={key}>{key}</Kbd>
-      ))}
+      {keys.split(" ").map((key) => {
+        const arrow = ARROWS[key];
+        return arrow ? (
+          <Kbd key={key} aria-label={arrow.label}>
+            <arrow.icon aria-hidden="true" className="size-3" />
+          </Kbd>
+        ) : (
+          <Kbd key={key}>{key}</Kbd>
+        );
+      })}
     </KbdGroup>
   );
 }

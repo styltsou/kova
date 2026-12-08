@@ -3351,6 +3351,30 @@ describe("command palette (docs/interaction.md)", () => {
     expect(root).toHaveClass("dark");
   });
 
+  it("opens the theme list on the current theme, not the first row", async () => {
+    useUIStore.setState({ theme: "dark" });
+    const { user } = await openPalette();
+    await user.keyboard("{Tab}change theme");
+    await user.keyboard("{Enter}");
+    const list = await screen.findByRole("dialog", { name: "Appearance" });
+    await waitFor(() =>
+      expect(within(list).getByRole("option", { selected: true })).toHaveTextContent("Dark"),
+    );
+    expect(document.documentElement).toHaveClass("dark");
+  });
+
+  it("opens the sort list on the current sort", async () => {
+    const { user } = await openPalette();
+    const { SORT_OPTIONS } = await import("@/lib/sort");
+    const last = SORT_OPTIONS[SORT_OPTIONS.length - 1]!;
+    act(() => useUIStore.getState().setSortKey(last.value));
+    await user.keyboard("{Tab}sort by");
+    await user.keyboard("{Enter}");
+    const list = await screen.findByRole("dialog", { name: "Sort by" });
+    const selected = within(list).getByRole("option", { selected: true });
+    expect(selected).toHaveTextContent(last.label);
+  });
+
   it("keeps the viewer's keys to itself while open over a photo", async () => {
     const user = renderApp();
     await findHeading("Pictures");

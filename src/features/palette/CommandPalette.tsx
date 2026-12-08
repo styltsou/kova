@@ -6,6 +6,7 @@ import {
   ArrowRight,
   ArrowUp,
   Check,
+  ChevronRight,
   CornerDownLeft,
   Delete,
   Loader2,
@@ -139,10 +140,17 @@ function PaletteBody({
 
   const changeMode = (next: Mode) => {
     setMode(next);
-    // The theme list opens on the current theme, so its preview starts as no change.
-    setSelected(next === "theme" ? `theme:${useUIStore.getState().theme}` : "");
+    setSelected("");
     if (next === "sort" || next === "theme" || mode === "sort" || mode === "theme") setQuery("");
   };
+
+  // A picker opens on its current choice (for the theme, the preview then starts as no change).
+  // Set after the list is up: cmdk highlights the first row when the previous list's rows go.
+  useEffect(() => {
+    if (mode !== "sort" && mode !== "theme") return;
+    const current = pickerEntries(mode, "").find((entry) => entry.current);
+    if (current) setSelected(current.value);
+  }, [mode]);
 
   const then = (action: () => void) => () => {
     close();
@@ -419,7 +427,8 @@ function PaletteBody({
                 <Cmdk.Group heading="Photos" className={groupClass}>
                   <Cmdk.Item value="setup" onSelect={select("setup")} className={itemClass}>
                     <Search aria-hidden="true" className={iconClass} />
-                    Set up photo search…
+                    Set up photo search
+                    <OpenMark />
                   </Cmdk.Item>
                 </Cmdk.Group>
               ) : null}
@@ -462,7 +471,17 @@ function PaletteBody({
                           className={cn(iconClass, "text-current")}
                         />
                         <span className="truncate">{command.label}</span>
-                        {command.keys ? <Shortcut keys={command.keys} className="ml-auto" /> : null}
+                        {command.keys ? (
+                          <Shortcut
+                            keys={command.keys}
+                            className={cn(
+                              "ml-auto",
+                              // The button takes the keys' place on the highlighted row.
+                              leadsOn(command) && "group-data-[selected=true]/item:hidden",
+                            )}
+                          />
+                        ) : null}
+                        {leadsOn(command) ? <OpenMark /> : null}
                       </Cmdk.Item>
                     ))}
                   </Cmdk.Group>
@@ -718,7 +737,10 @@ function rankGroups(groups: CommandGroup[], query: string): CommandGroup[] {
   return groups
     .map((group) => {
       const scored = group.commands
-        .map((command) => ({ command, score: defaultFilter(command.label, search) }))
+        .map((command) => ({
+          command,
+          score: defaultFilter(command.label, search, command.keywords),
+        }))
         .filter((entry) => entry.score > 0)
         .sort((a, b) => b.score - a.score);
       return {
@@ -771,6 +793,21 @@ function pickerEntries(mode: "sort" | "theme", query: string) {
   return search ? entries.filter((entry) => defaultFilter(entry.label, search) > 0) : entries;
 }
 
+/** Whether choosing the command leads to a list or a dialog rather than acting at once. */
+const leadsOn = (command: Command) => Boolean(command.picker || command.opens);
+
+/** Shown on the highlighted row only. The row is what's clicked; this marks that more follows. */
+function OpenMark() {
+  return (
+    <span
+      aria-hidden="true"
+      className="ml-auto hidden size-6 shrink-0 items-center justify-center rounded-md bg-primary text-primary-foreground group-data-[selected=true]/item:flex"
+    >
+      <ChevronRight className="size-4" />
+    </span>
+  );
+}
+
 const groupClass =
   "[&_[cmdk-group-heading]]:px-3 [&_[cmdk-group-heading]]:pt-2 [&_[cmdk-group-heading]]:pb-1.5 [&_[cmdk-group-heading]]:text-xs [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-muted-foreground";
 
@@ -779,6 +816,6 @@ const gridClass =
 
 // No transition: a fading row scrolling away from the held highlight reads as a smear.
 const itemClass =
-  "flex min-h-10 cursor-pointer items-center gap-3 rounded-lg px-3 py-2 text-[14px] outline-hidden select-none data-[selected=true]:bg-foreground/[0.08] data-[selected=true]:[&_[data-slot=kbd]]:bg-foreground/[0.13] data-[selected=true]:[&_[data-slot=kbd]]:text-foreground/90 dark:data-[selected=true]:[&_[data-slot=kbd]]:bg-foreground/[0.18] dark:data-[selected=true]:[&_[data-slot=kbd]]:text-foreground dark:data-[selected=true]:[&_[data-slot=kbd]]:ring-foreground/[0.06]";
+  "group/item flex min-h-10 cursor-pointer items-center gap-3 rounded-lg px-3 py-2 text-[14px] outline-hidden select-none data-[selected=true]:bg-foreground/[0.08] data-[selected=true]:[&_[data-slot=kbd]]:bg-foreground/[0.13] data-[selected=true]:[&_[data-slot=kbd]]:text-foreground/90 dark:data-[selected=true]:[&_[data-slot=kbd]]:bg-foreground/[0.18] dark:data-[selected=true]:[&_[data-slot=kbd]]:text-foreground dark:data-[selected=true]:[&_[data-slot=kbd]]:ring-foreground/[0.06]";
 
 const iconClass = "size-[18px] shrink-0 text-muted-foreground";

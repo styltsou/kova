@@ -218,8 +218,7 @@ search.
   Move to Trash with the usual Undo, asking first for a folder or 20 or more photos; a selection
   of folders only gets just Move to Trash, and a mixed one gets rotate and Move to Trash), the current folder, navigation, and view
   settings. In the viewer only the photo's actions, appearance and Settings. Some commands appear
-  only once something is typed (rename folder, zoom, videos). **Sort by…** and **Light, dark or
-  system…** open their own list in the palette. Choosing from either list closes the palette.
+  only once something is typed (rename folder, zoom, videos). **Sort by** and **Change theme** (also found by typing light, dark or system) open their own list in the palette, Actions that open a list or a dialog (these two, rename, new folder, open folder and photo search setup) have no "…" in their name; while highlighted they show a filled chevron button on the right, in place of any key chips. Choosing from either list closes the palette. Each list opens with the current choice highlighted.
 - **Theme preview** (decided 2026-12-09): the theme list opens on the current theme, and the
   highlighted theme is shown on the whole window as you move through the list (keys or pointer).
   Enter keeps it; Escape, Backspace back to Actions or Tab put the stored theme back. Sort has no
