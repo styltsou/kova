@@ -13,6 +13,7 @@ import {
   copyFiles,
   pasteFiles,
   flattenFolder,
+  folderHasMedia,
   trashFolder,
   moveFiles,
   reveal,
@@ -266,6 +267,7 @@ vi.mock("@/lib/bindings", async (importOriginal) => {
       }
       return { photoCount: 0, videoCount: 0, folderCount: 0, previews: [] };
     }),
+    folderHasMedia: vi.fn(async (path: string) => path === data.screenshots),
     imageDetails: vi.fn(async (path: string) =>
       path.endsWith("/IMG_2.jpg")
         ? {
@@ -577,28 +579,6 @@ describe("application shell", () => {
 
     await user.click(screen.getByRole("button", { name: "Main menu" }));
     expect(await screen.findByRole("menuitemcheckbox", { name: /^Masonry layout/ })).toBeChecked();
-  });
-
-  it("toggles hidden entries from the main menu, persists it, and lists the folder again", async () => {
-    const user = renderApp();
-    await findHeading("Pictures");
-    const calls = vi.mocked(listFolder).mock.calls.length;
-
-    await user.click(screen.getByRole("button", { name: "Main menu" }));
-    const hidden = await screen.findByRole("menuitemcheckbox", { name: /^Show hidden folders/ });
-    expect(hidden).not.toBeChecked();
-    await user.click(hidden);
-
-    await waitFor(() => expect(useUIStore.getState().showHidden).toBe(true));
-    expect(localStorage.getItem("kova-ui")).toContain('"showHidden":true');
-    await waitFor(() =>
-      expect(listFolder).toHaveBeenLastCalledWith(
-        data.pictures,
-        { key: "name", direction: "asc" },
-        true,
-      ),
-    );
-    expect(vi.mocked(listFolder).mock.calls.length).toBeGreaterThan(calls);
   });
 
   it("toggles layout in both directions with Ctrl+2 and persists it", async () => {
@@ -1100,6 +1080,102 @@ describe("application shell", () => {
     // Selection outlines the folder's silhouette.
     expect(within(blank).getByTestId("folder-selected-outline")).toBeInTheDocument();
   });
+
+  it("hides empty folders from the main menu and shows them again from the gallery menu", async () => {
+    useUIStore.setState({
+      currentFolder: "/home/user/Albums",
+      history: ["/home/user/Albums"],
+    });
+    const user = renderApp();
+    const blank = await screen.findByRole("button", { name: "Folder Blank" });
+    await user.keyboard("{Control>}");
+    await user.click(blank);
+    await user.keyboard("{/Control}");
+    act(() => useUIStore.getState().setFocusedPath("/home/user/Albums/Blank"));
+
+    await user.click(screen.getByRole("button", { name: "Main menu" }));
+    const showEmpty = await screen.findByRole("menuitemcheckbox", { name: "Show empty folders" });
+    expect(screen.getAllByRole("menuitemcheckbox").map((item) => item.textContent)).toEqual([
+      expect.stringMatching(/^Masonry layout/),
+      expect.stringMatching(/^Flat view/),
+      "Show empty folders",
+    ]);
+    expect(showEmpty).toBeChecked();
+    await user.click(showEmpty);
+
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: "Folder Blank" })).not.toBeInTheDocument(),
+    );
+    expect(screen.getByRole("button", { name: "Folder Screenshots" })).toBeInTheDocument();
+    expect(useUIStore.getState().selectedPaths).toEqual([]);
+    expect(useUIStore.getState().focusedPath).not.toBe("/home/user/Albums/Blank");
+    expect(JSON.parse(localStorage.getItem("kova-ui") ?? "{}")).toMatchObject({
+      state: { showEmptyFolders: false },
+    });
+
+    fireEvent.contextMenu(screen.getByRole("main"));
+    const contextToggle = await screen.findByRole("menuitemcheckbox", {
+      name: "Show empty folders",
+    });
+    expect(
+      screen
+        .getAllByRole("menuitemcheckbox")
+        .slice(-2)
+        .map((item) => item.textContent),
+    ).toEqual(["Flat view1", "Show empty folders"]);
+    expect(contextToggle).not.toBeChecked();
+    await user.click(contextToggle);
+    expect(await screen.findByRole("button", { name: "Folder Blank" })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Main menu" }));
+    expect(
+      await screen.findByRole("menuitemcheckbox", { name: "Show empty folders" }),
+    ).toBeChecked();
+  });
+
+  it("labels the main menu button without a hover tooltip", async () => {
+    const user = renderApp();
+    await findHeading("Pictures");
+    const menu = screen.getByRole("button", { name: "Main menu" });
+    await user.hover(menu);
+    // Other title bar controls still use the shared 350 ms tooltip delay.
+    await act(async () => new Promise((resolve) => window.setTimeout(resolve, 450)));
+    expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+    await user.click(menu);
+    expect(await screen.findByRole("menuitem", { name: /^Open folder/ })).toBeInTheDocument();
+  });
+
+  it.each(["keyboard", "menu"])(
+    "rechecks hidden empty trees on Refresh from the %s",
+    async (source) => {
+      useUIStore.setState({
+        currentFolder: "/home/user/Albums",
+        history: ["/home/user/Albums"],
+        showEmptyFolders: false,
+      });
+      const user = renderApp();
+      await findHeading("Albums");
+      await waitFor(() =>
+        expect(folderHasMedia).toHaveBeenCalledWith("/home/user/Albums/Blank", false),
+      );
+      await waitFor(() =>
+        expect(screen.queryByRole("button", { name: "Folder Blank" })).not.toBeInTheDocument(),
+      );
+
+      // A photo was added several levels below Blank by another application.
+      const original = vi.mocked(folderHasMedia).getMockImplementation();
+      onTestFinished(() => {
+        if (original) vi.mocked(folderHasMedia).mockImplementation(original);
+      });
+      vi.mocked(folderHasMedia).mockResolvedValue(true);
+      if (source === "keyboard") await user.keyboard("{F5}");
+      else {
+        await user.click(screen.getByRole("button", { name: "Main menu" }));
+        await user.click(await screen.findByRole("menuitem", { name: /^Refresh/ }));
+      }
+      expect(await screen.findByRole("button", { name: "Folder Blank" })).toBeInTheDocument();
+    },
+  );
 
   it("shows a folder's photos as prints inside its card, with its name and counts", async () => {
     useUIStore.setState({

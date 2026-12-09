@@ -36,6 +36,7 @@ import { useEditProgressEvents } from "@/hooks/use-edit-progress";
 import { DragGhost } from "@/features/drag/DragGhost";
 import { useLaunchTarget } from "@/hooks/use-launch-target";
 import { useFolderListing, useSpecialDirs } from "@/hooks/use-folder-listing";
+import { useVisibleFolderItems } from "@/hooks/use-folder-summary";
 import { useMetadata } from "@/hooks/use-metadata";
 import { useMetadataProgress, useThumbProgress } from "@/hooks/use-progress-events";
 import { useSidebarPeek } from "@/hooks/use-sidebar-peek";
@@ -133,7 +134,7 @@ export function AppShell() {
     () => ({ key: treeSortKey, direction: treeSortDirection }),
     [treeSortKey, treeSortDirection],
   );
-  const showHidden = useUIStore((state) => state.showHidden);
+  const showHidden = false;
 
   // Refreshing All photos closes the session for one render and opens a new one.
   const treeRefresh = useUIStore((state) => state.treeRefresh);
@@ -205,7 +206,9 @@ export function AppShell() {
   }, [searching, viewerPath, visiblePaths]);
   const searchMetadata = useVisibleMetadata(searchWanted, searchVersions);
 
-  const items = searching ? searchGalleryItems : allPhotos ? treeItems : folderItems;
+  const items = useVisibleFolderItems(
+    searching ? searchGalleryItems : allPhotos ? treeItems : folderItems,
+  );
   // Masonry needs every photo's shape, so All photos reads them all while it is on.
   const masonry = useUIStore((state) => state.layout === "masonry");
   const treePaths = useMemo(() => imagePaths(treeItems), [treeItems]);

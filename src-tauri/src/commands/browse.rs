@@ -2,6 +2,7 @@
 
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 
 use gallery_core::{scan_folder_with, special_dirs as core_special_dirs, summarize_folder_with};
 use tauri::ipc::Channel;
@@ -33,6 +34,28 @@ pub async fn folder_summary(path: String, include_hidden: bool) -> ApiResult<Fol
         .map_err(|_| internal("folder summary task failed"))?
         .map(FolderSummaryDto::from)
         .map_err(ApiError::from)
+}
+
+/// Check the whole eligible subtree before hiding an empty folder. Limit concurrent disk walks.
+#[tauri::command]
+pub async fn folder_has_media(path: String, include_hidden: bool) -> ApiResult<Option<bool>> {
+    static CHECKS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(2);
+    let permit = CHECKS
+        .acquire()
+        .await
+        .map_err(|_| internal("folder check queue closed"))?;
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        gallery_core::folder_has_media(
+            &PathBuf::from(path),
+            include_hidden,
+            &AtomicBool::new(false),
+        )
+    })
+    .await
+    .map_err(|_| internal("folder media check failed"))?
+    .map_err(ApiError::from);
+    drop(permit);
+    result
 }
 
 /// Scan direct children of `path`, begin watching it, and return a typed listing.

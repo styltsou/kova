@@ -106,8 +106,8 @@ export function TitleBar({
   const groupByFolder = useUIStore((state) => state.groupByFolder);
   const setGroupByFolder = useUIStore((state) => state.setGroupByFolder);
   const layout = useUIStore((state) => state.layout);
-  const showHidden = useUIStore((state) => state.showHidden);
-  const setShowHidden = useUIStore((state) => state.setShowHidden);
+  const showEmptyFolders = useUIStore((state) => state.showEmptyFolders);
+  const setShowEmptyFolders = useUIStore((state) => state.setShowEmptyFolders);
   const refreshTree = useUIStore((state) => state.refreshTree);
   const setSettingsOpen = useUIStore((state) => state.setSettingsOpen);
   const setAboutOpen = useUIStore((state) => state.setAboutOpen);
@@ -190,13 +190,11 @@ export function TitleBar({
         className="app-titlebar-leading relative z-30 flex h-full shrink-0 items-center gap-0.5"
       >
         <DropdownMenu>
-          <Tip label="Main menu">
-            <DropdownMenuTrigger asChild>
-              <button type="button" aria-label="Main menu" className={iconButton}>
-                <Menu />
-              </button>
-            </DropdownMenuTrigger>
-          </Tip>
+          <DropdownMenuTrigger asChild>
+            <button type="button" aria-label="Main menu" className={iconButton}>
+              <Menu />
+            </button>
+          </DropdownMenuTrigger>
           <DropdownMenuContent
             align="start"
             className="w-max min-w-64 whitespace-nowrap"
@@ -226,7 +224,10 @@ export function TitleBar({
               data-menu-keys={menuKeys("F5")}
               onSelect={() => {
                 if (allPhotos) refreshTree();
-                else void queryClient.invalidateQueries({ queryKey: ["folder", currentFolder] });
+                else {
+                  void queryClient.invalidateQueries({ queryKey: ["folder", currentFolder] });
+                  void queryClient.invalidateQueries({ queryKey: ["folder-summary"] });
+                }
               }}
             >
               <RefreshCw />
@@ -256,10 +257,10 @@ export function TitleBar({
             </DropdownMenuCheckboxItem>
             <DropdownMenuCheckboxItem
               indicator="start"
-              checked={showHidden}
-              onCheckedChange={setShowHidden}
+              checked={showEmptyFolders}
+              onCheckedChange={setShowEmptyFolders}
             >
-              Show hidden folders
+              Show empty folders
             </DropdownMenuCheckboxItem>
             <DropdownMenuSeparator />
             <DropdownMenuLabel className="flex items-center">

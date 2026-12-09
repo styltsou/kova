@@ -1,5 +1,7 @@
 import { useQueries, useQuery } from "@tanstack/react-query";
-import { folderSummary } from "@/lib/bindings";
+import { useMemo } from "react";
+import type { GalleryItem } from "@/features/grid/items";
+import { folderHasMedia, folderSummary } from "@/lib/bindings";
 import { queryKeys } from "@/lib/query-keys";
 import { useUIStore } from "@/stores/ui-store";
 
@@ -22,8 +24,37 @@ function folderSummaryQuery(path: string, showHidden: boolean) {
  * the card without counts or previews.
  */
 export function useFolderSummary(path: string) {
-  const showHidden = useUIStore((state) => state.showHidden);
+  const showHidden = false;
   return useQuery(folderSummaryQuery(path, showHidden));
+}
+
+/**
+ * Hiding empty cards checks all descendants in Rust, independently of the bounded preview
+ * search. Pending, unreadable or incomplete checks leave the folder visible. The query key
+ * shares the summary prefix so file actions invalidate both. No checks while empty cards show.
+ */
+export function useVisibleFolderItems(items: GalleryItem[]): GalleryItem[] {
+  const showHidden = false;
+  const showEmptyFolders = useUIStore((state) => state.showEmptyFolders);
+  const folders = useMemo(
+    () => (showEmptyFolders ? [] : items.filter((item) => item.kind === "folder")),
+    [items, showEmptyFolders],
+  );
+  const empty = useQueries({
+    queries: folders.map((item) => ({
+      ...folderSummaryQuery(item.entry.path, showHidden),
+      queryKey: [...queryKeys.folderSummary(item.entry.path, showHidden), "has-media"],
+      queryFn: () => folderHasMedia(item.entry.path, showHidden),
+    })),
+    combine: (results) => results.map(({ data, isError }) => !isError && data === false),
+  });
+  return useMemo(() => {
+    if (showEmptyFolders) return items;
+    const hidden = new Set(
+      folders.filter((_, index) => empty[index]).map((item) => item.entry.path),
+    );
+    return items.filter((item) => item.kind !== "folder" || !hidden.has(item.entry.path));
+  }, [items, folders, empty, showEmptyFolders]);
 }
 
 /**
@@ -31,7 +62,7 @@ export function useFolderSummary(path: string) {
  * second request). Cards still loading contribute nothing until their summary arrives.
  */
 export function useFolderPreviewPaths(folderPaths: string[]): string[] {
-  const showHidden = useUIStore((state) => state.showHidden);
+  const showHidden = false;
   return useQueries({
     queries: folderPaths.map((path) => folderSummaryQuery(path, showHidden)),
     combine: (results) =>

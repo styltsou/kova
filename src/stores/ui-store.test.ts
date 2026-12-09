@@ -77,20 +77,29 @@ describe("ui store persistence", () => {
   });
 });
 
-describe("hidden folders setting", () => {
-  beforeEach(() => {
-    useUIStore.setState({ ...INITIAL_UI_STATE });
+describe("obsolete hidden folders setting", () => {
+  it("ignores a previously enabled preference", () => {
+    const merged = useUIStore.persist
+      .getOptions()
+      .merge?.({ showHidden: true }, useUIStore.getState());
+    expect(merged).not.toHaveProperty("showHidden");
   });
+});
 
-  it("starts off and persists when toggled", () => {
-    expect(INITIAL_UI_STATE.showHidden).toBe(false);
-    expect(useUIStore.getState().showHidden).toBe(false);
+describe("empty folders setting", () => {
+  it("starts on for existing settings and restores the persisted choice", async () => {
+    useUIStore.setState({ ...INITIAL_UI_STATE });
+    expect(useUIStore.getState().showEmptyFolders).toBe(true);
+    const merged = useUIStore.persist.getOptions().merge?.({}, useUIStore.getState());
+    expect(merged).toMatchObject({ showEmptyFolders: true });
 
-    useUIStore.getState().setShowHidden(true);
-
-    expect(useUIStore.getState().showHidden).toBe(true);
-    const partial = useUIStore.persist.getOptions().partialize?.(useUIStore.getState());
-    expect(partial).toMatchObject({ showHidden: true });
+    useUIStore.getState().setShowEmptyFolders(false);
+    const saved = localStorage.getItem("kova-ui");
+    useUIStore.setState({ showEmptyFolders: true });
+    localStorage.setItem("kova-ui", saved ?? "");
+    await useUIStore.persist.rehydrate();
+    expect(useUIStore.getState().showEmptyFolders).toBe(false);
+    useUIStore.setState({ ...INITIAL_UI_STATE });
   });
 });
 

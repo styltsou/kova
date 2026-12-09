@@ -71,6 +71,11 @@ export function folderSummary(path: string, includeHidden: boolean): Promise<Fol
   return invoke<FolderSummary>("folder_summary", { path, includeHidden });
 }
 
+/** Recursive presence, or null when the tree could not be completely checked. */
+export function folderHasMedia(path: string, includeHidden: boolean): Promise<boolean | null> {
+  return invoke<boolean | null>("folder_has_media", { path, includeHidden });
+}
+
 /** With `quiet`, Rust emits no `metadata-progress` (used for on-screen tiles). */
 export function loadMetadata(paths: string[], quiet?: boolean): Promise<ImageMeta[]> {
   return invoke<ImageMeta[]>("load_metadata", quiet ? { paths, quiet } : { paths });

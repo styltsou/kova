@@ -251,7 +251,10 @@ export function useAppShortcuts({ items, onOpenFolder }: AppShortcutOptions): vo
         event.preventDefault();
         if (resultsShown(search)) search.refresh();
         else if (store.viewMode === "allPhotos") store.refreshTree();
-        else void queryClient.invalidateQueries({ queryKey: ["folder", store.currentFolder] });
+        else {
+          void queryClient.invalidateQueries({ queryKey: ["folder", store.currentFolder] });
+          void queryClient.invalidateQueries({ queryKey: ["folder-summary"] });
+        }
       }
     };
 

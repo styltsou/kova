@@ -210,7 +210,7 @@ export async function trashPhotos(paths: string[]): Promise<TrashOutcome> {
  * The refresh after the move replaces this with what Rust reads.
  */
 function addToFolderCard(folder: string, entry: FileEntry) {
-  const key = queryKeys.folderSummary(folder, useUIStore.getState().showHidden);
+  const key = queryKeys.folderSummary(folder, false);
   void queryClient.cancelQueries({ queryKey: key });
   queryClient.setQueryData<FolderSummary>(key, (summary) => {
     if (!summary) return summary;

@@ -326,19 +326,25 @@ this file still say All photos.
 
 ## Hidden folders
 
-Added 2026-12-09. **Show hidden folders** is an app-wide browsing toggle, not a per-folder
-setting. It is a checkbox in the main menu (below **Flat view**) and in the empty gallery's
-context menu (beside **Masonry layout** and **Flat view**), and it is persisted with the other
-view settings. It applies to the folder view and the flat (All photos) tree at once, including
-live watcher updates, and folder cards recount and repreview with their hidden entries while it is
-on.
+Hidden files and folders are excluded from browsing, previews, empty-folder checks and search.
+The **Show hidden folders** option was removed on 2026-12-09; older saved preferences are ignored.
+`.nomedia`, `node_modules`, `__pycache__`, and symlinks follow the existing Flat view skip rules.
 
-- On, Kova lists dot-prefixed folders and dot-prefixed files, in the open folder and in every
-  folder below it. Off (the default), they are left out as before.
-- `.nomedia` still hides the folder that holds it, `node_modules` and `__pycache__` are still
-  skipped, and symlinks are still never followed.
-- Photo search indexing is unchanged: searchable folders never index hidden files or folders,
-  whatever this toggle shows. See the search skip rules under Folder cards.
+## Empty folders
+
+Added 2026-12-09. **Show empty folders** is a persisted, app-wide checkbox in the main menu and
+the gallery background context menu. It starts on. Turning it off
+hides folders with no supported photos or videos anywhere in their tree, all the way to the last
+descendant. A tree containing only empty subfolders or unrelated files is empty too. Any photo or
+video below it keeps it visible. Unknown or unreadable folders
+stay visible until a successful recursive check confirms they are empty. Hidden cards leave the selection
+and keyboard order. Flat view and photo search have no folder cards, so their results are unchanged.
+Checking emptiness runs in Rust independently of the card's 256-folder preview limit, follows the
+Flat view skip rules, excluding hidden entries, and stops when it finds media. Checks run
+two at a time, with safety budgets of 50,000 folders, 1,000,000 entries and five seconds per tree;
+an incomplete check keeps the folder visible. In-app file actions and returning to the window
+(after 30 seconds) refresh these checks, as do **Refresh** and **F5**. Direct counts on cards still
+describe their own contents.
 
 ## Grid zoom
 
@@ -471,6 +477,8 @@ is not verified to cover native pinch on those platforms.
   breadcrumb and toggle icon change instantly too. Closing restores its previous expanded or
   collapsed state and width instantly, without a slide (changed 2026-12-08). The toggle works again
   when the viewer closes. The main menu has no sidebar entry (removed 2026-12-07).
+- The main menu button keeps its **Main menu** accessible label but has no tooltip (decided
+  2026-12-09).
 - Shortcuts in tooltips and menus are drawn as keycaps, one per key (`components/ui/kbd.tsx`).
 - The sidebar extends behind the main menu, sidebar toggle and back/forward buttons (changed
   2026-12-07). Menu and toggle stay fixed while its surface slides beneath them. Back/forward
@@ -507,7 +515,7 @@ is not verified to cover native pinch on those platforms.
   show for that folder with its defaults (name order, grouped by folder), that is depth first,
   each folder's own photos before its subfolders', possibly from several folders; videos only if
   no photos turn up. The nested search skips what Flat view skips (symlinked, `node_modules`,
-  `__pycache__` and `.nomedia` folders, plus hidden entries unless **Show hidden folders** is on)
+  `__pycache__` and `.nomedia` folders, plus hidden entries)
   and reads at most 256 folders. The counts stay direct, so
   a folder holding only folders still reads "3 folders", and one holding nothing is an empty
   folder. If a preview's file has gone (changed outside Kova), its print drops out and the card
@@ -526,7 +534,8 @@ is not verified to cover native pinch on those platforms.
   M videos", so a video is never called a photo. Each part (photos, videos, folders) is shown only
   when non-zero.
 - Empty states say "No photos or videos…".
-- Folders are never hidden for lack of photos. A card with no photos and no subfolders (`Empty`)
+- Folders are shown by default; **Show empty folders** can hide empty cards. A shown card with no
+  photos, videos or subfolders (`Empty`)
   is dimmed: the folder drawing is faded, full strength on hover, keyboard focus or selection.
   It keeps its place in the order, and nothing is dimmed until its counts have loaded.
 - Tooltips use the shared glass `Tip` component (no arrow, never the native `title`). Menus use
@@ -688,7 +697,7 @@ Approved 2026-12-09.
 Approved 2026-12-08, including the dialog sizing, copy and Cancel treatment.
 
 - The empty gallery's context menu also carries the **Masonry layout**, **Flat view** and **Show
-  hidden folders** checkboxes, the same as the main menu, with their shortcuts, so they are to hand
+  empty folders** checkboxes, the same as the main menu, with their shortcuts, so they are to hand
   where the photos are (decided 2026-12-09).
 - **New folder…** is in the main menu and the empty gallery's context menu. It creates a direct
   child of the folder open in the breadcrumb. The name starts selected. The main-menu item is

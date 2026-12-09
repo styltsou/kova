@@ -7,6 +7,7 @@ pub mod edit;
 pub mod encode;
 pub mod error;
 pub mod fastdecode;
+pub mod folder_media;
 pub mod folders;
 pub mod launch;
 pub mod ledger;
@@ -29,6 +30,7 @@ pub use copy::{CopyReceipt, copy_media};
 pub use details::{ExifDetails, read_details};
 pub use edit::{CropRect, EditState, PixelRect, Transform};
 pub use error::{CoreError, CoreResult, ErrorCode};
+pub use folder_media::folder_has_media;
 pub use launch::{LaunchTarget, launch_target_from_args, resolve_launch_target};
 pub use ledger::RecoveryLedger;
 pub use media::{

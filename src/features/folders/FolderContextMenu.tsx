@@ -83,8 +83,8 @@ export function GalleryFolderMenu({
   const open = useFolderActionStore((state) => state.open);
   const viewMode = useUIStore((state) => state.viewMode);
   const layout = useUIStore((state) => state.layout);
-  const showHidden = useUIStore((state) => state.showHidden);
-  const setShowHidden = useUIStore((state) => state.setShowHidden);
+  const showEmptyFolders = useUIStore((state) => state.showEmptyFolders);
+  const setShowEmptyFolders = useUIStore((state) => state.setShowEmptyFolders);
   // Whether the clipboard holds photos or videos, checked each time the menu opens.
   const [canPaste, setCanPaste] = useState(false);
   return (
@@ -146,10 +146,10 @@ export function GalleryFolderMenu({
         <ContextMenuCheckboxItem
           className={itemClass}
           indicator="start"
-          checked={showHidden}
-          onCheckedChange={setShowHidden}
+          checked={showEmptyFolders}
+          onCheckedChange={setShowEmptyFolders}
         >
-          Show hidden folders
+          Show empty folders
         </ContextMenuCheckboxItem>
         <ContextMenuSeparator />
         <ContextMenuItem

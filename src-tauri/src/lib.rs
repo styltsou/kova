@@ -71,6 +71,7 @@ pub fn run() {
             commands::browse::set_tree_sort,
             commands::browse::close_tree,
             commands::browse::folder_summary,
+            commands::browse::folder_has_media,
             commands::media::image_details,
             commands::files::trash_images,
             commands::files::move_files,

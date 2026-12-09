@@ -257,7 +257,7 @@ explicitly enables a future "show unsupported files" feature.
 ## 2.4 P1 functionality
 
 -   Filename filtering.
--   Hidden files toggle.
+-   Hidden files toggle (removed 2026-12-09; hidden entries remain excluded).
 -   Justified grid layout.
 -   Folder cover mosaics.
 -   Animated GIF playback.
@@ -1795,7 +1795,7 @@ Persist:
 -   Grid layout.
 -   Sort key and direction.
 -   Theme mode: system/light/dark.
--   Show hidden files (when P1 is implemented).
+-   Hidden entries remain excluded (the show-hidden preference was removed 2026-12-09).
 -   Default save action.
 -   JPEG quality.
 -   Window size and position where reliable.
@@ -2203,7 +2203,8 @@ feature.
 -   Paths are canonicalized.
 -   Symlink behavior is explicit.
 -   Recursive scans happen only in All photos view, only under the open
-    folder, or for photo search, only under folders the user enabled for
+    folder, for the empty-folder visibility filter approved on 2026-12-09 under that same
+    open folder, or for photo search, only under folders the user enabled for
     search. They never follow symlinks, and are bounded and cancellable.
 -   Photo search downloads its model only after the user opts in; indexing
     and queries run offline and never upload photos or queries.
