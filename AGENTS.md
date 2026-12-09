@@ -36,6 +36,11 @@ action integration) was approved on 2026-12-07. T6 (search, setup and settings U
 Escape order and setup dialog decided on 2026-12-07) is done (`t6-results.md`) and waits at its
 gate: the human reviews it in the native Linux window before T7.
 
+**Cloud storage** (`docs/proposals/cloud/cloud-storage.md`) was approved on 2026-12-09, starting
+with Dropbox and read-only browsing. It is built in the `cloud` worktree on a local branch. Build it
+task by task. T1 (Dropbox sign-in, new crate `crates/cloud`) is a gate: no browsing work until the
+human has connected a real account in the native Linux window.
+
 M3 delivered: the edit algebra and crop geometry, edit mode (crop, rotate, flip, aspect presets,
 undo/redo), Save and Save as copy, quick rotate, safe replace-saving through the Trash, metadata
 preservation, and Rust-issued undo tokens. See `docs/decisions.md` for the deliberate deviations

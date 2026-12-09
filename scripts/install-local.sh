@@ -17,7 +17,8 @@ PREFIX="${PREFIX:-$HOME/.local}"
 
 if [ "${1:-}" != "--skip-build" ]; then
   # --no-bundle: only the binary is needed; the frontend is embedded in it.
-  bun run tauri build --no-bundle
+  # with-env.sh loads .env, so build-time settings such as the Dropbox app key are baked in.
+  bash scripts/with-env.sh bun run tauri build --no-bundle
 fi
 
 # The Cargo workspace puts build output in the repository-root target directory.

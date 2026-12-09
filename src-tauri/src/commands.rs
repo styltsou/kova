@@ -3,6 +3,7 @@
 
 pub mod browse;
 pub mod clipboard;
+pub mod cloud;
 pub mod common;
 pub mod files;
 pub mod folders;

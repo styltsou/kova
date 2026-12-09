@@ -31,6 +31,12 @@ import type {
   NameResults,
   SearchStatus,
 } from "@/types/search";
+import type {
+  CloudAccount,
+  CloudProviderKind,
+  CloudStatus,
+  DisconnectOutcome,
+} from "@/types/cloud";
 
 export function specialDirs(): Promise<SpecialDirs> {
   return invoke<SpecialDirs>("special_dirs");
@@ -279,4 +285,33 @@ export function searchRemoveModel(): Promise<void> {
 
 export function onSearchStatus(handler: (activity: SearchActivity) => void): Promise<UnlistenFn> {
   return listen<SearchActivity>("search-status", (event) => handler(event.payload));
+}
+
+// --- Cloud accounts (docs/proposals/cloud/, T1) ----------------------------------------------
+
+/** Providers, connected accounts and whether a sign-in is running. Local data only. */
+export function cloudStatus(): Promise<CloudStatus> {
+  return invoke<CloudStatus>("cloud_status");
+}
+
+/**
+ * Sign in through the system browser. Resolves with the account once the browser comes back;
+ * rejects with `cancelled` after `cloudCancelConnect`, or `timed_out` after five minutes.
+ */
+export function cloudConnect(provider: CloudProviderKind): Promise<CloudAccount> {
+  return invoke<CloudAccount>("cloud_connect", { provider });
+}
+
+export function cloudCancelConnect(): Promise<void> {
+  return invoke("cloud_cancel_connect");
+}
+
+/** Confirm the saved sign-in still works; rejects with `signed_out` when it doesn't. */
+export function cloudCheck(id: string): Promise<CloudAccount> {
+  return invoke<CloudAccount>("cloud_check", { id });
+}
+
+/** Revoke the sign-in when the provider is reachable, and forget it here. */
+export function cloudDisconnect(id: string): Promise<DisconnectOutcome> {
+  return invoke<DisconnectOutcome>("cloud_disconnect", { id });
 }

@@ -1,3 +1,4 @@
+mod cloud;
 mod commands;
 mod dto;
 mod events;
@@ -16,6 +17,7 @@ use std::sync::Arc;
 
 use tauri::{DragDropEvent, Manager, RunEvent, WindowEvent};
 
+use crate::cloud::CloudState;
 use crate::search::SearchState;
 use crate::state::AppState;
 
@@ -61,6 +63,7 @@ pub fn run() {
             });
             app.manage(AppState::new(Some(progress)));
             app.manage(SearchState::start(app.handle().clone()));
+            app.manage(CloudState::new());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -105,6 +108,11 @@ pub fn run() {
             commands::search::search_install_model,
             commands::search::search_cancel_install,
             commands::search::search_remove_model,
+            commands::cloud::cloud_status,
+            commands::cloud::cloud_connect,
+            commands::cloud::cloud_cancel_connect,
+            commands::cloud::cloud_check,
+            commands::cloud::cloud_disconnect,
         ])
         .register_asynchronous_uri_scheme_protocol("thumb", protocols::thumb)
         .register_asynchronous_uri_scheme_protocol("media", protocols::media)

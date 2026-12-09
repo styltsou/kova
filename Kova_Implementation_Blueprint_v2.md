@@ -44,7 +44,10 @@ The implementation agent MUST:
 -   Do not implement multiple milestones in one pass.
 -   Do not make speculative abstractions for future platforms.
 -   Do not add a backend, cloud service, account system, telemetry
-    service, or photo library database.
+    service, or photo library database. Connecting the user's own cloud
+    storage accounts is allowed as approved on 2026-12-09
+    (`docs/proposals/cloud/`): Kova still has no backend and no Kova
+    account.
 -   Do not add features listed as out of scope.
 -   Do not replace Bun with npm, pnpm, or yarn.
 -   Do not use `npx`, `npm install`, `npm run`, `pnpm`, or `yarn` in
@@ -286,7 +289,9 @@ Do not implement:
 
 -   Library database or import workflow.
 -   Albums, tags, ratings, or favorites.
--   Cloud sync or online accounts.
+-   Cloud sync (two-way or background upload). Browsing connected cloud
+    storage is approved (2026-12-09, `docs/proposals/cloud/`), built task
+    by task.
 -   A library-wide timeline that spans folders the user did not open, or any
     import/database of photos.
 -   Slideshow.
@@ -2208,7 +2213,9 @@ feature.
     search. They never follow symlinks, and are bounded and cancellable.
 -   Photo search downloads its model only after the user opts in; indexing
     and queries run offline and never upload photos or queries.
--   No network calls in core browsing.
+-   No network calls in core browsing. Network calls happen only for
+    connected cloud accounts, only over HTTPS to that provider's API, and
+    never for local folders.
 -   No telemetry by default.
 -   No background upload.
 -   No silent permanent deletion.

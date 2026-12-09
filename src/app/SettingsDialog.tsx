@@ -1,6 +1,7 @@
 import { SegmentedControl, type SegmentedOption } from "@/components/shared/segmented-control";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Switch } from "@/components/ui/switch";
+import { CloudSettings } from "@/features/cloud/CloudSettings";
 import { SearchSettings } from "@/features/search/SearchSettings";
 import { useUIStore, type SaveShortcut, type ViewerBackdrop } from "@/stores/ui-store";
 import type { ThemeMode } from "@/types/gallery";
@@ -123,6 +124,7 @@ export function SettingsDialog() {
           />
         </div>
         <SearchSettings />
+        <CloudSettings />
       </DialogContent>
     </Dialog>
   );

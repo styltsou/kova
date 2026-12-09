@@ -288,6 +288,13 @@ Performance pass (2026-12-09, `docs/decisions.md`):
       `intel-media-driver`, and confirm the weak dependency neither fails nor clashes; check that
       Fedora's free build decodes H.264 and HEVC (not verified).
 
+Cloud accounts (see `docs/proposals/cloud/t1-results.md`):
+
+- [ ] Linux: the human connects, restarts and disconnects a real Dropbox account (T1 gate). The
+      GNOME Keyring round trip passes (`cargo test -p cloud -- --ignored system_keyring`).
+- [ ] Windows and macOS: sign-in through the default browser, and the refresh token in Credential
+      Manager / Keychain (`keyring` crate). Untried.
+
 ## All photos (2026-12-02, approved by the human)
 
 - [x] Tasks T0–T10 of `docs/proposals/all-photos-plan.md` are built and committed.

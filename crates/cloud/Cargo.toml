@@ -1,0 +1,29 @@
+[package]
+name = "cloud"
+description = "Connects Kova to the user's own cloud storage accounts (Dropbox first)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+# Approved by the human on 2026-12-09 (docs/proposals/cloud/cloud-storage.md, T1). Network code
+# lives in this crate so gallery-core stays offline.
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# The same small blocking HTTPS client as search-model: rustls, no compression.
+ureq = { version = "3", default-features = false, features = ["rustls"] }
+# Building the authorize URL and reading the browser's callback.
+url = "2.5"
+# PKCE (RFC 7636): random verifier, SHA-256 challenge, base64url without padding.
+getrandom = "0.3.4"
+sha2 = "0.11"
+base64 = "0.23.1"
+# Refresh tokens live in the system keyring: Secret Service on Linux, Credential Manager on
+# Windows, Keychain on macOS. Never in a plain file.
+keyring = "4.2"
+# The account list's folder, next to Kova's other config (already in the workspace).
+dirs = "6"
+
+[dev-dependencies]
+tempfile = "3"
