@@ -31,7 +31,7 @@ import {
 } from "lucide-react";
 import { useFolderActionStore } from "@/features/folders/folder-action-store";
 import { duplicatePhotos, pasteIntoFolder } from "@/features/grid/copy-actions";
-import { copyPhoto } from "@/features/grid/copy-photo";
+import { copyPhotos, mediaNoun } from "@/features/grid/copy-photo";
 import { copyLabel } from "@/features/grid/item-actions";
 import type { GalleryItem } from "@/features/grid/items";
 import { usePaletteStore } from "@/features/palette/palette-store";
@@ -140,17 +140,26 @@ function photoGroup(items: GalleryItem[]): CommandGroup | null {
     );
   }
   if (single) {
-    commands.push(
-      {
-        id: "rename-photo",
-        takesFocus: true,
-        label: "Rename",
-        opens: true,
-        icon: SquarePen,
-        run: () => useFolderActionStore.getState().open("renameMedia", single.path, single.name),
-      },
-      { id: "copy", label: copyLabel(single), icon: Copy, run: () => copyPhoto(single) },
-    );
+    commands.push({
+      id: "rename-photo",
+      takesFocus: true,
+      label: "Rename",
+      opens: true,
+      icon: SquarePen,
+      run: () => useFolderActionStore.getState().open("renameMedia", single.path, single.name),
+    });
+  }
+  if (first) {
+    commands.push({
+      id: "copy",
+      label:
+        entries.length === 1
+          ? copyLabel(first)
+          : `Copy ${formatCount(entries.length, mediaNoun(entries))}`,
+      icon: Copy,
+      keys: "Ctrl C",
+      run: () => copyPhotos(entries),
+    });
   }
   commands.push({
     id: "duplicate",

@@ -7,7 +7,7 @@ import { useIsLifted } from "@/features/drag/drag-store";
 import { HoverPreview } from "@/features/grid/HoverPreview";
 import type { PreviewPositionReader } from "@/features/grid/HoverPreview";
 import { SelectionCheck } from "@/features/grid/SelectionCheck";
-import { ImageContextMenu } from "@/features/grid/ImageContextMenu";
+import { TileContextMenu } from "@/features/grid/TileContextMenu";
 import { FLOATING_GLASS } from "@/lib/glass";
 import { cn } from "@/lib/utils";
 import { isVideoKind, type FileEntry, type ImageMeta } from "@/types/gallery";
@@ -102,7 +102,7 @@ export function ImageTile({
   };
 
   return (
-    <ImageContextMenu entry={entry}>
+    <TileContextMenu path={entry.path}>
       <button
         type="button"
         data-gallery-index={index}
@@ -212,6 +212,6 @@ export function ImageTile({
 
         <SelectionCheck selected={selected} selectionMode={selectionMode} />
       </button>
-    </ImageContextMenu>
+    </TileContextMenu>
   );
 }

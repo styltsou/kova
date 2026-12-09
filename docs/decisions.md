@@ -1167,3 +1167,28 @@ On a hardware machine, a video that falls back to software (a codec the chip can
 has the shim's problem. Startup on the leaking releases costs one fork and a GStreamer start, about
 10 ms; the first start after plugins change can take up to the 3 s limit. Other GStreamer versions
 are unaffected.
+
+## 2026-12-10 — Menus show real shortcuts, and tile menus act on the selection
+
+**Decision:** Every menu shows an item's real shortcut (Ctrl+C, F2, Del, Ctrl+O…), and only that
+exact shortcut runs the item while the menu is open; the bare keys of 2026-12-09 (C, R, T, O…)
+are gone, and items without an app-wide shortcut (Copy path, Show in Files, Flatten folder, New
+folder) show none. A right-click on a tile outside the selection makes it the whole selection; on
+a tile inside it, the selection stays; on empty space, the selection is cleared. Tile menus act on
+the selection: several items get Copy, Duplicate, Copy paths, Show in Files and Move to Trash for
+all of them, with counts in the labels, and Rename greyed out. Ctrl+C now copies every selected
+photo and video, not only a single one. `copy_media_files` and `reveal` take several paths.
+
+**Context:** Approved by the human on 2026-12-10. Bare keys that ran an item only inside its menu,
+alongside different shortcuts in the grid (C in the menu, Ctrl+C in the grid), were confusing, and
+a menu that ignored the selection disagreed with the shortcuts as soon as several items were
+selected.
+
+**Alternatives considered:** Real shortcuts only in the main and empty-space menus (two rules, and
+the same mismatch on tiles). Selecting the right-clicked tile without making the menu act on the
+selection (the menu and Ctrl+C would still disagree for several items).
+
+**Consequences:** A right-click with nothing selected checks the tile and enters selection mode,
+so the next plain click toggles instead of opening, until Esc. Showing several items in the file
+manager uses `org.freedesktop.FileManager1.ShowItems` on Linux; Windows and macOS go through the
+opener plugin's own multi-item reveal (not yet checked there).

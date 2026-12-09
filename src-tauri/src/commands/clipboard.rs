@@ -6,15 +6,23 @@ use tauri::{AppHandle, State};
 
 use super::common::internal;
 
+/// Put photos and videos on the clipboard as files, in the order given, so they paste into a file
+/// manager. Every path is checked first; one that is not supported media copies nothing.
 #[tauri::command]
-pub async fn copy_media_file(app: AppHandle, path: String) -> Result<(), ApiError> {
-    let path = tauri::async_runtime::spawn_blocking(move || {
-        gallery_core::trash::validate_media(&PathBuf::from(path))
+pub async fn copy_media_files(app: AppHandle, paths: Vec<String>) -> Result<(), ApiError> {
+    if paths.is_empty() {
+        return Err(internal("Nothing to copy."));
+    }
+    let paths = tauri::async_runtime::spawn_blocking(move || {
+        paths
+            .into_iter()
+            .map(|path| gallery_core::trash::validate_media(&PathBuf::from(path)))
+            .collect::<Result<Vec<_>, _>>()
     })
     .await
-    .map_err(|_| internal("Could not check the file."))?
+    .map_err(|_| internal("Could not check the files."))?
     .map_err(ApiError::from)?;
-    copy_file(app, path).await
+    copy_to_clipboard(app, paths).await
 }
 
 /// The photos and videos on the clipboard as files (what another app's or Kova's Copy leaves
@@ -115,7 +123,7 @@ async fn copy_all(
 }
 
 #[cfg(target_os = "linux")]
-async fn copy_file(app: AppHandle, path: PathBuf) -> Result<(), ApiError> {
+async fn copy_to_clipboard(app: AppHandle, paths: Vec<PathBuf>) -> Result<(), ApiError> {
     use gtk::{gdk, gio, prelude::*};
     let (send, receive) = tokio::sync::oneshot::channel();
     app.run_on_main_thread(move || {
@@ -124,19 +132,23 @@ async fn copy_file(app: AppHandle, path: PathBuf) -> Result<(), ApiError> {
             return;
         };
         let clipboard = gtk::Clipboard::for_display(&display, &gdk::Atom::intern("CLIPBOARD"));
-        let uri = gio::File::for_path(path).uri().to_string();
+        let uris: Vec<String> = paths
+            .iter()
+            .map(|path| gio::File::for_path(path).uri().to_string())
+            .collect();
         let targets = [
             gtk::TargetEntry::new("text/uri-list", gtk::TargetFlags::empty(), 0),
             gtk::TargetEntry::new("x-special/gnome-copied-files", gtk::TargetFlags::empty(), 1),
         ];
         let ok = clipboard.set_with_data(&targets, move |_, selection, info| {
             if info == 0 {
-                selection.set_uris(&[&uri]);
+                let uris: Vec<&str> = uris.iter().map(String::as_str).collect();
+                selection.set_uris(&uris);
             } else {
                 selection.set(
                     &gdk::Atom::intern("x-special/gnome-copied-files"),
                     8,
-                    format!("copy\n{uri}\n").as_bytes(),
+                    format!("copy\n{}\n", uris.join("\n")).as_bytes(),
                 );
             }
         });
@@ -151,7 +163,7 @@ async fn copy_file(app: AppHandle, path: PathBuf) -> Result<(), ApiError> {
 }
 
 #[cfg(not(target_os = "linux"))]
-async fn copy_file(_app: AppHandle, _path: PathBuf) -> Result<(), ApiError> {
+async fn copy_to_clipboard(_app: AppHandle, _paths: Vec<PathBuf>) -> Result<(), ApiError> {
     Err(error(
         "Copying files to the clipboard is not yet available on this platform.",
     ))

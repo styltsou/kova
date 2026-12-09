@@ -8,7 +8,7 @@ import {
   createFolder,
   renameFolder,
   renameMedia,
-  copyMediaFile,
+  copyMediaFiles,
   clipboardMedia,
   copyFiles,
   pasteFiles,
@@ -233,7 +233,7 @@ vi.mock("@/lib/bindings", async (importOriginal) => {
   return {
     ...actual,
     specialDirs: vi.fn(async () => data.dirs),
-    copyMediaFile: vi.fn(async (_path: string) => undefined),
+    copyMediaFiles: vi.fn(async (_paths: string[]) => undefined),
     // Nothing on the clipboard unless a test says so; a copy lands as "name copy.ext".
     clipboardMedia: vi.fn(async () => [] as string[]),
     pasteFiles: vi.fn(async (_folder: string) => ({ copied: [], failed: [], skipped: 0 })),
@@ -1122,7 +1122,7 @@ describe("application shell", () => {
         .getAllByRole("menuitemcheckbox")
         .slice(-2)
         .map((item) => item.textContent),
-    ).toEqual(["Flat view1", "Show empty folders"]);
+    ).toEqual(["Flat viewCtrl+1", "Show empty folders"]);
     expect(contextToggle).not.toBeChecked();
     await user.click(contextToggle);
     expect(await screen.findByRole("button", { name: "Folder Blank" })).toBeInTheDocument();
@@ -1131,6 +1131,28 @@ describe("application shell", () => {
     expect(
       await screen.findByRole("menuitemcheckbox", { name: "Show empty folders" }),
     ).toBeChecked();
+  });
+
+  it("shows the real shortcuts in the main menu, and only they run its items", async () => {
+    const user = renderApp();
+    await findHeading("Pictures");
+    await user.click(screen.getByRole("button", { name: "Main menu" }));
+    expect(
+      await screen.findByRole("menuitem", { name: /^Open folder… *Ctrl\+O$/ }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: /^New folder…$/ })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: /^Zoom in *Ctrl \+$/ })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: /^Settings… *Ctrl\+,$/ })).toBeInTheDocument();
+    expect(
+      screen.getByRole("menuitem", { name: /^Keyboard shortcuts *Ctrl\+\/$/ }),
+    ).toBeInTheDocument();
+
+    // A bare "," is the menu's type-to-jump, not Settings.
+    await user.keyboard(",");
+    expect(useUIStore.getState().settingsOpen).toBe(false);
+    await user.keyboard("{Control>},{/Control}");
+    await waitFor(() => expect(useUIStore.getState().settingsOpen).toBe(true));
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
   });
 
   it("labels the main menu button without a hover tooltip", async () => {
@@ -2784,7 +2806,7 @@ describe("image context menu", () => {
     expect(reveal).toHaveBeenCalledWith(`${data.pictures}/IMG_2.jpg`);
   });
   it("reports clipboard failures", async () => {
-    vi.mocked(copyMediaFile).mockRejectedValueOnce({
+    vi.mocked(copyMediaFiles).mockRejectedValueOnce({
       code: "internal",
       message: "Clipboard unavailable.",
     });
@@ -2799,7 +2821,9 @@ describe("image context menu", () => {
     await findHeading("Pictures");
     fireEvent.contextMenu(await screen.findByRole("button", { name: /^IMG_2\.jpg/ }));
     await user.click(await screen.findByRole("menuitem", { name: /^Copy image/ }));
-    await waitFor(() => expect(copyMediaFile).toHaveBeenCalledWith(`${data.pictures}/IMG_2.jpg`));
+    await waitFor(() =>
+      expect(copyMediaFiles).toHaveBeenCalledWith([`${data.pictures}/IMG_2.jpg`]),
+    );
     expect(await screen.findByText("Copied “IMG_2.jpg”")).toBeInTheDocument();
   });
   it("Ctrl+V pastes the clipboard's photos into the open folder and selects them", async () => {
@@ -2874,46 +2898,130 @@ describe("image context menu", () => {
     await waitFor(() => expect(pasteFiles).toHaveBeenCalledWith(data.pictures));
   });
 
-  it("shows each action's key in the menus, and Ctrl+C and F2 do what their items do", async () => {
+  it("shows each action's real shortcut in the menus, and Ctrl+C and F2 do what their items do", async () => {
     const user = renderApp();
     await findHeading("Pictures");
     const tile = await screen.findByRole("button", { name: /^IMG_2\.jpg/ });
     fireEvent.contextMenu(tile);
-    expect(await screen.findByRole("menuitem", { name: /^Rename… *R$/ })).toBeInTheDocument();
-    expect(screen.getByRole("menuitem", { name: /^Copy image *C$/ })).toBeInTheDocument();
-    expect(screen.getByRole("menuitem", { name: /^Duplicate *D$/ })).toBeInTheDocument();
-    expect(screen.getByRole("menuitem", { name: /^Move to Trash *T$/ })).toBeInTheDocument();
+    expect(await screen.findByRole("menuitem", { name: /^Rename… *F2$/ })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: /^Copy image *Ctrl\+C$/ })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: /^Duplicate *Ctrl\+D$/ })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: /^Copy path$/ })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: /^Move to Trash *Del$/ })).toBeInTheDocument();
     await user.keyboard("{Escape}");
 
     act(() => useUIStore.getState().selectOnly(`${data.pictures}/IMG_2.jpg`));
     await user.keyboard("{Control>}c{/Control}");
-    await waitFor(() => expect(copyMediaFile).toHaveBeenCalledWith(`${data.pictures}/IMG_2.jpg`));
+    await waitFor(() =>
+      expect(copyMediaFiles).toHaveBeenCalledWith([`${data.pictures}/IMG_2.jpg`]),
+    );
     await user.keyboard("{F2}");
     expect(await screen.findByRole("textbox", { name: "Name" })).toBeInTheDocument();
   });
 
-  it("runs a menu item by its key while the menu is open, alone or with Ctrl", async () => {
+  it("runs a menu item by its exact shortcut while the menu is open, not by the bare key", async () => {
     const user = renderApp();
     await findHeading("Pictures");
     const tile = await screen.findByRole("button", { name: /^IMG_2\.jpg/ });
 
+    // A bare letter is the menu's type-to-jump, never an action.
     fireEvent.contextMenu(tile);
     await screen.findByRole("menu");
     await user.keyboard("d");
+    expect(copyFiles).not.toHaveBeenCalled();
+    await user.keyboard("{Escape}");
+
+    fireEvent.contextMenu(tile);
+    await screen.findByRole("menu");
+    await user.keyboard("{Control>}d{/Control}");
     await waitFor(() =>
       expect(copyFiles).toHaveBeenCalledWith([`${data.pictures}/IMG_2.jpg`], data.pictures),
     );
     await waitFor(() => expect(screen.queryByRole("menu")).not.toBeInTheDocument());
+    // The menu ran it, and the grid's own Ctrl+D did not run it again.
+    expect(copyFiles).toHaveBeenCalledTimes(1);
 
     fireEvent.contextMenu(tile);
     await screen.findByRole("menu");
     await user.keyboard("{Control>}c{/Control}");
-    await waitFor(() => expect(copyMediaFile).toHaveBeenCalledWith(`${data.pictures}/IMG_2.jpg`));
+    await waitFor(() =>
+      expect(copyMediaFiles).toHaveBeenCalledWith([`${data.pictures}/IMG_2.jpg`]),
+    );
+    expect(copyMediaFiles).toHaveBeenCalledTimes(1);
 
     fireEvent.contextMenu(tile);
     await screen.findByRole("menu");
     await user.keyboard("{F2}");
     expect(await screen.findByRole("textbox", { name: "Name" })).toBeInTheDocument();
+  });
+
+  it("right-clicking a tile outside the selection selects it alone", async () => {
+    const user = renderApp();
+    await findHeading("Pictures");
+    act(() => useUIStore.getState().selectOnly(`${data.pictures}/IMG_10.jpg`));
+    fireEvent.contextMenu(await screen.findByRole("button", { name: /^IMG_2\.jpg/ }));
+    expect(await screen.findByRole("menuitem", { name: /^Copy image/ })).toBeInTheDocument();
+    expect(useUIStore.getState().selectedPaths).toEqual([`${data.pictures}/IMG_2.jpg`]);
+    await user.keyboard("{Escape}");
+
+    // Empty gallery space is about the folder: the selection goes.
+    fireEvent.contextMenu(screen.getByRole("main"));
+    await screen.findByRole("menuitem", { name: /^New folder/ });
+    expect(useUIStore.getState().selectedPaths).toEqual([]);
+  });
+
+  it("acts on the whole selection when right-clicking a tile inside it", async () => {
+    const user = renderApp();
+    const writeText = vi.spyOn(navigator.clipboard, "writeText");
+    await findHeading("Pictures");
+    const photos = [`${data.pictures}/IMG_2.jpg`, `${data.pictures}/IMG_10.jpg`];
+    const folder = `${data.pictures}/Screenshots`;
+    // Duplicate selects its copies afterwards, so each round selects the three again.
+    const open = async () => {
+      act(() => useUIStore.getState().selectAll([...photos, folder]));
+      fireEvent.contextMenu(await screen.findByRole("button", { name: /^IMG_2\.jpg/ }));
+      return screen.findByRole("menu");
+    };
+    await open();
+    expect(useUIStore.getState().selectedPaths).toEqual([...photos, folder]);
+    expect(screen.getByRole("menuitem", { name: /^Rename…/ })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+    expect(screen.queryByRole("menuitem", { name: /^Flatten folder/ })).toBeNull();
+    await user.click(screen.getByRole("menuitem", { name: /^Copy 2 images *Ctrl\+C$/ }));
+    await waitFor(() => expect(copyMediaFiles).toHaveBeenCalledWith(photos));
+    expect(await screen.findByText("Copied 2 images")).toBeInTheDocument();
+
+    await open();
+    await user.click(screen.getByRole("menuitem", { name: /^Duplicate 2 images/ }));
+    await waitFor(() => expect(copyFiles).toHaveBeenCalledWith(photos, data.pictures));
+
+    await open();
+    await user.click(screen.getByRole("menuitem", { name: /^Copy 3 paths/ }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith([...photos, folder].join("\n")));
+
+    await open();
+    await user.click(screen.getByRole("menuitem", { name: /^Show in Files/ }));
+    expect(reveal).toHaveBeenCalledWith(...photos, folder);
+
+    // A folder in the selection asks first, as Delete does.
+    await open();
+    await user.click(
+      screen.getByRole("menuitem", { name: /^Move 2 photos and 1 folder to Trash… *Del$/ }),
+    );
+    expect(
+      await screen.findByRole("alertdialog", { name: "Move 2 photos and 1 folder to Trash?" }),
+    ).toBeInTheDocument();
+  });
+
+  it("Ctrl+C copies every selected photo and video, and leaves folders out", async () => {
+    const user = renderApp();
+    await findHeading("Pictures");
+    const photos = [`${data.pictures}/IMG_2.jpg`, `${data.pictures}/IMG_10.jpg`];
+    act(() => useUIStore.getState().selectAll([...photos, `${data.pictures}/Screenshots`]));
+    await user.keyboard("{Control>}c{/Control}");
+    await waitFor(() => expect(copyMediaFiles).toHaveBeenCalledWith(photos));
   });
 
   it("Ctrl+D duplicates the selected photos, and ignores a selected folder", async () => {

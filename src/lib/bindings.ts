@@ -36,9 +36,9 @@ export function specialDirs(): Promise<SpecialDirs> {
   return invoke<SpecialDirs>("special_dirs");
 }
 
-/** Show a photo, video or folder in the system file manager. */
-export function reveal(path: string): Promise<void> {
-  return invoke("reveal", { path });
+/** Show photos, videos or folders in the system file manager, selected. */
+export function reveal(...paths: string[]): Promise<void> {
+  return invoke("reveal", { paths });
 }
 
 /** Open a photo or video in the system's default application. */
@@ -150,8 +150,9 @@ export function renameMedia(path: string, name: string): Promise<FolderActionRes
   return invoke("rename_media", { path, name });
 }
 
-export function copyMediaFile(path: string): Promise<void> {
-  return invoke("copy_media_file", { path });
+/** Put photos and videos on the clipboard as files, so they paste into a file manager. */
+export function copyMediaFiles(paths: string[]): Promise<void> {
+  return invoke("copy_media_files", { paths });
 }
 
 export function planFlattenFolder(path: string): Promise<FlattenPlan> {

@@ -279,6 +279,11 @@ Performance pass (2026-12-09, `docs/decisions.md`):
 - [x] Linux packaging: the .deb recommends `va-driver-all` and the .rpm `libva-intel-media-driver`,
       so a default install also gets Intel's VA-API driver (the one Ubuntu leaves out). Decided by
       the human: packaging only, no in-app hint and no change to hover previews.
+- [ ] Linux: in the installed app, right-click inside a selection of several photos and use Copy
+      (paste into Files), Show in Files (all selected there) and Copy paths (2026-12-10, automated
+      tests only).
+- [ ] Windows and macOS: Show in Files with several items (the opener plugin's multi-item reveal),
+      and copying several files to the clipboard (file clipboard is Linux-only today).
 - [ ] Fedora: install the .rpm on a Fedora machine, with and without RPM Fusion's
       `intel-media-driver`, and confirm the weak dependency neither fails nor clashes; check that
       Fedora's free build decodes H.264 and HEVC (not verified).

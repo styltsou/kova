@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { copyPhoto } from "@/features/grid/copy-photo";
+import { copyPhotos } from "@/features/grid/copy-photo";
 import { duplicatePhotos, pasteIntoFolder } from "@/features/grid/copy-actions";
 import { itemPath, type GalleryItem } from "@/features/grid/items";
 import { useEditStore } from "@/features/edit/edit-store";
@@ -134,9 +134,8 @@ export function useAppShortcuts({ items, onOpenFolder }: AppShortcutOptions): vo
         return;
       }
 
-      // Copy the one selected photo (or the focused one) to the clipboard as a file, and F2
-      // renames the one selected or focused item: the same as their menu items.
-      if (((modifier && key === "c") || event.key === "F2") && !event.shiftKey && !event.altKey) {
+      // F2 renames the one selected or focused item, as its menu item does.
+      if (event.key === "F2" && !modifier && !event.shiftKey && !event.altKey) {
         const target =
           store.selectedPaths.length === 1
             ? store.selectedPaths[0]
@@ -145,15 +144,29 @@ export function useAppShortcuts({ items, onOpenFolder }: AppShortcutOptions): vo
               : null;
         const item = items.find((candidate) => itemPath(candidate) === target);
         if (!item) return;
-        if (event.key === "F2") {
-          event.preventDefault();
-          const rename = useFolderActionStore.getState().open;
-          if (item.kind === "image") rename("renameMedia", item.entry.path, item.entry.name);
-          else rename("rename", item.entry.path, item.entry.name);
-        } else if (item.kind === "image") {
-          event.preventDefault();
-          if (!event.repeat) copyPhoto(item.entry);
-        }
+        event.preventDefault();
+        const rename = useFolderActionStore.getState().open;
+        if (item.kind === "image") rename("renameMedia", item.entry.path, item.entry.name);
+        else rename("rename", item.entry.path, item.entry.name);
+        return;
+      }
+
+      // Copy the selected photos and videos (or the focused one) to the clipboard as files.
+      // Folders in the selection are left out, as Duplicate leaves them.
+      if (modifier && key === "c" && !event.shiftKey && !event.altKey) {
+        const chosen = new Set(
+          store.selectedPaths.length > 0
+            ? store.selectedPaths
+            : store.focusedPath
+              ? [store.focusedPath]
+              : [],
+        );
+        const entries = items.flatMap((item) =>
+          item.kind === "image" && chosen.has(item.entry.path) ? [item.entry] : [],
+        );
+        if (entries.length === 0) return;
+        event.preventDefault();
+        if (!event.repeat) copyPhotos(entries);
         return;
       }
 

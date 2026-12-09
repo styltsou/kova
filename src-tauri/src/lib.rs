@@ -78,7 +78,7 @@ pub fn run() {
             commands::folders::create_folder,
             commands::folders::rename_folder,
             commands::folders::rename_media,
-            commands::clipboard::copy_media_file,
+            commands::clipboard::copy_media_files,
             commands::clipboard::clipboard_media,
             commands::clipboard::paste_files,
             commands::clipboard::copy_files,

@@ -9,15 +9,22 @@ use crate::state::AppState;
 
 use super::common::{ApiResult, internal};
 
-/// Show a photo in the system file manager, with the file selected.
+/// Show photos, videos or folders in the system file manager, selected in their parent folders.
 #[tauri::command]
-pub async fn reveal(path: String) -> ApiResult<()> {
+pub async fn reveal(paths: Vec<String>) -> ApiResult<()> {
     tauri::async_runtime::spawn_blocking(move || {
-        // A photo, video or folder: either is shown selected in its parent folder.
-        let path = PathBuf::from(path);
-        let target = gallery_core::scan::canonicalize_file(&path)
-            .or_else(|_| gallery_core::scan::canonicalize_directory(&path))?;
-        tauri_plugin_opener::reveal_item_in_dir(target).map_err(|_| {
+        let targets = paths
+            .iter()
+            .map(|path| {
+                let path = PathBuf::from(path);
+                gallery_core::scan::canonicalize_file(&path)
+                    .or_else(|_| gallery_core::scan::canonicalize_directory(&path))
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        if targets.is_empty() {
+            return Err(gallery_core::CoreError::Internal("nothing to show".into()));
+        }
+        tauri_plugin_opener::reveal_items_in_dir(targets).map_err(|_| {
             gallery_core::CoreError::Internal("could not open the file manager".into())
         })
     })

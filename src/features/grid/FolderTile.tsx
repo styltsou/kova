@@ -8,7 +8,7 @@ import { SelectionCheck } from "@/features/grid/SelectionCheck";
 import { THUMBNAIL_RETRY_DELAYS_MS } from "@/features/grid/ImageTile";
 import { cn } from "@/lib/utils";
 import { FOLDER_PATH } from "@/features/grid/folder-path";
-import { FolderContextMenu } from "@/features/folders/FolderContextMenu";
+import { TileContextMenu } from "@/features/grid/TileContextMenu";
 import {
   FOLDER_PREVIEW_LIMIT,
   type FileEntry,
@@ -223,7 +223,7 @@ export function FolderTile({
   const dimmed = empty && !selected && !dropTarget;
 
   return (
-    <FolderContextMenu entry={entry}>
+    <TileContextMenu path={entry.path}>
       <button
         type="button"
         data-gallery-index={index}
@@ -277,7 +277,7 @@ export function FolderTile({
 
         <SelectionCheck selected={selected} selectionMode={selectionMode} />
       </button>
-    </FolderContextMenu>
+    </TileContextMenu>
   );
 }
 

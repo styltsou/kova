@@ -15,6 +15,7 @@ import { FolderTile } from "@/features/grid/FolderTile";
 import { isPreviewUnplayable } from "@/features/grid/HoverPreview";
 import type { PreviewPositionReader } from "@/features/grid/HoverPreview";
 import { ImageTile } from "@/features/grid/ImageTile";
+import { GalleryItemsContext } from "@/features/grid/TileContextMenu";
 import type { GalleryItem } from "@/features/grid/items";
 import { itemPath } from "@/features/grid/items";
 import {
@@ -633,6 +634,11 @@ export function GalleryView({
 
   // Tiles are memoized, so they get a handler that never changes and always runs the latest
   // `selectItem` (which reads this render's items and preview).
+  // Tile menus read the items when they open (see TileContextMenu).
+  const itemsRef = useRef(items);
+  itemsRef.current = items;
+  const getItems = useCallback(() => itemsRef.current, []);
+
   const selectItemRef = useRef(selectItem);
   selectItemRef.current = selectItem;
   const onSelect = useCallback(
@@ -1024,84 +1030,86 @@ export function GalleryView({
   }
 
   return (
-    <section className="flex min-h-0 flex-1 flex-col">
-      {visibleReporter}
-      <div
-        ref={setScrollRef}
-        onScroll={handleScroll}
-        onKeyDown={handleKeyDown}
-        onKeyUp={handleKeyUp}
-        onPointerMove={handlePointerMove}
-        onPointerLeave={handlePointerLeave}
-        onPointerDown={handlePointerDown}
-        onDragStart={stopHover}
-        onContextMenu={stopHover}
-        tabIndex={0}
-        role="region"
-        aria-labelledby="gallery-heading"
-        aria-describedby="gallery-help"
-        className="kova-scrollbar min-h-0 flex-1 overflow-y-auto outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring/40"
-      >
-        <p id="gallery-help" className="sr-only">
-          Use the arrow keys to move between items, Enter to open a folder or photo, Space to
-          select, and Escape to clear the selection.
-        </p>
-
+    <GalleryItemsContext.Provider value={getItems}>
+      <section className="flex min-h-0 flex-1 flex-col">
+        {visibleReporter}
         <div
-          style={{
-            paddingTop: GRID_PADDING,
-            paddingBottom: GRID_PADDING,
-            paddingLeft: GRID_PADDING,
-            // With the scrollbar beside it, the same 10px as the left; see gridRightPadding.
-            paddingRight: rightPadding,
-          }}
+          ref={setScrollRef}
+          onScroll={handleScroll}
+          onKeyDown={handleKeyDown}
+          onKeyUp={handleKeyUp}
+          onPointerMove={handlePointerMove}
+          onPointerLeave={handlePointerLeave}
+          onPointerDown={handlePointerDown}
+          onDragStart={stopHover}
+          onContextMenu={stopHover}
+          tabIndex={0}
+          role="region"
+          aria-labelledby="gallery-heading"
+          aria-describedby="gallery-help"
+          className="kova-scrollbar min-h-0 flex-1 overflow-y-auto outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring/40"
         >
-          {masonryLayout ? (
-            renderMasonry(masonryLayout)
-          ) : virtualize ? (
-            <div className="relative w-full" style={{ height: rowVirtualizer.getTotalSize() }}>
-              {virtualRows.map((virtualRow) => {
-                const row = rows[virtualRow.index];
-                if (!row) return null;
+          <p id="gallery-help" className="sr-only">
+            Use the arrow keys to move between items, Enter to open a folder or photo, Space to
+            select, and Escape to clear the selection.
+          </p>
 
-                return (
-                  <div
-                    key={virtualRow.key}
-                    className="absolute left-0 top-0 w-full"
-                    style={{
-                      height: row.kind === "header" ? SECTION_HEADER_HEIGHT : tileSize,
-                      transform: `translateY(${virtualRow.start}px)`,
-                    }}
-                  >
-                    {renderRow(row)}
-                  </div>
-                );
-              })}
-            </div>
-          ) : (
-            rows
-              .filter(
-                (row) =>
-                  (row.kind === "header" ? row.firstIndex : row.start) < MAX_PLACEHOLDER_TILES,
-              )
-              .map((row) =>
-                row.kind === "header" ? (
-                  <div key={`header-${row.firstIndex}`} style={{ height: SECTION_HEADER_HEIGHT }}>
-                    {renderRow(row)}
-                  </div>
-                ) : (
-                  <div
-                    key={`tiles-${row.start}`}
-                    style={{ height: tileSize, marginBottom: GRID_GAP }}
-                  >
-                    {renderRow(row)}
-                  </div>
-                ),
-              )
-          )}
+          <div
+            style={{
+              paddingTop: GRID_PADDING,
+              paddingBottom: GRID_PADDING,
+              paddingLeft: GRID_PADDING,
+              // With the scrollbar beside it, the same 10px as the left; see gridRightPadding.
+              paddingRight: rightPadding,
+            }}
+          >
+            {masonryLayout ? (
+              renderMasonry(masonryLayout)
+            ) : virtualize ? (
+              <div className="relative w-full" style={{ height: rowVirtualizer.getTotalSize() }}>
+                {virtualRows.map((virtualRow) => {
+                  const row = rows[virtualRow.index];
+                  if (!row) return null;
+
+                  return (
+                    <div
+                      key={virtualRow.key}
+                      className="absolute left-0 top-0 w-full"
+                      style={{
+                        height: row.kind === "header" ? SECTION_HEADER_HEIGHT : tileSize,
+                        transform: `translateY(${virtualRow.start}px)`,
+                      }}
+                    >
+                      {renderRow(row)}
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              rows
+                .filter(
+                  (row) =>
+                    (row.kind === "header" ? row.firstIndex : row.start) < MAX_PLACEHOLDER_TILES,
+                )
+                .map((row) =>
+                  row.kind === "header" ? (
+                    <div key={`header-${row.firstIndex}`} style={{ height: SECTION_HEADER_HEIGHT }}>
+                      {renderRow(row)}
+                    </div>
+                  ) : (
+                    <div
+                      key={`tiles-${row.start}`}
+                      style={{ height: tileSize, marginBottom: GRID_GAP }}
+                    >
+                      {renderRow(row)}
+                    </div>
+                  ),
+                )
+            )}
+          </div>
         </div>
-      </div>
-    </section>
+      </section>
+    </GalleryItemsContext.Provider>
   );
 }
 
