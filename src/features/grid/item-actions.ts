@@ -1,9 +1,19 @@
-import { Copy, FolderUp, SquarePen, Trash2, type LucideIcon } from "lucide-react";
+import {
+  Copy,
+  FolderSearch,
+  FolderUp,
+  Link,
+  SquarePen,
+  Trash2,
+  type LucideIcon,
+} from "lucide-react";
 import { flattenFolderNow } from "@/features/folders/actions";
 import { useFolderActionStore } from "@/features/folders/folder-action-store";
 import { copyPhoto } from "@/features/grid/copy-photo";
 import { trashPhotos } from "@/features/trash/actions";
-import type { FileEntry } from "@/types/gallery";
+import { useToastStore } from "@/features/trash/toast-store";
+import { errorMessage, reveal } from "@/lib/bindings";
+import { isVideoKind, type FileEntry } from "@/types/gallery";
 
 /**
  * What a folder or photo offers on its own: the grid's context menus and the palette's item
@@ -22,6 +32,28 @@ export interface ItemAction {
   run: () => void;
 }
 
+/** Show the file or folder in the system file manager; say so if that fails. */
+function showInFiles(path: string): void {
+  reveal(path).catch((error: unknown) => {
+    useToastStore.getState().show({ kind: "error", message: errorMessage(error) });
+  });
+}
+
+/** Put the full path on the clipboard as text and say so. */
+function copyPath(path: string): void {
+  const { show } = useToastStore.getState();
+  navigator.clipboard.writeText(path).then(
+    () => show({ kind: "info", message: "Copied path" }),
+    () => show({ kind: "error", message: "Couldn't copy the path." }),
+  );
+}
+
+/** The two actions every file and folder has, after its own. */
+const pathActions = (path: string): ItemAction[] => [
+  { id: "copy-path", label: "Copy path", icon: Link, run: () => copyPath(path) },
+  { id: "show-in-files", label: "Show in Files", icon: FolderSearch, run: () => showInFiles(path) },
+];
+
 export function photoActions(entry: FileEntry): ItemAction[] {
   return [
     {
@@ -31,7 +63,14 @@ export function photoActions(entry: FileEntry): ItemAction[] {
       opens: true,
       run: () => useFolderActionStore.getState().open("renameMedia", entry.path, entry.name),
     },
-    { id: "copy", label: "Copy", icon: Copy, run: () => copyPhoto(entry) },
+    {
+      id: "copy",
+      // The file itself goes on the clipboard, so a video pastes into a file manager like a photo.
+      label: isVideoKind(entry.kind) ? "Copy video" : "Copy image",
+      icon: Copy,
+      run: () => copyPhoto(entry),
+    },
+    ...pathActions(entry.path),
     {
       id: "trash",
       label: "Move to Trash",
@@ -64,6 +103,7 @@ export function folderActions(
       disabled: flattening,
       run: () => void flattenFolderNow(folder.path, folder.name),
     },
+    ...pathActions(folder.path),
     {
       id: "trash",
       label: "Move to Trash",

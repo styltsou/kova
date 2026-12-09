@@ -216,7 +216,8 @@ search.
 - **Options on a result** (decided 2026-12-09): **Alt+Enter** on the highlighted folder or photo,
   or a right-click on it, opens its own actions in the same popover as the pickers below, titled
   with its name: the actions its context menu in the grid offers (a folder: Rename, Flatten folder,
-  Move to Trash; a photo: Rename, Copy, Move to Trash), without the "…". Both draw from one list.
+  Copy path, Show in Files, Move to Trash; a photo or video: Rename, Copy image or Copy video, Copy path, Show in
+  Files, Move to Trash), without the "…". Both draw from one list.
   The popover starts over the card's top-right corner.
 - **Recent photos** are the photo a viewer visit started on and the one it ended on, not those
   stepped past. A photo Kova renames or moves keeps its place; one moved to the Trash drops out;
@@ -565,7 +566,10 @@ is not verified to cover native pinch on those platforms.
 
 ## Image context menu
 
-- Right-click an image or video tile for **Rename…**, **Copy**, and **Move to Trash**. Actions
+- Right-click an image or video tile for **Rename…**, **Copy image** (**Copy video** on a video; the file itself goes on the clipboard),
+  **Copy path**, **Show in Files**,
+  and **Move to Trash**. Copy path puts the full path on the clipboard as text; Show in Files opens
+  the file manager with the file selected. Actions
   apply to the clicked tile, without changing the existing selection. Rename edits the filename
   stem while preserving its extension; it refuses collisions and is undoable using the Rust
   ledger. Move to Trash uses the existing media Trash/Undo path without a confirmation.
@@ -590,8 +594,8 @@ Approved 2026-12-08, including the dialog sizing, copy and Cancel treatment.
 - **New folder…** is in the main menu and the empty gallery's context menu. It creates a direct
   child of the folder open in the breadcrumb. The name starts selected. The main-menu item is
   disabled in the viewer; search keeps its own text-field context menus.
-- Right-click a **folder tile** for **Rename…**, **Flatten folder**, a separator and
-  **Move to Trash…**. These act on that folder, without opening it or operating on a different
+- Right-click a **folder tile** for **Rename…**, **Flatten folder**, **Copy path**,
+  **Show in Files**, a separator and **Move to Trash…**. These act on that folder, without opening it or operating on a different
   selection. Delete and the selection pill trash selected folders too (see Trash a selection).
 - **Rename** changes only the folder's name, preserving its contents. New and renamed names
   cannot contain path separators, parent traversal or control characters. Existing names are

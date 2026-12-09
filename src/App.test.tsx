@@ -2373,6 +2373,11 @@ describe("folder actions", () => {
     vi.mocked(undoFileActions).mockClear();
   });
 
+  it("shows a folder in the file manager from its menu", async () => {
+    await folderMenu("Show in Files");
+    expect(reveal).toHaveBeenCalledWith(data.screenshots);
+  });
+
   async function folderMenu(action: string) {
     const user = renderApp();
     await findHeading("Pictures");
@@ -2560,6 +2565,20 @@ describe("folder actions", () => {
 });
 
 describe("image context menu", () => {
+  it("copies the clicked photo's path and shows it in the file manager", async () => {
+    const user = renderApp();
+    // user-event installs its own clipboard when it is set up, so watch that one.
+    const writeText = vi.spyOn(navigator.clipboard, "writeText");
+    await findHeading("Pictures");
+    fireEvent.contextMenu(await screen.findByRole("button", { name: /^IMG_2\.jpg/ }));
+    await user.click(await screen.findByRole("menuitem", { name: "Copy path" }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith(`${data.pictures}/IMG_2.jpg`));
+    expect(await screen.findByText("Copied path")).toBeInTheDocument();
+
+    fireEvent.contextMenu(await screen.findByRole("button", { name: /^IMG_2\.jpg/ }));
+    await user.click(await screen.findByRole("menuitem", { name: "Show in Files" }));
+    expect(reveal).toHaveBeenCalledWith(`${data.pictures}/IMG_2.jpg`);
+  });
   it("reports clipboard failures", async () => {
     vi.mocked(copyMediaFile).mockRejectedValueOnce({
       code: "internal",
@@ -2568,14 +2587,14 @@ describe("image context menu", () => {
     const user = renderApp();
     await findHeading("Pictures");
     fireEvent.contextMenu(await screen.findByRole("button", { name: /^IMG_2\.jpg/ }));
-    await user.click(await screen.findByRole("menuitem", { name: "Copy" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Copy image" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Clipboard unavailable.");
   });
   it("copies the clicked file to the clipboard", async () => {
     const user = renderApp();
     await findHeading("Pictures");
     fireEvent.contextMenu(await screen.findByRole("button", { name: /^IMG_2\.jpg/ }));
-    await user.click(await screen.findByRole("menuitem", { name: "Copy" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Copy image" }));
     await waitFor(() => expect(copyMediaFile).toHaveBeenCalledWith(`${data.pictures}/IMG_2.jpg`));
     expect(await screen.findByText("Copied “IMG_2.jpg”")).toBeInTheDocument();
   });
@@ -2786,6 +2805,17 @@ describe("videos in the grid", () => {
       expect(screen.queryByRole("button", { name: /^clip\.mp4/ })).not.toBeInTheDocument(),
     );
     expect(screen.getByRole("button", { name: /^beach\.jpg/ })).toBeInTheDocument();
+  });
+
+  it("offers Copy video, Copy path and Show in Files on a video tile", async () => {
+    const user = renderApp();
+    await findHeading("Pictures");
+    fireEvent.contextMenu(await screen.findByRole("button", { name: /^clip\.mp4/ }));
+    await screen.findByRole("menuitem", { name: "Copy video" });
+    expect(screen.queryByRole("menuitem", { name: "Copy image" })).not.toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: "Copy path" })).toBeInTheDocument();
+    await user.click(screen.getByRole("menuitem", { name: "Show in Files" }));
+    expect(reveal).toHaveBeenCalledWith(clip);
   });
 
   it("toggles Play videos on hover in Settings", async () => {
@@ -3235,7 +3265,7 @@ describe("command palette (docs/interaction.md)", () => {
       within(menu)
         .getAllByRole("option")
         .map((option) => option.textContent),
-    ).toEqual(["Rename1", "Flatten folder2", "Move to Trash3"]);
+    ).toEqual(["Rename1", "Flatten folder2", "Copy path3", "Show in Files4", "Move to Trash5"]);
     await user.keyboard("{Enter}");
     await screen.findByRole("dialog", { name: "Rename “Screenshots”" });
   });
@@ -3246,8 +3276,8 @@ describe("command palette (docs/interaction.md)", () => {
     const beach = await within(dialog).findByRole("option", { name: "beach.jpg" });
     await user.pointer({ keys: "[MouseRight]", target: beach });
     const menu = await screen.findByRole("listbox", { name: "beach.jpg" });
-    expect(within(menu).getAllByRole("option")).toHaveLength(3);
-    await user.keyboard("3");
+    expect(within(menu).getAllByRole("option")).toHaveLength(5);
+    await user.keyboard("5");
     await waitFor(() =>
       expect(trashImages).toHaveBeenCalledWith([expect.stringMatching(/beach\.jpg$/)]),
     );

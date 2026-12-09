@@ -35,7 +35,7 @@ export function specialDirs(): Promise<SpecialDirs> {
   return invoke<SpecialDirs>("special_dirs");
 }
 
-/** Show a photo in the system file manager. */
+/** Show a photo, video or folder in the system file manager. */
 export function reveal(path: string): Promise<void> {
   return invoke("reveal", { path });
 }
