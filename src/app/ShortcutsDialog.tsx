@@ -100,10 +100,10 @@ export function ShortcutsDialog() {
         closeLabel="Close keyboard shortcuts"
         instant
       >
-        <header className="shrink-0 pt-4 pr-12 pb-4 pl-4">
+        <header className="shrink-0 pt-4 pr-12 pb-3 pl-4">
           <DialogTitle className="text-[15px]">Keyboard shortcuts</DialogTitle>
         </header>
-        <div className="grid min-h-0 items-start gap-x-8 gap-y-5 overflow-y-auto px-4 pb-5 sm:grid-cols-2">
+        <div className="grid min-h-0 items-start gap-x-8 gap-y-5 overflow-y-auto px-4 pb-4 sm:grid-cols-2">
           {SHORTCUT_GROUPS.map((group) => (
             <section key={group.heading}>
               <h3 className="text-[11px] font-medium tracking-wide text-muted-foreground">
