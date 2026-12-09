@@ -12,10 +12,13 @@ function DialogContent({
   children,
   showCloseButton = true,
   closeLabel = "Close settings",
+  instant = false,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   showCloseButton?: boolean;
   closeLabel?: string;
+  /** Appear in one frame, for dialogs reached from the keyboard and opened repeatedly. */
+  instant?: boolean;
 }) {
   return (
     <DialogPrimitive.Portal>
@@ -25,7 +28,12 @@ function DialogContent({
           backdrop, which keeps the blur on the page and the dialog crisp. */}
       <DialogPrimitive.Overlay
         data-slot="dialog-overlay"
-        className="fixed inset-0 z-50 bg-black/20 backdrop-blur-lg data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0 duration-200 ease-out motion-reduce:animate-none dark:bg-black/50"
+        className={cn(
+          "fixed inset-0 z-50 bg-black/20 backdrop-blur-lg dark:bg-black/50",
+          instant
+            ? ""
+            : "data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0 duration-200 ease-out motion-reduce:animate-none",
+        )}
       >
         <DialogPrimitive.Content
           data-slot="dialog-content"
@@ -33,7 +41,8 @@ function DialogContent({
             // The surface is the app canvas itself, lifted by the scrim, ring and shadow rather
             // than by a lighter fill. `popover` reads as a foreign card, especially in dark mode.
             "fixed top-1/2 left-1/2 z-50 w-[min(90vw,26rem)] -translate-x-1/2 -translate-y-1/2 rounded-lg bg-background text-foreground ring-1 ring-foreground/10 shadow-[0_18px_50px_-12px_rgb(0_0_0/0.35)] outline-none",
-            "data-open:animate-in data-open:zoom-in-95 data-closed:animate-out data-closed:zoom-out-95 duration-200 ease-out motion-reduce:animate-none",
+            !instant &&
+              "data-open:animate-in data-open:zoom-in-95 data-closed:animate-out data-closed:zoom-out-95 duration-200 ease-out motion-reduce:animate-none",
             className,
           )}
           {...props}

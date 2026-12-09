@@ -128,7 +128,9 @@ re-register as the listing changes and their order is not stable.
   opens a modal listing the grid, viewer and video shortcuts, grouped. It layers above the grid,
   the viewer and edit mode, and owns the keyboard while it is open; Escape, the close button or
   Ctrl+/ dismisses it. Settings, the search setup dialog and the command palette take their keys
-  first.
+  first. The header stays fixed while the list scrolls. It appears in one frame, without the
+  entrance zoom and fade other dialogs use, because it is reached from the keyboard and opened
+  repeatedly (decided 2026-12-09).
 
 ## Photo search
 

@@ -96,13 +96,14 @@ export function ShortcutsDialog() {
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogContent
         aria-describedby={undefined}
-        className="max-h-[85vh] w-[min(94vw,44rem)] overflow-y-auto"
+        className="flex max-h-[85vh] w-[min(94vw,44rem)] flex-col overflow-hidden"
         closeLabel="Close keyboard shortcuts"
+        instant
       >
-        <header className="pt-3 pr-12 pl-4">
-          <DialogTitle>Keyboard shortcuts</DialogTitle>
+        <header className="shrink-0 pt-4 pr-12 pb-4 pl-4">
+          <DialogTitle className="text-[15px]">Keyboard shortcuts</DialogTitle>
         </header>
-        <div className="grid items-start gap-x-8 gap-y-5 px-4 pt-4 pb-5 sm:grid-cols-2">
+        <div className="grid min-h-0 items-start gap-x-8 gap-y-5 overflow-y-auto px-4 pb-5 sm:grid-cols-2">
           {SHORTCUT_GROUPS.map((group) => (
             <section key={group.heading}>
               <h3 className="text-[11px] font-medium tracking-wide text-muted-foreground">
