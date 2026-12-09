@@ -1,10 +1,10 @@
 //! Recursive scan of a folder tree for the "All photos" view.
 //!
 //! Directories are handed out to worker threads through a shared stack. Skip rules match
-//! [`crate::scan::scan_folder`] (hidden entries, symlinks, non-regular files, unsupported
-//! extensions) plus folders holding a `.nomedia` file and folders named `node_modules` or
-//! `__pycache__`. The root folder itself is never skipped by name or by `.nomedia`, because the
-//! user opened it explicitly.
+//! [`crate::scan::scan_folder`] (dot-prefixed entries unless `include_hidden`, symlinks,
+//! non-regular files, unsupported extensions) plus folders holding a `.nomedia` file and folders
+//! named `node_modules` or `__pycache__`. The root folder itself is never skipped by name or by
+//! `.nomedia`, because the user opened it explicitly.
 
 use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
@@ -27,6 +27,9 @@ pub struct TreeOptions {
     pub max_images: usize,
     pub max_dirs: usize,
     pub threads: usize,
+    /// Include dot-prefixed files and folders. `.nomedia`, `node_modules` and `__pycache__`
+    /// stay skipped either way.
+    pub include_hidden: bool,
 }
 
 impl Default for TreeOptions {
@@ -39,6 +42,7 @@ impl Default for TreeOptions {
             max_images: 200_000,
             max_dirs: 50_000,
             threads,
+            include_hidden: false,
         }
     }
 }
@@ -229,7 +233,8 @@ fn worker(shared: &Shared<'_>) -> Vec<TreeImage> {
             }
         };
 
-        let (images, subdirs) = read_one_dir(&shared.skipped, &path, id);
+        let (images, subdirs) =
+            read_one_dir(&shared.skipped, &path, id, shared.options.include_hidden);
 
         let mut stop = false;
         let reserved = reserve_images(shared, images.len());
@@ -283,13 +288,21 @@ fn reserve_images(shared: &Shared<'_>, wanted: usize) -> usize {
 
 type SubDirs = Vec<(String, PathBuf)>;
 
-pub(crate) fn skipped_dir_name(name: &str) -> bool {
-    name.starts_with('.') || name == "node_modules" || name == "__pycache__"
+/// A directory name no walk visits: `node_modules`, `__pycache__`, and (unless hidden entries
+/// are shown) any dot-prefixed name.
+pub(crate) fn skipped_dir_name(name: &str, include_hidden: bool) -> bool {
+    (!include_hidden && name.starts_with('.')) || name == "node_modules" || name == "__pycache__"
 }
 
 /// Read one directory: the supported images it holds and the subdirectories worth visiting.
-/// A folder holding `.nomedia` yields nothing, and its subtree is not visited.
-fn read_one_dir(skipped: &AtomicUsize, path: &Path, id: u32) -> (Vec<TreeImage>, SubDirs) {
+/// A folder holding `.nomedia` yields nothing, and its subtree is not visited, whether or not
+/// hidden entries are shown.
+fn read_one_dir(
+    skipped: &AtomicUsize,
+    path: &Path,
+    id: u32,
+    include_hidden: bool,
+) -> (Vec<TreeImage>, SubDirs) {
     let is_root = id == 0;
     let Ok(entries) = fs::read_dir(path) else {
         if !is_root {
@@ -321,11 +334,13 @@ fn read_one_dir(skipped: &AtomicUsize, path: &Path, id: u32) -> (Vec<TreeImage>,
             if !is_root && file_type.is_file() && name == NOMEDIA {
                 return (Vec::new(), Vec::new());
             }
-            continue;
+            if !include_hidden {
+                continue;
+            }
         }
 
         if file_type.is_dir() {
-            if !skipped_dir_name(name) {
+            if !skipped_dir_name(name, include_hidden) {
                 subdirs.push((name.to_owned(), entry.path()));
             }
             continue;
@@ -468,13 +483,15 @@ pub fn apply_changes(
     options: &TreeOptions,
 ) -> TreeDelta {
     let mut ids: HashMap<String, u32> = listing.dirs.iter().cloned().zip(0u32..).collect();
-    let (deep, shallow) = classify_changes(&listing.root, &ids, changed_paths);
+    let (deep, shallow) =
+        classify_changes(&listing.root, &ids, changed_paths, options.include_hidden);
 
     let mut rescan = Rescan {
         root: &listing.root,
         dirs: &mut listing.dirs,
         ids: &mut ids,
         max_dirs: options.max_dirs,
+        include_hidden: options.include_hidden,
         visited: HashSet::new(),
         found: Vec::new(),
         skipped: AtomicUsize::new(0),
@@ -482,7 +499,7 @@ pub fn apply_changes(
         delta_dirs: Vec::new(),
     };
     for rel in &deep {
-        if dir_is_visible(rescan.root, rel) {
+        if dir_is_visible(rescan.root, rel, options.include_hidden) {
             rescan.walk(rel.clone());
         }
     }
@@ -603,6 +620,7 @@ fn classify_changes(
     root: &Path,
     ids: &HashMap<String, u32>,
     changed_paths: &[PathBuf],
+    include_hidden: bool,
 ) -> (HashSet<String>, HashSet<String>) {
     let mut deep = HashSet::new();
     let mut shallow = HashSet::new();
@@ -621,7 +639,7 @@ fn classify_changes(
         };
         if parent
             .split('/')
-            .any(|part| !part.is_empty() && skipped_dir_name(part))
+            .any(|part| !part.is_empty() && skipped_dir_name(part, include_hidden))
         {
             continue;
         }
@@ -629,7 +647,7 @@ fn classify_changes(
             deep.insert(parent.to_owned());
             continue;
         }
-        if name.starts_with('.') {
+        if !include_hidden && name.starts_with('.') {
             continue;
         }
         let rel = join_rel(parent, name);
@@ -642,7 +660,7 @@ fn classify_changes(
     }
     // A parent that is gone, hidden or not yet known is handled as a whole subtree.
     shallow.retain(|rel| {
-        let alone = ids.contains_key(rel) && dir_is_visible(root, rel);
+        let alone = ids.contains_key(rel) && dir_is_visible(root, rel, include_hidden);
         if !alone {
             deep.insert(rel.clone());
         }
@@ -679,14 +697,14 @@ fn has_ancestor_in(set: &HashSet<String>, mut rel: &str) -> bool {
 }
 
 /// Whether a scan of the tree would visit `rel` and list its images.
-fn dir_is_visible(root: &Path, rel: &str) -> bool {
+fn dir_is_visible(root: &Path, rel: &str, include_hidden: bool) -> bool {
     let mut path = root.to_path_buf();
     if rel.is_empty() {
         return path.is_dir();
     }
     rel.split('/').all(|part| {
         path.push(part);
-        !skipped_dir_name(part)
+        !skipped_dir_name(part, include_hidden)
             && fs::symlink_metadata(&path).is_ok_and(|metadata| metadata.is_dir())
             && !fs::symlink_metadata(path.join(NOMEDIA)).is_ok_and(|metadata| metadata.is_file())
     })
@@ -698,6 +716,7 @@ struct Rescan<'a> {
     dirs: &'a mut Vec<String>,
     ids: &'a mut HashMap<String, u32>,
     max_dirs: usize,
+    include_hidden: bool,
     visited: HashSet<String>,
     found: Vec<TreeImage>,
     skipped: AtomicUsize,
@@ -727,7 +746,7 @@ impl Rescan<'_> {
         } else {
             self.root.join(rel)
         };
-        let (mut images, subdirs) = read_one_dir(&self.skipped, &path, id);
+        let (mut images, subdirs) = read_one_dir(&self.skipped, &path, id, self.include_hidden);
         self.found.append(&mut images);
         subdirs
             .into_iter()
@@ -844,6 +863,79 @@ mod tests {
         let mut names = relative_names(&listing);
         names.sort();
         assert_eq!(names, ["keep.jpg", "ok/z.jpg"]);
+    }
+
+    #[test]
+    fn showing_hidden_walks_dot_names_but_keeps_the_other_skips() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let root = temp.path();
+        touch(root, "keep.jpg");
+        touch(root, ".hidden.jpg");
+        touch(root, ".hidden-dir/x.jpg");
+        touch(root, ".git/objects/pack.jpg");
+        touch(root, "node_modules/x.jpg");
+        touch(root, "__pycache__/x.jpg");
+        touch(root, "private/x.jpg");
+        touch(root, "private/.nomedia");
+        touch(root, "private/inner/y.jpg");
+
+        let listing = scan(
+            root,
+            &TreeOptions {
+                include_hidden: true,
+                ..TreeOptions::default()
+            },
+        );
+        let mut names = relative_names(&listing);
+        names.sort();
+        assert_eq!(
+            names,
+            [
+                ".git/objects/pack.jpg",
+                ".hidden-dir/x.jpg",
+                ".hidden.jpg",
+                "keep.jpg"
+            ]
+        );
+    }
+
+    #[test]
+    fn live_updates_see_hidden_files_when_enabled() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        touch(temp.path(), "a.jpg");
+        touch(temp.path(), ".keep/b.jpg");
+        let options = TreeOptions {
+            include_hidden: true,
+            ..TreeOptions::default()
+        };
+        let mut listing = scan(temp.path(), &options);
+        sort_tree(&mut listing, by_name_grouped());
+        let root = listing.root.clone();
+
+        touch(&root, ".keep/c.jpg");
+        let delta = apply_changes(
+            &mut listing,
+            by_name_grouped(),
+            &[root.join(".keep/c.jpg")],
+            &options,
+        );
+
+        assert_eq!(delta.rows(), 1);
+        let names = relative_names(&listing);
+        assert!(names.contains(&".keep/c.jpg".to_owned()));
+        // A hidden path is ignored while hidden entries are off.
+        let mut off = scan(&root, &TreeOptions::default());
+        sort_tree(&mut off, by_name_grouped());
+        touch(&root, ".keep/d.jpg");
+        assert!(
+            apply_changes(
+                &mut off,
+                by_name_grouped(),
+                &[root.join(".keep/d.jpg")],
+                &TreeOptions::default()
+            )
+            .is_empty()
+        );
     }
 
     #[test]

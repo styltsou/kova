@@ -147,7 +147,8 @@ export async function trashSelection(request: TrashRequest): Promise<void> {
   }
   void refreshListings();
 
-  const undo = tokens.length > 0 ? { actionLabel: "Undo", action: () => void undoLastAction() } : {};
+  const undo =
+    tokens.length > 0 ? { actionLabel: "Undo", action: () => void undoLastAction() } : {};
   if (failures.length > 0) {
     const done = moved ? `Moved ${moved} to Trash. ` : "";
     const failedCount = request.photos.length + request.folders.length - photosMoved - foldersMoved;
@@ -209,7 +210,7 @@ export async function trashPhotos(paths: string[]): Promise<TrashOutcome> {
  * The refresh after the move replaces this with what Rust reads.
  */
 function addToFolderCard(folder: string, entry: FileEntry) {
-  const key = queryKeys.folderSummary(folder);
+  const key = queryKeys.folderSummary(folder, useUIStore.getState().showHidden);
   void queryClient.cancelQueries({ queryKey: key });
   queryClient.setQueryData<FolderSummary>(key, (summary) => {
     if (!summary) return summary;

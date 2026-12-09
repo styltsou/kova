@@ -76,6 +76,7 @@ fn walk(root: &Path) -> Result<(), String> {
             max_images: usize::MAX,
             max_dirs: usize::MAX,
             threads,
+            include_hidden: false,
         };
         let started = Instant::now();
         let mut listing = scan_tree(root, &options, &AtomicBool::new(false), &|_| {})

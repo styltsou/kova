@@ -9,6 +9,7 @@ interface CachedListing {
   state: TreeState;
   sort: SortOptions;
   groupByFolder: boolean;
+  showHidden: boolean;
 }
 
 /** Last finished listing per requested path, least recently used first. */
@@ -130,11 +131,12 @@ export function useTreeListing(
   path: string | null,
   sort: SortOptions,
   groupByFolder: boolean,
+  showHidden: boolean,
   enabled: boolean,
 ): TreeState {
   const [store] = useState(() => new TreeStore());
-  const wanted = useRef({ sort, groupByFolder });
-  wanted.current = { sort, groupByFolder };
+  const wanted = useRef({ sort, groupByFolder, showHidden });
+  wanted.current = { sort, groupByFolder, showHidden };
 
   const { key, direction } = sort;
   useEffect(() => {
@@ -148,7 +150,8 @@ export function useTreeListing(
       cached &&
       cached.sort.key === wanted.current.sort.key &&
       cached.sort.direction === wanted.current.sort.direction &&
-      cached.groupByFolder === wanted.current.groupByFolder
+      cached.groupByFolder === wanted.current.groupByFolder &&
+      cached.showHidden === wanted.current.showHidden
         ? cached.state
         : null;
     const epoch = store.reset(reusable);
@@ -174,7 +177,9 @@ export function useTreeListing(
     };
     resyncs.set(store, resync);
 
-    openTree(path, applied.sort, applied.groupByFolder, (message) => store.push(epoch, message))
+    openTree(path, applied.sort, applied.groupByFolder, applied.showHidden, (message) =>
+      store.push(epoch, message),
+    )
       .then((result) => {
         if (closed) {
           void closeTree(result.session).catch(() => undefined);
@@ -193,11 +198,16 @@ export function useTreeListing(
       resyncs.delete(store);
       const last = store.settled();
       if (last.status === "ready" && last.entries.length > 0) {
-        remember(path, { state: last, sort: applied.sort, groupByFolder: applied.groupByFolder });
+        remember(path, {
+          state: last,
+          sort: applied.sort,
+          groupByFolder: applied.groupByFolder,
+          showHidden: applied.showHidden,
+        });
       }
       if (session !== null) void closeTree(session).catch(() => undefined);
     };
-  }, [store, path, enabled]);
+  }, [store, path, enabled, showHidden]);
 
   useEffect(() => {
     resyncs.get(store)?.();

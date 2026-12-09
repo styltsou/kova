@@ -1,9 +1,10 @@
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use gallery_core::{
     FolderWatcher, MediaService, MetadataCache, RecoveryLedger, SortOptions, ThumbnailService,
-    scan_folder,
+    scan_folder_with,
 };
 use tauri::AppHandle;
 
@@ -24,6 +25,8 @@ pub struct AppState {
     /// The private loopback server that streams video; started on first use.
     pub video: VideoServer,
     active_sort: Arc<Mutex<SortOptions>>,
+    /// Whether the active folder listing includes dot-prefixed entries.
+    active_include_hidden: Arc<AtomicBool>,
     active_path: Arc<Mutex<Option<PathBuf>>>,
     watcher: Mutex<Option<FolderWatcher>>,
     /// The file or folder Kova was started with, handed to the frontend once.
@@ -46,6 +49,7 @@ impl AppState {
             tree: TreeSessions::default(),
             video: VideoServer::new(),
             active_sort: Arc::new(Mutex::new(SortOptions::default())),
+            active_include_hidden: Arc::new(AtomicBool::new(false)),
             active_path: Arc::new(Mutex::new(None)),
             watcher: Mutex::new(None),
             launch: Mutex::new(
@@ -64,6 +68,12 @@ impl AppState {
         if let Ok(mut active) = self.active_sort.lock() {
             *active = sort;
         }
+    }
+
+    /// Remember whether the active folder listing includes hidden entries, for the watcher.
+    pub fn set_include_hidden(&self, include_hidden: bool) {
+        self.active_include_hidden
+            .store(include_hidden, Ordering::Relaxed);
     }
 
     /// Drop the folder watcher, if any.
@@ -87,6 +97,7 @@ impl AppState {
 
         let active_path = Arc::clone(&self.active_path);
         let active_sort = Arc::clone(&self.active_sort);
+        let active_include_hidden = Arc::clone(&self.active_include_hidden);
         let watched_path = path.clone();
 
         let watcher = FolderWatcher::new(&path, move || {
@@ -99,8 +110,9 @@ impl AppState {
             }
 
             let sort = active_sort.lock().map(|sort| *sort).unwrap_or_default();
+            let include_hidden = active_include_hidden.load(Ordering::Relaxed);
 
-            let result = scan_folder(&watched_path, sort)
+            let result = scan_folder_with(&watched_path, sort, include_hidden)
                 .map_err(ApiError::from)
                 .and_then(|listing| FolderListingDto::from_core(listing).map_err(ApiError::from));
             match result {

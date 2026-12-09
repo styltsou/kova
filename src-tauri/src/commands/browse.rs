@@ -3,7 +3,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use gallery_core::{scan_folder, special_dirs as core_special_dirs, summarize_folder};
+use gallery_core::{scan_folder_with, special_dirs as core_special_dirs, summarize_folder_with};
 use tauri::ipc::Channel;
 use tauri::{AppHandle, State};
 
@@ -26,9 +26,9 @@ pub fn special_dirs() -> SpecialDirsDto {
 /// Count the direct subfolders and photos of one folder and pick the files its card in the grid
 /// previews (its own, or for a folder with no media of its own, the first ones below it).
 #[tauri::command]
-pub async fn folder_summary(path: String) -> ApiResult<FolderSummaryDto> {
+pub async fn folder_summary(path: String, include_hidden: bool) -> ApiResult<FolderSummaryDto> {
     let folder = PathBuf::from(path);
-    tauri::async_runtime::spawn_blocking(move || summarize_folder(&folder))
+    tauri::async_runtime::spawn_blocking(move || summarize_folder_with(&folder, include_hidden))
         .await
         .map_err(|_| internal("folder summary task failed"))?
         .map(FolderSummaryDto::from)
@@ -42,6 +42,7 @@ pub async fn list_folder(
     state: State<'_, AppState>,
     path: String,
     sort: Option<SortOptionsDto>,
+    include_hidden: bool,
 ) -> ApiResult<FolderListingDto> {
     let sort = sort.unwrap_or_default().to_core().map_err(ApiError::from)?;
     let folder = PathBuf::from(path);
@@ -49,12 +50,15 @@ pub async fn list_folder(
     state.tree.close_all();
     let newest_tree = state.tree.newest();
 
-    let listing = tauri::async_runtime::spawn_blocking(move || scan_folder(&folder, sort))
-        .await
-        .map_err(|_| internal("folder scan task failed"))?
-        .map_err(ApiError::from)?;
+    let listing = tauri::async_runtime::spawn_blocking(move || {
+        scan_folder_with(&folder, sort, include_hidden)
+    })
+    .await
+    .map_err(|_| internal("folder scan task failed"))?
+    .map_err(ApiError::from)?;
 
     state.set_sort(sort);
+    state.set_include_hidden(include_hidden);
     let watched = listing.path.clone();
     let dto = FolderListingDto::from_core(listing).map_err(ApiError::from)?;
     // A tree opened while this folder was being scanned owns the view now.
@@ -74,6 +78,7 @@ pub async fn open_tree(
     path: String,
     sort: SortOptionsDto,
     group_by_folder: bool,
+    include_hidden: bool,
     on_event: Channel<TreeMessageDto>,
 ) -> ApiResult<OpenTreeResultDto> {
     let sort = sort.to_tree(group_by_folder).map_err(ApiError::from)?;
@@ -85,10 +90,12 @@ pub async fn open_tree(
     .map_err(|_| internal("open tree task failed"))?
     .map_err(ApiError::from)?;
 
-    let session = TreeSession::new(id, root, sort, on_event).with_details(
-        state.metadata.clone(),
-        Arc::new(move |completed, total| events::metadata_progress(&app, completed, total)),
-    );
+    let session = TreeSession::new(id, root, sort, on_event)
+        .with_hidden(include_hidden)
+        .with_details(
+            state.metadata.clone(),
+            Arc::new(move |completed, total| events::metadata_progress(&app, completed, total)),
+        );
     if state.tree.install(session.clone()) {
         state.unwatch();
         session.start();

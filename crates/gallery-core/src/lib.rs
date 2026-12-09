@@ -45,7 +45,10 @@ pub use save::{
     Faults, RotateResult, SaveMode, SaveOutcome, SaveRequest, Stage, revert_replace, rotate_images,
     save as save_edit, save_with_faults,
 };
-pub use scan::{initial_folder, scan_folder, special_dirs, summarize_folder};
+pub use scan::{
+    initial_folder, scan_folder, scan_folder_with, special_dirs, summarize_folder,
+    summarize_folder_with,
+};
 pub use thumbs::{THUMB_BUCKETS, Thumbnail, ThumbnailConfig, ThumbnailService};
 pub use trash::{TrashReceipt, restore as restore_trashed, trash_image};
 pub use tree::{

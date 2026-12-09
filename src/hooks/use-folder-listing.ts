@@ -21,15 +21,15 @@ export function useSpecialDirs() {
  * cached listing in place so sorting never happens twice. While a sort change is in
  * flight the previous listing stays visible, but a folder change shows a fresh load.
  */
-export function useFolderListing(path: string | null, sort: SortOptions) {
+export function useFolderListing(path: string | null, sort: SortOptions, showHidden: boolean) {
   const queryClient = useQueryClient();
   const [watchError, setWatchError] = useState<ApiError | null>(null);
   const canonicalPath = path;
   const { key: sortKey, direction: sortDirection } = sort;
 
   const query = useQuery({
-    queryKey: queryKeys.folder(path, sort),
-    queryFn: () => listFolder(path as string, sort),
+    queryKey: queryKeys.folder(path, sort, showHidden),
+    queryFn: () => listFolder(path as string, sort, showHidden),
     enabled: path !== null,
     // Keep the current tiles visible while a sort re-queries, but never show another
     // folder's contents under the new folder's title.
@@ -53,7 +53,7 @@ export function useFolderListing(path: string | null, sort: SortOptions) {
           if (event.payload.path !== canonicalPath) return;
           setWatchError(null);
           queryClient.setQueryData<FolderListing>(
-            queryKeys.folder(canonicalPath, { key: sortKey, direction: sortDirection }),
+            queryKeys.folder(canonicalPath, { key: sortKey, direction: sortDirection }, showHidden),
             event.payload,
           );
           void queryClient.invalidateQueries({
@@ -78,7 +78,7 @@ export function useFolderListing(path: string | null, sort: SortOptions) {
       cancelled = true;
       for (const stop of unlisten) stop();
     };
-  }, [canonicalPath, sortKey, sortDirection, queryClient]);
+  }, [canonicalPath, sortKey, sortDirection, showHidden, queryClient]);
 
   return { ...query, watchError };
 }

@@ -1,11 +1,12 @@
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { folderSummary } from "@/lib/bindings";
 import { queryKeys } from "@/lib/query-keys";
+import { useUIStore } from "@/stores/ui-store";
 
-function folderSummaryQuery(path: string) {
+function folderSummaryQuery(path: string, showHidden: boolean) {
   return {
-    queryKey: queryKeys.folderSummary(path),
-    queryFn: () => folderSummary(path),
+    queryKey: queryKeys.folderSummary(path, showHidden),
+    queryFn: () => folderSummary(path, showHidden),
     staleTime: 30_000,
     retry: false,
     // Changes made outside Kova inside a subfolder reach no watcher; coming back to the window
@@ -21,7 +22,8 @@ function folderSummaryQuery(path: string) {
  * the card without counts or previews.
  */
 export function useFolderSummary(path: string) {
-  return useQuery(folderSummaryQuery(path));
+  const showHidden = useUIStore((state) => state.showHidden);
+  return useQuery(folderSummaryQuery(path, showHidden));
 }
 
 /**
@@ -29,8 +31,9 @@ export function useFolderSummary(path: string) {
  * second request). Cards still loading contribute nothing until their summary arrives.
  */
 export function useFolderPreviewPaths(folderPaths: string[]): string[] {
+  const showHidden = useUIStore((state) => state.showHidden);
   return useQueries({
-    queries: folderPaths.map(folderSummaryQuery),
+    queries: folderPaths.map((path) => folderSummaryQuery(path, showHidden)),
     combine: (results) =>
       results.flatMap((result) => result.data?.previews.map((preview) => preview.path) ?? []),
   });

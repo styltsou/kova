@@ -87,6 +87,8 @@ export interface UIState {
   recentPhotos: FileEntry[];
   /** Show videos in folders and All photos. */
   showVideos: boolean;
+  /** Include dot-prefixed files and folders in folders and All photos. */
+  showHidden: boolean;
   /** Play a muted preview when the pointer rests on a video tile. */
   playVideosOnHover: boolean;
   /** The viewer's volume, 0..1. Previews are always muted. */
@@ -96,6 +98,7 @@ export interface UIState {
   /** Set by a hover preview when its tile is clicked, read and cleared by the viewer. Transient. */
   videoResume: { path: string; timeMs: number } | null;
   setShowVideos: (show: boolean) => void;
+  setShowHidden: (show: boolean) => void;
   setPlayVideosOnHover: (play: boolean) => void;
   setVideoVolume: (volume: number) => void;
   setVideoMuted: (muted: boolean) => void;
@@ -187,6 +190,7 @@ export const INITIAL_UI_STATE = {
   recentFolders: [] as string[],
   recentPhotos: [] as FileEntry[],
   showVideos: true,
+  showHidden: false,
   playVideosOnHover: true,
   videoVolume: 1,
   videoMuted: false,
@@ -210,6 +214,7 @@ export const useUIStore = create<UIState>()(
     (set) => ({
       ...INITIAL_UI_STATE,
       setShowVideos: (showVideos) => set({ showVideos }),
+      setShowHidden: (showHidden) => set({ showHidden }),
       setPlayVideosOnHover: (playVideosOnHover) => set({ playVideosOnHover }),
       setViewerBackdrop: (viewerBackdrop) => set({ viewerBackdrop }),
       setVideoVolume: (volume) =>
@@ -472,6 +477,7 @@ export const useUIStore = create<UIState>()(
         recentFolders: state.recentFolders,
         recentPhotos: state.recentPhotos,
         showVideos: state.showVideos,
+        showHidden: state.showHidden,
         playVideosOnHover: state.playVideosOnHover,
         videoVolume: state.videoVolume,
         videoMuted: state.videoMuted,

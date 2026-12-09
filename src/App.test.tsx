@@ -431,7 +431,11 @@ describe("application shell", () => {
     expect(await screen.findByText("1 photo")).toBeInTheDocument();
     expect(screen.queryByRole("contentinfo")).not.toBeInTheDocument();
 
-    expect(listFolder).toHaveBeenCalledWith(data.pictures, { key: "name", direction: "asc" });
+    expect(listFolder).toHaveBeenCalledWith(
+      data.pictures,
+      { key: "name", direction: "asc" },
+      false,
+    );
   });
 
   it("navigates into a folder, updates the breadcrumb, and goes back", async () => {
@@ -532,10 +536,14 @@ describe("application shell", () => {
     await user.click(await screen.findByRole("menuitemradio", { name: /^File size/ }));
 
     await waitFor(() => {
-      expect(listFolder).toHaveBeenLastCalledWith(data.pictures, {
-        key: "size",
-        direction: "desc",
-      });
+      expect(listFolder).toHaveBeenLastCalledWith(
+        data.pictures,
+        {
+          key: "size",
+          direction: "desc",
+        },
+        false,
+      );
     });
 
     const names = await screen.findAllByRole("button", { name: /^(IMG_|beach)/ });
@@ -560,6 +568,28 @@ describe("application shell", () => {
 
     await user.click(screen.getByRole("button", { name: "Main menu" }));
     expect(await screen.findByRole("menuitemcheckbox", { name: /^Masonry layout/ })).toBeChecked();
+  });
+
+  it("toggles hidden entries from the main menu, persists it, and lists the folder again", async () => {
+    const user = renderApp();
+    await findHeading("Pictures");
+    const calls = vi.mocked(listFolder).mock.calls.length;
+
+    await user.click(screen.getByRole("button", { name: "Main menu" }));
+    const hidden = await screen.findByRole("menuitemcheckbox", { name: /^Show hidden folders/ });
+    expect(hidden).not.toBeChecked();
+    await user.click(hidden);
+
+    await waitFor(() => expect(useUIStore.getState().showHidden).toBe(true));
+    expect(localStorage.getItem("kova-ui")).toContain('"showHidden":true');
+    await waitFor(() =>
+      expect(listFolder).toHaveBeenLastCalledWith(
+        data.pictures,
+        { key: "name", direction: "asc" },
+        true,
+      ),
+    );
+    expect(vi.mocked(listFolder).mock.calls.length).toBeGreaterThan(calls);
   });
 
   it("toggles layout in both directions with Ctrl+2 and persists it", async () => {
@@ -1111,10 +1141,14 @@ describe("application shell", () => {
     expect(screen.getByText("This location no longer exists.")).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Try again" }));
-    expect(listFolder).toHaveBeenCalledWith("/home/user/Gone", {
-      key: "name",
-      direction: "asc",
-    });
+    expect(listFolder).toHaveBeenCalledWith(
+      "/home/user/Gone",
+      {
+        key: "name",
+        direction: "asc",
+      },
+      false,
+    );
   });
 });
 
@@ -2036,7 +2070,7 @@ describe("editing", () => {
     const { user } = await openEditor();
     await user.keyboard("v");
     // The re-read after saving finds the new file beside the original.
-    const listing = await listFolder(data.pictures, { key: "name", direction: "asc" });
+    const listing = await listFolder(data.pictures, { key: "name", direction: "asc" }, false);
     const original = listing.images.find((image) => image.path === img2)!;
     const copy = {
       ...original,
@@ -2854,7 +2888,7 @@ describe("all photos", () => {
   /** Answer `open_tree` with one finished listing: `root` gets the photos, others are empty. */
   function mockTree(dirs: string[], rows: TreeRow[], skippedDirs = 0) {
     let session = 0;
-    vi.mocked(openTree).mockImplementation(async (path, _sort, _grouped, send) => {
+    vi.mocked(openTree).mockImplementation(async (path, _sort, _grouped, _hidden, send) => {
       session += 1;
       const found = path === data.pictures ? rows : [];
       const base = { session, generation: 1 };

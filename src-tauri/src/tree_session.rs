@@ -52,6 +52,7 @@ pub struct TreeSession {
     generation: Arc<AtomicU32>,
     watcher: Arc<Mutex<Option<TreeWatcher>>>,
     cache: Option<Arc<MetadataCache>>,
+    include_hidden: bool,
     date_progress: DateProgress,
     /// True while a thread is reading missing dates. Only changed under the listing lock.
     reading_dates: Arc<AtomicBool>,
@@ -80,8 +81,23 @@ impl TreeSession {
             generation: Arc::new(AtomicU32::new(1)),
             watcher: Arc::new(Mutex::new(None)),
             cache: None,
+            include_hidden: false,
             date_progress: Arc::new(|_, _| {}),
             reading_dates: Arc::new(AtomicBool::new(false)),
+        }
+    }
+
+    /// Include dot-prefixed files and folders in the tree, as the frontend asked.
+    pub fn with_hidden(mut self, include_hidden: bool) -> Self {
+        self.include_hidden = include_hidden;
+        self
+    }
+
+    /// The scan and live-update rules this session uses.
+    fn options(&self) -> TreeOptions {
+        TreeOptions {
+            include_hidden: self.include_hidden,
+            ..TreeOptions::default()
         }
     }
 
@@ -146,12 +162,11 @@ impl TreeSession {
                 images: progress.images,
             });
         };
-        let mut scanned =
-            match scan_tree(&self.root, &TreeOptions::default(), &self.cancel, &progress) {
-                Ok(listing) => listing,
-                Err(CoreError::Cancelled) => return,
-                Err(error) => return self.fail(ApiError::from(error)),
-            };
+        let mut scanned = match scan_tree(&self.root, &self.options(), &self.cancel, &progress) {
+            Ok(listing) => listing,
+            Err(CoreError::Cancelled) => return,
+            Err(error) => return self.fail(ApiError::from(error)),
+        };
         self.fill_cached_dates(&mut scanned);
         let Some(wanted) = self.sort.lock().ok().map(|sort| sort.wanted) else {
             return;
@@ -245,7 +260,7 @@ impl TreeSession {
         if self.cancelled() {
             return;
         }
-        let delta = apply_changes(&mut listing, applied, paths, &TreeOptions::default());
+        let delta = apply_changes(&mut listing, applied, paths, &self.options());
         if delta.rows() > MAX_DELTA_ROWS {
             self.generation.fetch_add(1, Ordering::Relaxed);
             if !self.fill_cached_dates(&mut listing).1.is_empty() && by_date(applied) {

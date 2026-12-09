@@ -237,7 +237,7 @@ describe("useTreeListing", () => {
     vi.mocked(openTree).mockReset();
     vi.mocked(setTreeSort).mockReset().mockResolvedValue();
     vi.mocked(closeTree).mockReset().mockResolvedValue();
-    vi.mocked(openTree).mockImplementation((_p, _s, _g, onMessage) => {
+    vi.mocked(openTree).mockImplementation((_p, _s, _g, _h, onMessage) => {
       send = onMessage;
       return Promise.resolve({ root: ROOT, session: 1 });
     });
@@ -247,7 +247,7 @@ describe("useTreeListing", () => {
 
   it("opens, batches messages, re-sorts on sort change and closes", async () => {
     const { result, rerender, unmount } = renderHook(
-      ({ s, g }) => useTreeListing("/pics", s, g, true),
+      ({ s, g }) => useTreeListing("/pics", s, g, false, true),
       { initialProps: { s: sort as typeof sort | { key: "size"; direction: "asc" }, g: true } },
     );
     await flushFrame();
@@ -271,7 +271,7 @@ describe("useTreeListing", () => {
   });
 
   it("shows the last finished listing on return while the new scan runs", async () => {
-    const first = renderHook(() => useTreeListing("/pics", sort, true, true));
+    const first = renderHook(() => useTreeListing("/pics", sort, true, false, true));
     await flushFrame();
     act(() => {
       send(begin());
@@ -281,7 +281,7 @@ describe("useTreeListing", () => {
     await flushFrame();
     first.unmount();
 
-    const second = renderHook(() => useTreeListing("/pics", sort, true, true));
+    const second = renderHook(() => useTreeListing("/pics", sort, true, false, true));
     await flushFrame();
     expect(second.result.current.status).toBe("scanning");
     expect(second.result.current.entries).toHaveLength(1);

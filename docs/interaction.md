@@ -4,7 +4,7 @@ These behaviours were **decided by the human** while using the app. They are pro
 decisions, not implementation details. Do not change them without explicit approval, and when
 one does change, update this file and the tests listed beside it in the same change.
 
-Last updated: 2026-12-09 (keyboard shortcuts modal).
+Last updated: 2026-12-09 (hidden folders toggle).
 
 ## Opening and selecting (grid)
 
@@ -322,6 +322,22 @@ this file still say All photos.
   same distance from the top of the view. In All photos, Masonry reads every photo's dimensions in the
   background (1,000 at a time).
 
+## Hidden folders
+
+Added 2026-12-09. **Show hidden folders** is an app-wide browsing toggle, not a per-folder
+setting. It is a checkbox in the main menu (below **Masonry layout**) and in the empty gallery's
+context menu (beside **Flat view** and **Masonry layout**), and it is persisted with the other
+view settings. It applies to the folder view and the flat (All photos) tree at once, including
+live watcher updates, and folder cards recount and repreview with their hidden entries while it is
+on.
+
+- On, Kova lists dot-prefixed folders and dot-prefixed files, in the open folder and in every
+  folder below it. Off (the default), they are left out as before.
+- `.nomedia` still hides the folder that holds it, `node_modules` and `__pycache__` are still
+  skipped, and symlinks are still never followed.
+- Photo search indexing is unchanged: searchable folders never index hidden files or folders,
+  whatever this toggle shows. See the search skip rules under Folder cards.
+
 ## Grid zoom
 
 Ctrl+scroll and trackpad pinch (the page must not scroll), Ctrl `+` / `-`, Ctrl `0`
@@ -487,8 +503,9 @@ is not verified to cover native pinch on those platforms.
   shows the first photos below it instead (changed 2026-12-07): the first ones All photos would
   show for that folder with its defaults (name order, grouped by folder), that is depth first,
   each folder's own photos before its subfolders', possibly from several folders; videos only if
-  no photos turn up. The search skips what All photos skips (hidden, symlinked, `node_modules`,
-  `__pycache__` and `.nomedia` folders) and reads at most 256 folders. The counts stay direct, so
+  no photos turn up. The nested search skips what Flat view skips (symlinked, `node_modules`,
+  `__pycache__` and `.nomedia` folders, plus hidden entries unless **Show hidden folders** is on)
+  and reads at most 256 folders. The counts stay direct, so
   a folder holding only folders still reads "3 folders", and one holding nothing is an empty
   folder. If a preview's file has gone (changed outside Kova), its print drops out and the card
   asks for its summary once more, so the next photo takes its place. Cards also refresh when the
@@ -666,8 +683,8 @@ Approved 2026-12-09.
 
 Approved 2026-12-08, including the dialog sizing, copy and Cancel treatment.
 
-- The empty gallery's context menu also carries the **Flat view** and **Masonry layout**
-  checkboxes, the same as the main menu, with their shortcuts, so they are to hand
+- The empty gallery's context menu also carries the **Flat view**, **Masonry layout** and **Show
+  hidden folders** checkboxes, the same as the main menu, with their shortcuts, so they are to hand
   where the photos are (decided 2026-12-09).
 - **New folder…** is in the main menu and the empty gallery's context menu. It creates a direct
   child of the folder open in the breadcrumb. The name starts selected. The main-menu item is

@@ -70,8 +70,18 @@ pub fn canonicalize_file(path: &Path) -> CoreResult<PathBuf> {
     Ok(canonical)
 }
 
-/// Scan only the direct children of `path`. Symlinks and hidden entries are skipped in P0.
+/// Scan only the direct children of `path`. Symlinks and hidden entries are skipped.
 pub fn scan_folder(path: &Path, sort: SortOptions) -> CoreResult<FolderListing> {
+    scan_folder_with(path, sort, false)
+}
+
+/// Scan only the direct children of `path`, optionally including dot-prefixed files and folders.
+/// Symlinks stay skipped either way.
+pub fn scan_folder_with(
+    path: &Path,
+    sort: SortOptions,
+    include_hidden: bool,
+) -> CoreResult<FolderListing> {
     let canonical = canonicalize_directory(path)?;
     let entries = fs::read_dir(&canonical)?;
 
@@ -92,7 +102,7 @@ pub fn scan_folder(path: &Path, sort: SortOptions) -> CoreResult<FolderListing> 
         }
 
         let name = entry.file_name().to_string_lossy().into_owned();
-        if name.starts_with('.') {
+        if !include_hidden && name.starts_with('.') {
             continue;
         }
 
@@ -149,6 +159,11 @@ pub fn scan_folder(path: &Path, sort: SortOptions) -> CoreResult<FolderListing> 
 /// Picking previews costs no extra directory read: the first names in natural order are kept
 /// while counting, and only those (at most [`FOLDER_PREVIEW_LIMIT`]) are stat'ed afterwards.
 pub fn summarize_folder(path: &Path) -> CoreResult<FolderSummary> {
+    summarize_folder_with(path, false)
+}
+
+/// [`summarize_folder`] with hidden entries optionally included, as the folder listing shows them.
+pub fn summarize_folder_with(path: &Path, include_hidden: bool) -> CoreResult<FolderSummary> {
     let canonical = canonicalize_directory(path)?;
     let mut summary = FolderSummary::default();
     let mut photos = PreviewPicks::newest();
@@ -164,13 +179,13 @@ pub fn summarize_folder(path: &Path) -> CoreResult<FolderSummary> {
         };
         let file_name = entry.file_name();
         let name = file_name.to_string_lossy();
-        if file_type.is_symlink() || name.starts_with('.') {
+        if file_type.is_symlink() || (!include_hidden && name.starts_with('.')) {
             continue;
         }
 
         if file_type.is_dir() {
             summary.folders += 1;
-            if !skipped_dir_name(&name) {
+            if !skipped_dir_name(&name, include_hidden) {
                 subdirs.push((name.into_owned(), entry.path()));
             }
             continue;
@@ -201,7 +216,7 @@ pub fn summarize_folder(path: &Path) -> CoreResult<FolderSummary> {
     } else if !videos.kept.is_empty() {
         videos.into_entries()
     } else {
-        nested_previews(subdirs)
+        nested_previews(subdirs, include_hidden)
     };
     Ok(summary)
 }
@@ -213,10 +228,10 @@ const PREVIEW_SEARCH_DIRS: usize = 256;
 /// The first photos (else videos) below a folder with no media of its own, in the order All
 /// photos shows them with its defaults (name order, grouped by folder): depth first, folders in
 /// natural name order, each folder's own files before its subfolders'. They may come from several
-/// folders. Hidden, symlinked, `node_modules` and `__pycache__` folders and `.nomedia` subtrees
-/// are skipped, as in the tree walk. Stops at [`FOLDER_PREVIEW_LIMIT`] photos or after
-/// [`PREVIEW_SEARCH_DIRS`] folders.
-fn nested_previews(mut subdirs: Vec<(String, PathBuf)>) -> Vec<FileEntry> {
+/// folders. Symlinked, `node_modules`, `__pycache__` and `.nomedia` folders are skipped, as in
+/// the tree walk, as are hidden entries unless `include_hidden` is set. Stops at
+/// [`FOLDER_PREVIEW_LIMIT`] photos or after [`PREVIEW_SEARCH_DIRS`] folders.
+fn nested_previews(mut subdirs: Vec<(String, PathBuf)>, include_hidden: bool) -> Vec<FileEntry> {
     subdirs.sort_by(|(a, _), (b, _)| natural_name_order(b, a));
     // A stack, so the first folder by name is read next.
     let mut stack = subdirs;
@@ -254,10 +269,12 @@ fn nested_previews(mut subdirs: Vec<(String, PathBuf)>) -> Vec<FileEntry> {
                     nomedia = true;
                     break;
                 }
-                continue;
+                if !include_hidden {
+                    continue;
+                }
             }
             if file_type.is_dir() {
-                if !skipped_dir_name(&name) {
+                if !skipped_dir_name(&name, include_hidden) {
                     children.push((name.into_owned(), entry.path()));
                 }
                 continue;
@@ -575,6 +592,56 @@ mod tests {
 
         assert_eq!((summary.folders, summary.images), (0, 1));
         assert_eq!(preview_names(&summary), ["a.jpg"]);
+    }
+
+    #[test]
+    fn showing_hidden_lists_dot_entries_and_their_previews() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let root = temp.path();
+        fs::create_dir(root.join(".hidden-dir")).expect("dir");
+        write_file(&root.join(".hidden-dir"), "deep.jpg", b"x");
+        write_file(root, ".hidden.jpg", b"x");
+        write_file(root, ".notes.txt", b"x");
+        write_file(root, "a.jpg", b"x");
+
+        let listing = scan_folder_with(root, SortOptions::default(), true).expect("scan");
+        assert_eq!(
+            listing
+                .folders
+                .iter()
+                .map(|folder| folder.name.as_str())
+                .collect::<Vec<_>>(),
+            [".hidden-dir"]
+        );
+        let mut names: Vec<_> = listing
+            .images
+            .iter()
+            .map(|file| file.name.as_str())
+            .collect();
+        names.sort();
+        assert_eq!(names, [".hidden.jpg", "a.jpg"]);
+
+        let summary = summarize_folder_with(root, true).expect("summary");
+        assert_eq!((summary.folders, summary.images), (1, 2));
+        let mut previews = preview_names(&summary);
+        previews.sort();
+        assert_eq!(previews, [".hidden.jpg", "a.jpg"]);
+    }
+
+    #[test]
+    fn showing_hidden_keeps_nomedia_subtrees_hidden() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let root = temp.path();
+        fs::create_dir(root.join(".cache")).expect("dir");
+        fs::create_dir(root.join(".private")).expect("dir");
+        write_file(&root.join(".cache"), "found.jpg", b"x");
+        write_file(&root.join(".private"), "never.jpg", b"x");
+        write_file(&root.join(".private"), ".nomedia", b"");
+
+        let summary = summarize_folder_with(root, true).expect("summary");
+
+        assert_eq!((summary.folders, summary.images), (2, 0));
+        assert_eq!(preview_names(&summary), ["found.jpg"]);
     }
 
     #[test]

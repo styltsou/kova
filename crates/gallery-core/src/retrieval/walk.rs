@@ -107,7 +107,8 @@ pub fn walk(root: &Path, limits: Limits, cancel: &AtomicBool) -> CoreResult<Walk
                 continue;
             }
             if file_type.is_dir() {
-                if !skipped_dir_name(&name.to_string_lossy()) {
+                // Search never indexes hidden trees, whatever the browser is showing.
+                if !skipped_dir_name(&name.to_string_lossy(), false) {
                     subdirs.push(entry.path());
                 }
             } else if file_type.is_file() && is_photo(&name) {

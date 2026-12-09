@@ -133,6 +133,7 @@ export function AppShell() {
     () => ({ key: treeSortKey, direction: treeSortDirection }),
     [treeSortKey, treeSortDirection],
   );
+  const showHidden = useUIStore((state) => state.showHidden);
 
   // Refreshing All photos closes the session for one render and opens a new one.
   const treeRefresh = useUIStore((state) => state.treeRefresh);
@@ -142,6 +143,7 @@ export function AppShell() {
     currentFolder,
     treeSort,
     groupByFolder,
+    showHidden,
     allPhotos && seenRefresh === treeRefresh,
   );
 
@@ -154,7 +156,7 @@ export function AppShell() {
       void queryClient.invalidateQueries({ queryKey: ["folder"], refetchType: "none" });
     }
   }, [allPhotos, queryClient]);
-  const listingQuery = useFolderListing(allPhotos ? null : currentFolder, sort);
+  const listingQuery = useFolderListing(allPhotos ? null : currentFolder, sort, showHidden);
 
   const listing = listingQuery.data;
   const showVideos = useUIStore((state) => state.showVideos);

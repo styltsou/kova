@@ -106,6 +106,8 @@ export function TitleBar({
   const groupByFolder = useUIStore((state) => state.groupByFolder);
   const setGroupByFolder = useUIStore((state) => state.setGroupByFolder);
   const layout = useUIStore((state) => state.layout);
+  const showHidden = useUIStore((state) => state.showHidden);
+  const setShowHidden = useUIStore((state) => state.setShowHidden);
   const refreshTree = useUIStore((state) => state.refreshTree);
   const setSettingsOpen = useUIStore((state) => state.setSettingsOpen);
   const setAboutOpen = useUIStore((state) => state.setAboutOpen);
@@ -251,6 +253,13 @@ export function TitleBar({
               <LayoutDashboard />
               Masonry layout
               <MenuCheckShortcut checked={layout === "masonry"} keys="2" />
+            </DropdownMenuCheckboxItem>
+            <DropdownMenuCheckboxItem
+              indicator="start"
+              checked={showHidden}
+              onCheckedChange={setShowHidden}
+            >
+              Show hidden folders
             </DropdownMenuCheckboxItem>
             <DropdownMenuSeparator />
             <DropdownMenuLabel className="flex items-center">

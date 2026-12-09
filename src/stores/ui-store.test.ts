@@ -77,6 +77,23 @@ describe("ui store persistence", () => {
   });
 });
 
+describe("hidden folders setting", () => {
+  beforeEach(() => {
+    useUIStore.setState({ ...INITIAL_UI_STATE });
+  });
+
+  it("starts off and persists when toggled", () => {
+    expect(INITIAL_UI_STATE.showHidden).toBe(false);
+    expect(useUIStore.getState().showHidden).toBe(false);
+
+    useUIStore.getState().setShowHidden(true);
+
+    expect(useUIStore.getState().showHidden).toBe(true);
+    const partial = useUIStore.persist.getOptions().partialize?.(useUIStore.getState());
+    expect(partial).toMatchObject({ showHidden: true });
+  });
+});
+
 describe("scroll restoration intent", () => {
   beforeEach(() => {
     useUIStore.setState({ ...INITIAL_UI_STATE });

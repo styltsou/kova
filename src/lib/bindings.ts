@@ -62,12 +62,13 @@ export function launchTarget(): Promise<LaunchTarget | null> {
 export function listFolder(
   path: string,
   sort: { key: SortKey; direction: SortDirection },
+  includeHidden: boolean,
 ): Promise<FolderListing> {
-  return invoke<FolderListing>("list_folder", { path, sort });
+  return invoke<FolderListing>("list_folder", { path, sort, includeHidden });
 }
 
-export function folderSummary(path: string): Promise<FolderSummary> {
-  return invoke<FolderSummary>("folder_summary", { path });
+export function folderSummary(path: string, includeHidden: boolean): Promise<FolderSummary> {
+  return invoke<FolderSummary>("folder_summary", { path, includeHidden });
 }
 
 /** With `quiet`, Rust emits no `metadata-progress` (used for on-screen tiles). */
@@ -79,11 +80,18 @@ export function openTree(
   path: string,
   sort: { key: SortKey; direction: SortDirection },
   groupByFolder: boolean,
+  includeHidden: boolean,
   onMessage: (message: TreeMessage) => void,
 ): Promise<OpenTreeResult> {
   const onEvent = new Channel<TreeMessage>();
   onEvent.onmessage = onMessage;
-  return invoke<OpenTreeResult>("open_tree", { path, sort, groupByFolder, onEvent });
+  return invoke<OpenTreeResult>("open_tree", {
+    path,
+    sort,
+    groupByFolder,
+    includeHidden,
+    onEvent,
+  });
 }
 
 export function setTreeSort(
