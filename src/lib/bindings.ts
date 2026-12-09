@@ -15,6 +15,7 @@ import type {
   RotateOutcome,
   SaveMode,
   SaveResult,
+  CopyOutcome,
   MoveOutcome,
   TrashOutcome,
   UndoOutcome,
@@ -107,6 +108,21 @@ export function trashImages(paths: string[]): Promise<TrashOutcome> {
 
 export function moveFiles(paths: string[], folder: string): Promise<MoveOutcome> {
   return invoke<MoveOutcome>("move_files", { paths, folder });
+}
+
+/** The photos and videos on the clipboard as files, in order. */
+export function clipboardMedia(): Promise<string[]> {
+  return invoke<string[]>("clipboard_media");
+}
+
+/** Paste the clipboard's photos and videos into `folder`; never overwrites. */
+export function pasteFiles(folder: string): Promise<CopyOutcome> {
+  return invoke<CopyOutcome>("paste_files", { folder });
+}
+
+/** Copy photos and videos into `folder`; into their own folder, that duplicates them. */
+export function copyFiles(paths: string[], folder: string): Promise<CopyOutcome> {
+  return invoke<CopyOutcome>("copy_files", { paths, folder });
 }
 
 export function createFolder(path: string, name: string): Promise<FolderActionResult> {

@@ -77,29 +77,41 @@ function DropdownMenuCheckboxItem({
   children,
   checked,
   inset,
+  indicator = "end",
   ...props
 }: React.ComponentProps<typeof DropdownMenuPrimitive.CheckboxItem> & {
   inset?: boolean;
+  /**
+   * Where the check goes: the right edge, the icon slot at the start, or nowhere (the item draws
+   * its own, e.g. beside a shortcut so shortcuts stay aligned).
+   */
+  indicator?: "end" | "start" | "none";
 }) {
   return (
     <DropdownMenuPrimitive.CheckboxItem
       data-slot="dropdown-menu-checkbox-item"
       data-inset={inset}
+      data-indicator={indicator}
       className={cn(
-        "relative flex cursor-pointer items-center gap-1.5 rounded-sm py-1 pr-8 pl-1.5 text-sm outline-hidden select-none focus:bg-foreground/[0.08] focus:text-foreground focus:**:text-foreground data-inset:pl-7 data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+        "relative flex cursor-pointer items-center gap-1.5 rounded-sm py-1 pr-8 pl-1.5 data-[indicator=none]:pr-1.5 data-[indicator=start]:pr-1.5 text-sm outline-hidden select-none focus:bg-foreground/[0.08] focus:text-foreground focus:**:text-foreground data-inset:pl-7 data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
         className,
       )}
       checked={checked}
       {...props}
     >
-      <span
-        className="pointer-events-none absolute right-2 flex items-center justify-center"
-        data-slot="dropdown-menu-checkbox-item-indicator"
-      >
-        <DropdownMenuPrimitive.ItemIndicator>
-          <CheckIcon />
-        </DropdownMenuPrimitive.ItemIndicator>
-      </span>
+      {indicator === "none" ? null : (
+        <span
+          className={cn(
+            "pointer-events-none flex items-center justify-center",
+            indicator === "start" ? "order-first size-4" : "absolute right-2",
+          )}
+          data-slot="dropdown-menu-checkbox-item-indicator"
+        >
+          <DropdownMenuPrimitive.ItemIndicator>
+            <CheckIcon />
+          </DropdownMenuPrimitive.ItemIndicator>
+        </span>
+      )}
       {children}
     </DropdownMenuPrimitive.CheckboxItem>
   );

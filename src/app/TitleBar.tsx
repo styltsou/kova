@@ -19,15 +19,18 @@ import {
   X,
   ZoomIn,
   ZoomOut,
+  LayoutDashboard,
 } from "lucide-react";
 import { Breadcrumb } from "@/app/Breadcrumb";
 import { iconButton, plainIconButton, TitleBarButton } from "@/components/shared/title-bar-button";
 import { SidebarToggleIcon } from "@/components/shared/sidebar-toggle-icon";
+import { setFlatView, setMasonry } from "@/features/grid/view-options";
 import { openSearch } from "@/features/search/open-search";
 import { resultsShown, useSearchStore } from "@/features/search/search-store";
 import { useFolderActionStore } from "@/features/folders/folder-action-store";
 import { basename } from "@/lib/format";
 import { Shortcut } from "@/components/ui/kbd";
+import { MenuCheckShortcut } from "@/components/shared/menu-check-shortcut";
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -89,7 +92,6 @@ export function TitleBar({
   const sidebarPeek = useUIStore((state) => state.sidebarPeek);
   const toggleSidebar = useUIStore((state) => state.toggleSidebar);
   const viewMode = useUIStore((state) => state.viewMode);
-  const setViewMode = useUIStore((state) => state.setViewMode);
   const allPhotos = viewMode === "allPhotos";
   const sortKey = useUIStore((state) => (allPhotos ? state.treeSortKey : state.sortKey));
   const sortDirection = useUIStore((state) =>
@@ -102,7 +104,6 @@ export function TitleBar({
   const groupByFolder = useUIStore((state) => state.groupByFolder);
   const setGroupByFolder = useUIStore((state) => state.setGroupByFolder);
   const layout = useUIStore((state) => state.layout);
-  const setLayout = useUIStore((state) => state.setLayout);
   const refreshTree = useUIStore((state) => state.refreshTree);
   const setSettingsOpen = useUIStore((state) => state.setSettingsOpen);
   const setAboutOpen = useUIStore((state) => state.setAboutOpen);
@@ -191,7 +192,7 @@ export function TitleBar({
               </button>
             </DropdownMenuTrigger>
           </Tip>
-          <DropdownMenuContent align="start" className="w-64">
+          <DropdownMenuContent align="start" className="w-max min-w-64 whitespace-nowrap">
             <DropdownMenuItem onSelect={onOpenFolder}>
               <FolderOpen />
               Open folder…
@@ -221,42 +222,24 @@ export function TitleBar({
               <Shortcut keys="F5" className="ml-auto pl-4" />
             </DropdownMenuItem>
             <DropdownMenuSeparator />
-            <DropdownMenuLabel className="flex items-center">
-              Browse
+            <DropdownMenuCheckboxItem
+              indicator="start"
+              checked={viewMode === "allPhotos"}
+              disabled={viewerPath !== null}
+              onCheckedChange={setFlatView}
+            >
+              Flat view
               <Shortcut keys="Ctrl 1" className="ml-auto pl-4" />
-            </DropdownMenuLabel>
-            <DropdownMenuRadioGroup
-              aria-label="Browse"
-              value={viewMode}
-              onValueChange={(value) => {
-                if (viewerPath !== null || (value !== "folders" && value !== "allPhotos")) return;
-                useSearchStore.getState().leave();
-                if (showingResults) useUIStore.getState().clearSelection();
-                setViewMode(value);
-              }}
+            </DropdownMenuCheckboxItem>
+            <DropdownMenuCheckboxItem
+              indicator="none"
+              checked={layout === "masonry"}
+              onCheckedChange={setMasonry}
             >
-              <DropdownMenuRadioItem value="folders" disabled={viewerPath !== null}>
-                Folders
-              </DropdownMenuRadioItem>
-              <DropdownMenuRadioItem value="allPhotos" disabled={viewerPath !== null}>
-                All photos
-              </DropdownMenuRadioItem>
-            </DropdownMenuRadioGroup>
-            <DropdownMenuSeparator />
-            <DropdownMenuLabel className="flex items-center">
-              Layout
-              <Shortcut keys="Ctrl 2" className="ml-auto pl-4" />
-            </DropdownMenuLabel>
-            <DropdownMenuRadioGroup
-              aria-label="Layout"
-              value={layout}
-              onValueChange={(value) => {
-                if (value === "grid" || value === "masonry") setLayout(value);
-              }}
-            >
-              <DropdownMenuRadioItem value="grid">Grid</DropdownMenuRadioItem>
-              <DropdownMenuRadioItem value="masonry">Masonry</DropdownMenuRadioItem>
-            </DropdownMenuRadioGroup>
+              <LayoutDashboard />
+              Masonry layout
+              <MenuCheckShortcut checked={layout === "masonry"} keys="Ctrl 2" />
+            </DropdownMenuCheckboxItem>
             <DropdownMenuSeparator />
             <DropdownMenuLabel className="flex items-center">
               Grid zoom
@@ -431,7 +414,7 @@ export function TitleBar({
                     </button>
                   </DropdownMenuTrigger>
                 </Tip>
-                <DropdownMenuContent align="end" className="w-56">
+                <DropdownMenuContent align="end" className="w-max min-w-56 whitespace-nowrap">
                   <DropdownMenuLabel>Sort by</DropdownMenuLabel>
                   <DropdownMenuRadioGroup
                     value={sortKey}

@@ -261,6 +261,23 @@ pub struct MovedDto {
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct CopiedDto {
+    pub path: String,
+    pub new_path: String,
+    pub token: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CopyOutcomeDto {
+    pub copied: Vec<CopiedDto>,
+    pub failed: Vec<FileFailureDto>,
+    /// Clipboard entries that are not photos or videos Kova supports (paste only).
+    pub skipped: usize,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct MoveOutcomeDto {
     pub moved: Vec<MovedDto>,
     pub failed: Vec<FileFailureDto>,

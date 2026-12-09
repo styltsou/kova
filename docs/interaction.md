@@ -102,11 +102,15 @@ They only move grid *focus* to the photo being shown, so closing returns to that
 | Delete | Move the selection to Trash, photos and folders together (nothing happens without a selection). A selection with a folder, or 20 or more photos, asks first (see Trash confirmation) |
 | R / Shift+R | Quick-rotate clockwise / counter-clockwise: the selected photos, or the focused one when nothing is selected. Videos are skipped: a single video shows "Videos can't be rotated or edited"; in a mixed selection the photos rotate and a toast says how many videos were skipped |
 | E | Edit the focused photo (opens it in the viewer, in edit mode). On a video it shows "Videos can't be rotated or edited" |
+| Ctrl+C | Copy the one selected photo or video (or the focused one when nothing is selected) to the clipboard as a file. With several selected it does nothing; text fields keep their own copy |
+| F2 | Rename the one selected or focused photo, video or folder (Ctrl+R was not used: R rotates and Ctrl+R reloads web views) |
+| Ctrl+D | Duplicate the selected photos and videos, or the focused one: a copy next to each, named "name copy", then "name copy 2", and selected afterwards. Folders are ignored (see Duplicate and paste) |
+| Ctrl+V | Paste the photos and videos on the clipboard into the open folder (see Duplicate and paste). Not in a text field, the viewer, or search results |
 | Ctrl+Z | Undo the last file action: move to Trash, quick rotate, a saved edit, folder rename or flatten (works in the viewer too, and after the toast is gone) |
 | Ctrl+A | Select everything |
 | Alt+←/→ | Back / forward through folder history |
 | F5 | Refresh (in All photos: search the tree again) |
-| Ctrl+1 | Toggle Browse: Folders / All photos |
+| Ctrl+1 | Toggle Flat view |
 | Ctrl+2 | Toggle Layout: Grid / Masonry |
 | Ctrl+, | Open Settings (also **Settings…** in the main menu); Escape closes it |
 | Ctrl+K / Ctrl+P | Command palette (see Command palette) |
@@ -169,7 +173,7 @@ Searching everything (global search) will get its own design later.
   moves into the grid.
 - **Closing:** an empty field closes when focus moves elsewhere in the window (switching to
   another window keeps it). Escape, Ctrl+F, the search button, or opening any folder or view (sidebar,
-  breadcrumb, Back/Forward, Browse in the main menu or Ctrl+1, the viewer's folder link) also
+  breadcrumb, Back/Forward, Flat view in the main menu or Ctrl+1, the viewer's folder link) also
   close it. Navigating away does not restore the folder's selection; Escape and the search
   button do.
 - **Setup dialog:** what search does and that nothing is uploaded; the model, its download size,
@@ -222,8 +226,8 @@ search.
 - **Options on a result** (decided 2026-12-09): **Alt+Enter** on the highlighted folder or photo,
   or a right-click on it, opens its own actions in the same popover as the pickers below, titled
   with its name: the actions its context menu in the grid offers (a folder: Rename, Flatten folder,
-  Copy path, Show in Files, Move to Trash; a photo or video: Rename, Copy image or Copy video, Copy path, Show in
-  Files, Move to Trash), without the "…". Both draw from one list.
+  Copy path, Show in Files, Move to Trash; a photo or video: Rename, Copy image or Copy video,
+  Duplicate, Copy path, Show in Files, Move to Trash), without the "…". Both draw from one list.
   The popover starts over the card's top-right corner.
 - **Recent photos** are the photo a viewer visit started on and the one it ended on, not those
   stepped past. A photo Kova renames or moves keeps its place; one moved to the Trash drops out;
@@ -261,13 +265,22 @@ search.
 - Positions are remembered per folder and view, until the app closes.
 - Closing the viewer, and a reload of the folder on screen, keep the current place.
 
-## Folders and All photos
+## Flat view
 
-- The main menu has a **Browse** radio group above Layout: **Folders** or **All photos**
-  (moved from the title bar on 2026-12-08, approved by the human). **Ctrl+1** toggles the two;
-  its shortcut is shown beside the Browse heading. Browse items are disabled while the viewer
-  is open. The choice is global and persisted. Switching views clears the selection. Choosing
-  a Browse option leaves search, even if it is already the chosen mode.
+Renamed from "All photos" on 2026-12-09 (approved by the human): the view is called **Flat
+view**, as in file managers and photo tools, and is a checkbox rather than one of two named modes.
+Unchecked is the normal folder view. In code the mode is still `allPhotos`, and older entries in
+this file still say All photos.
+
+- The main menu has a **Flat view** checkbox above **Masonry layout**, with **Ctrl+1** beside it
+  (it moved from the title bar on 2026-12-08). Its check sits at the start, in the slot where other
+  items have their icon; Masonry layout shows its icon there and its check just before its
+  shortcut. Shortcuts in every menu line up at the right edge, and menus widen to fit their
+  labels rather than wrap them.
+  **Ctrl+1** toggles it. It is disabled while the
+  viewer is open. The choice is global and persisted. Switching clears the selection. Toggling it
+  leaves search. The palette offers **Turn on flat view** / **Turn off flat view** (found by
+  "all photos" and "subfolders" too).
 - If the search could not read some folders or files (no permission, or a name that is not valid
   text), a quiet crossed-folder icon in the title bar says how many are not shown. **F5** searches
   again.
@@ -287,9 +300,9 @@ search.
 
 ## Layout
 
-- The main menu has a **Layout** radio group, **Grid** (default) or **Masonry**, in both views; the choice is
-  persisted. **Ctrl+2** toggles the two, with the shortcut beside the Layout heading. Changing
-  layout works in search without leaving it. Both Browse and Layout shortcuts ignore key repeat,
+- The main menu has a **Masonry layout** checkbox (Grid when unchecked, the default), in both views;
+  the choice is persisted. **Ctrl+2** toggles it, with the shortcut beside it. Changing
+  layout works in search without leaving it. Both the Flat view and layout shortcuts ignore key repeat,
   Shift/Alt combinations, text fields, the viewer, Settings and the search setup dialog.
   Masonry keeps the column width (and zoom sets the column count) but gives each photo its
   own height from its aspect ratio (a video uses its display size, rotation applied, so a portrait
@@ -571,10 +584,40 @@ is not verified to cover native pinch on those platforms.
   packaged version Tauri reports, with the manifest as the fallback) and one line saying what
   Kova is. Escape or the close button dismisses it; it has no settings or actions.
 
+## Duplicate and paste
+
+In the grid's context menu Paste comes last, after Flat view and Masonry layout. Photo and folder menus show
+the key beside each action that has one: F2 Rename, Ctrl+C Copy image/video, Ctrl+D Duplicate,
+Del Move to Trash.
+
+Approved 2026-12-09.
+
+- **Duplicate** (Ctrl+D, the **Duplicate** item in a photo's context menu and the palette)
+  copies each photo or video next to itself. Ctrl+D and the palette act on the selection, or the
+  focused photo when nothing is selected; the context menu acts on the clicked tile. Folders in a
+  selection are ignored.
+- **Paste** (Ctrl+V, **Paste** in the empty gallery's context menu, and the palette) copies the
+  photos and videos on the clipboard into the open folder. They come from Kova's Copy or from any
+  other app that puts files on the clipboard; anything else on the clipboard (folders, documents,
+  text, raw image data) is skipped, and the toast says how many. The menu item is greyed out
+  unless the clipboard holds at least one supported file, checked each time the menu opens.
+  Paste does nothing in text fields, the viewer, search results, or while a dialog is open.
+- **Names:** a copy keeps its name in another folder when that is free; otherwise, and when
+  duplicating in place, it becomes "name copy.ext", "name copy 2.ext", and so on. Nothing is ever
+  overwritten. The copy keeps the original's modified date, and is verified byte for byte before it
+  takes its name.
+- **Feedback:** a toast ("Duplicated IMG_2 copy.jpg", "Pasted 3 photos") with **Undo**; a partial
+  failure says how many could not be copied and why. The new copies are selected when they show in
+  the open folder. Everything one action copied is one undo step.
+- **Undo** moves the copies to the Trash, never deleting them, and only while a copy is still
+  exactly what was copied: one that was edited since stays, with a message.
+- **Platform:** reading the clipboard is Linux-only for now (see `docs/progress.md`); elsewhere
+  Paste reports that it is not yet available.
+
 ## Image context menu
 
 - Right-click an image or video tile for **Rename…**, **Copy image** (**Copy video** on a video; the file itself goes on the clipboard),
-  **Copy path**, **Show in Files**,
+  **Duplicate**, **Copy path**, **Show in Files**,
   and **Move to Trash**. Copy path puts the full path on the clipboard as text; Show in Files opens
   the file manager with the file selected. Actions
   apply to the clicked tile, without changing the existing selection. Rename edits the filename
@@ -598,6 +641,9 @@ is not verified to cover native pinch on those platforms.
 
 Approved 2026-12-08, including the dialog sizing, copy and Cancel treatment.
 
+- The empty gallery's context menu also carries the **Flat view** and **Masonry layout**
+  checkboxes, the same as the main menu, with their shortcuts, so they are to hand
+  where the photos are (decided 2026-12-09).
 - **New folder…** is in the main menu and the empty gallery's context menu. It creates a direct
   child of the folder open in the breadcrumb. The name starts selected. The main-menu item is
   disabled in the viewer; search keeps its own text-field context menus.

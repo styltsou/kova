@@ -10,6 +10,7 @@ use std::hash::{BuildHasher, Hasher, RandomState};
 use std::path::PathBuf;
 use std::sync::Mutex;
 
+use crate::copy::{CopyReceipt, revert_copy};
 use crate::error::{CoreError, CoreResult};
 use crate::folders::FolderReceipt;
 use crate::relocate::{MoveReceipt, revert_move};
@@ -27,6 +28,8 @@ enum Entry {
         original: TrashReceipt,
     },
     Moved(MoveReceipt),
+    /// A copy made by paste or duplicate: undoing it moves the copy to the Trash.
+    Copied(CopyReceipt),
     Folder(FolderReceipt),
 }
 
@@ -88,6 +91,11 @@ impl RecoveryLedger {
         self.insert(Entry::Moved(receipt))
     }
 
+    /// Record a copy that was made.
+    pub fn record_copy(&self, receipt: CopyReceipt) -> String {
+        self.insert(Entry::Copied(receipt))
+    }
+
     pub fn record_folder(&self, receipt: FolderReceipt) -> String {
         self.insert(Entry::Folder(receipt))
     }
@@ -103,6 +111,7 @@ impl RecoveryLedger {
         match self.inner.lock().expect("ledger lock").entries.get(token) {
             Some(Entry::Folder(receipt)) => receipt.affected_paths(),
             Some(Entry::Trashed(receipt)) => vec![receipt.original_path.clone()],
+            Some(Entry::Copied(receipt)) => vec![receipt.to.clone()],
             _ => Vec::new(),
         }
     }
@@ -137,6 +146,8 @@ impl RecoveryLedger {
                 revert_replace(edited, original).map(|()| original.original_path.clone())
             }
             Entry::Moved(receipt) => revert_move(receipt).map(|()| receipt.from.clone()),
+            // The path that was taken away; nothing is restored.
+            Entry::Copied(receipt) => revert_copy(receipt).map(|()| receipt.to.clone()),
             Entry::Folder(receipt) => receipt.undo(),
         }?;
 

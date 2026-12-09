@@ -4,6 +4,8 @@ import {
   ArrowUp,
   ArrowUpDown,
   Copy,
+  CopyPlus,
+  ClipboardPaste,
   FolderOpen,
   FolderPlus,
   Images,
@@ -27,7 +29,9 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { useFolderActionStore } from "@/features/folders/folder-action-store";
+import { duplicatePhotos, pasteIntoFolder } from "@/features/grid/copy-actions";
 import { copyPhoto } from "@/features/grid/copy-photo";
+import { copyLabel } from "@/features/grid/item-actions";
 import type { GalleryItem } from "@/features/grid/items";
 import { usePaletteStore } from "@/features/palette/palette-store";
 import { openSearch } from "@/features/search/open-search";
@@ -144,14 +148,21 @@ function photoGroup(items: GalleryItem[]): CommandGroup | null {
         icon: SquarePen,
         run: () => useFolderActionStore.getState().open("renameMedia", single.path, single.name),
       },
-      { id: "copy", label: "Copy", icon: Copy, run: () => copyPhoto(single) },
+      { id: "copy", label: copyLabel(single), icon: Copy, run: () => copyPhoto(single) },
     );
   }
+  commands.push({
+    id: "duplicate",
+    label: "Duplicate",
+    icon: CopyPlus,
+    keys: "Ctrl D",
+    run: () => void duplicatePhotos(entries),
+  });
   commands.push({
     id: "trash",
     label: "Move to Trash",
     icon: Trash2,
-    keys: "Delete",
+    keys: "Del",
     destructive: true,
     run: () => {
       // In the viewer, the viewer moves on to a neighbour.
@@ -211,6 +222,13 @@ function folderGroup(folder: string, status: SearchStatus | undefined): CommandG
       opens: true,
       icon: FolderPlus,
       run: () => useFolderActionStore.getState().open("create", folder, basename(folder)),
+    },
+    {
+      id: "paste",
+      label: "Paste",
+      icon: ClipboardPaste,
+      keys: "Ctrl V",
+      run: () => void pasteIntoFolder(folder),
     },
     {
       id: "rename-folder",
@@ -299,7 +317,8 @@ function viewGroup(inViewer: boolean): CommandGroup {
     commands.push(
       {
         id: "browse",
-        label: allPhotos ? "Show folders" : "Show all photos",
+        label: allPhotos ? "Turn off flat view" : "Turn on flat view",
+        keywords: ["all photos", "subfolders", "folders"],
         icon: allPhotos ? FolderOpen : Images,
         keys: "Ctrl 1",
         run: () => {

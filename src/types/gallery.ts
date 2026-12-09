@@ -107,6 +107,13 @@ export interface MoveOutcome {
   failed: FileFailure[];
 }
 
+export interface CopyOutcome {
+  copied: { path: string; newPath: string; token: string }[];
+  failed: FileFailure[];
+  /** Clipboard entries that are not photos or videos Kova supports (paste only). */
+  skipped: number;
+}
+
 export interface TrashOutcome {
   trashed: Undoable[];
   failed: FileFailure[];

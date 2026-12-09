@@ -1,5 +1,7 @@
 import { useEffect } from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import { copyPhoto } from "@/features/grid/copy-photo";
+import { duplicatePhotos, pasteIntoFolder } from "@/features/grid/copy-actions";
 import { itemPath, type GalleryItem } from "@/features/grid/items";
 import { useEditStore } from "@/features/edit/edit-store";
 import { useFolderActionStore } from "@/features/folders/folder-action-store";
@@ -25,7 +27,8 @@ export function useAppShortcuts({ items, onOpenFolder }: AppShortcutOptions): vo
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (useFolderActionStore.getState().request || useTrashConfirmStore.getState().request) return;
+      if (useFolderActionStore.getState().request || useTrashConfirmStore.getState().request)
+        return;
       const store = useUIStore.getState();
 
       // Command palette: Ctrl+K or Ctrl+P, in the grid and the viewer. While it is open it owns
@@ -104,6 +107,58 @@ export function useAppShortcuts({ items, onOpenFolder }: AppShortcutOptions): vo
       if (modifier && key === "b") {
         event.preventDefault();
         store.toggleSidebar();
+        return;
+      }
+
+      // Copy the one selected photo (or the focused one) to the clipboard as a file, and F2
+      // renames the one selected or focused item: the same as their menu items.
+      if (((modifier && key === "c") || event.key === "F2") && !event.shiftKey && !event.altKey) {
+        const target =
+          store.selectedPaths.length === 1
+            ? store.selectedPaths[0]
+            : store.selectedPaths.length === 0
+              ? store.focusedPath
+              : null;
+        const item = items.find((candidate) => itemPath(candidate) === target);
+        if (!item) return;
+        if (event.key === "F2") {
+          event.preventDefault();
+          const rename = useFolderActionStore.getState().open;
+          if (item.kind === "image") rename("renameMedia", item.entry.path, item.entry.name);
+          else rename("rename", item.entry.path, item.entry.name);
+        } else if (item.kind === "image") {
+          event.preventDefault();
+          if (!event.repeat) copyPhoto(item.entry);
+        }
+        return;
+      }
+
+      // Duplicate the selected photos, or the focused one: copies next to them, selected after.
+      if (modifier && !event.shiftKey && !event.altKey && key === "d") {
+        if (store.settingsOpen || search.setupOpen) return;
+        event.preventDefault();
+        if (event.repeat) return;
+        const chosen = new Set(
+          store.selectedPaths.length > 0
+            ? store.selectedPaths
+            : store.focusedPath
+              ? [store.focusedPath]
+              : [],
+        );
+        const entries = items.flatMap((item) =>
+          item.kind === "image" && chosen.has(item.entry.path) ? [item.entry] : [],
+        );
+        void duplicatePhotos(entries);
+        return;
+      }
+
+      // Paste the clipboard's photos and videos into the open folder. Results and the search
+      // field have no folder of their own; text fields keep their own paste (handled above).
+      if (modifier && !event.shiftKey && !event.altKey && key === "v") {
+        if (store.settingsOpen || search.setupOpen) return;
+        event.preventDefault();
+        if (event.repeat || !store.currentFolder || resultsShown(search)) return;
+        void pasteIntoFolder(store.currentFolder);
         return;
       }
 

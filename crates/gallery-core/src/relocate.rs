@@ -127,7 +127,7 @@ fn copy_across(from: &Path, to: &Path) -> io::Result<()> {
     remove_old_name(from, to)
 }
 
-fn same_bytes(first: &Path, second: &Path) -> io::Result<bool> {
+pub(crate) fn same_bytes(first: &Path, second: &Path) -> io::Result<bool> {
     let mut first = fs::File::open(first)?;
     let mut second = fs::File::open(second)?;
     if first.metadata()?.len() != second.metadata()?.len() {

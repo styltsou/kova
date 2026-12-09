@@ -1,21 +1,31 @@
-import { Fragment, type ReactNode } from "react";
-import { FolderPlus } from "lucide-react";
+import { Fragment } from "react";
+import { useState, type ReactNode } from "react";
+import { ClipboardPaste, FolderPlus, LayoutDashboard } from "lucide-react";
 import {
   ContextMenu,
+  ContextMenuCheckboxItem,
   ContextMenuContent,
   ContextMenuItem,
   ContextMenuSeparator,
   ContextMenuTrigger,
 } from "@/components/ui/context-menu";
+import { Shortcut } from "@/components/ui/kbd";
+import { MenuCheckShortcut } from "@/components/shared/menu-check-shortcut";
 import { useFolderActionStore } from "@/features/folders/folder-action-store";
 import { folderActions, menuLabel } from "@/features/grid/item-actions";
+import { pasteIntoFolder } from "@/features/grid/copy-actions";
+import { setFlatView, setMasonry } from "@/features/grid/view-options";
+import { clipboardMedia } from "@/lib/bindings";
 import { GLASS } from "@/lib/glass";
 import { basename } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { useUIStore } from "@/stores/ui-store";
 import type { FolderEntry } from "@/types/gallery";
 
-const contentClass = cn(GLASS, "w-48 p-1.5 duration-150 ease-out motion-reduce:animate-none");
+const contentClass = cn(
+  GLASS,
+  "w-max min-w-48 whitespace-nowrap p-1.5 duration-150 ease-out motion-reduce:animate-none",
+);
 const itemClass =
   "cursor-pointer rounded-sm focus:bg-foreground/[0.08] focus:text-foreground focus:*:[svg]:text-foreground";
 
@@ -47,6 +57,7 @@ export function FolderContextMenu({
             >
               <action.icon />
               {menuLabel(action)}
+              {action.keys ? <Shortcut keys={action.keys} className="ml-auto pl-4" /> : null}
             </ContextMenuItem>
           </Fragment>
         ))}
@@ -64,8 +75,21 @@ export function GalleryFolderMenu({
   children: ReactNode;
 }) {
   const open = useFolderActionStore((state) => state.open);
+  const viewMode = useUIStore((state) => state.viewMode);
+  const layout = useUIStore((state) => state.layout);
+  // Whether the clipboard holds photos or videos, checked each time the menu opens.
+  const [canPaste, setCanPaste] = useState(false);
   return (
-    <ContextMenu>
+    <ContextMenu
+      onOpenChange={(opened) => {
+        if (!opened) return;
+        setCanPaste(false);
+        clipboardMedia().then(
+          (files) => setCanPaste(files.length > 0),
+          () => setCanPaste(false),
+        );
+      }}
+    >
       <ContextMenuTrigger
         asChild
         disabled={!path}
@@ -85,6 +109,39 @@ export function GalleryFolderMenu({
         >
           <FolderPlus />
           New folder…
+        </ContextMenuItem>
+        {/* The same view choices as the main menu, to hand where the photos are. */}
+        <ContextMenuSeparator />
+        <ContextMenuCheckboxItem
+          className={itemClass}
+          indicator="start"
+          checked={viewMode === "allPhotos"}
+          onCheckedChange={setFlatView}
+        >
+          Flat view
+          <Shortcut keys="Ctrl 1" className="ml-auto pl-4" />
+        </ContextMenuCheckboxItem>
+        <ContextMenuCheckboxItem
+          className={itemClass}
+          indicator="none"
+          checked={layout === "masonry"}
+          onCheckedChange={setMasonry}
+        >
+          <LayoutDashboard />
+          Masonry layout
+          <MenuCheckShortcut checked={layout === "masonry"} keys="Ctrl 2" />
+        </ContextMenuCheckboxItem>
+        <ContextMenuSeparator />
+        <ContextMenuItem
+          className={itemClass}
+          disabled={!canPaste}
+          onSelect={() => {
+            if (path) void pasteIntoFolder(path);
+          }}
+        >
+          <ClipboardPaste />
+          Paste
+          <Shortcut keys="Ctrl V" className="ml-auto pl-4" />
         </ContextMenuItem>
       </ContextMenuContent>
     </ContextMenu>

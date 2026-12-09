@@ -404,7 +404,7 @@ export async function undoLastAction(): Promise<void> {
       toasts.show({
         kind: "error",
         message:
-          `Couldn't undo ${formatCount(outcome.failed.length, message ? "folder action" : "photo")}. ${outcome.failed[0]?.error.message ?? ""}`.trim(),
+          `Couldn't undo ${formatCount(outcome.failed.length, message ? "action" : "photo")}. ${outcome.failed[0]?.error.message ?? ""}`.trim(),
       });
     } else {
       toasts.show({

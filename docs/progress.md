@@ -88,6 +88,11 @@ query run the human scores); step 3 sets it.
       clipboard replacement and behavior after exit; test rename, collision, Trash and Undo.
 - [ ] Windows/macOS: implement and test native file clipboard formats; Copy currently reports a
       clear unavailable error there. No new dependencies or broad clipboard capabilities.
+- [ ] Windows/macOS: reading files from the clipboard (Paste, `clipboard_media` and `paste_files`
+      in `src-tauri/src/clipboard.rs`) is Linux-only (GTK `request_uris`); elsewhere it reports
+      "not yet available". Duplicate needs no clipboard and works everywhere.
+- [ ] Native Linux: check Ctrl+V of files copied in Files (Nautilus and others), Kova's own Copy
+      then Paste into another folder, a name clash, Undo, and a clipboard owner that has exited.
 
 ## Folder actions and menu-glass toasts (2026-12-08, requested by the human)
 

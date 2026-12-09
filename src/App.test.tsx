@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { StrictMode } from "react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import App from "@/App";
 import {
   launchTarget,
@@ -9,6 +9,9 @@ import {
   renameFolder,
   renameMedia,
   copyMediaFile,
+  clipboardMedia,
+  copyFiles,
+  pasteFiles,
   flattenFolder,
   trashFolder,
   moveFiles,
@@ -230,6 +233,18 @@ vi.mock("@/lib/bindings", async (importOriginal) => {
     ...actual,
     specialDirs: vi.fn(async () => data.dirs),
     copyMediaFile: vi.fn(async (_path: string) => undefined),
+    // Nothing on the clipboard unless a test says so; a copy lands as "name copy.ext".
+    clipboardMedia: vi.fn(async () => [] as string[]),
+    pasteFiles: vi.fn(async (_folder: string) => ({ copied: [], failed: [], skipped: 0 })),
+    copyFiles: vi.fn(async (paths: string[], folder: string) => ({
+      copied: paths.map((path) => ({
+        path,
+        newPath: `${folder}/${path.slice(path.lastIndexOf("/") + 1).replace(/(\.[^.]*)?$/, " copy$1")}`,
+        token: `copy:${path}`,
+      })),
+      failed: [],
+      skipped: 0,
+    })),
     launchTarget: vi.fn(async () => null),
     reveal: vi.fn(async () => undefined),
     listFolder: vi.fn(async (path: string) => {
@@ -536,14 +551,15 @@ describe("application shell", () => {
     await findHeading("Pictures");
 
     await user.click(screen.getByRole("button", { name: "Main menu" }));
-    expect(await screen.findByRole("menuitemradio", { name: "Grid" })).toBeChecked();
-    await user.click(screen.getByRole("menuitemradio", { name: "Masonry" }));
+    const masonry = await screen.findByRole("menuitemcheckbox", { name: /^Masonry layout/ });
+    expect(masonry).not.toBeChecked();
+    await user.click(masonry);
 
     await waitFor(() => expect(useUIStore.getState().layout).toBe("masonry"));
     expect(localStorage.getItem("kova-ui")).toContain('"layout":"masonry"');
 
     await user.click(screen.getByRole("button", { name: "Main menu" }));
-    expect(await screen.findByRole("menuitemradio", { name: "Masonry" })).toBeChecked();
+    expect(await screen.findByRole("menuitemcheckbox", { name: /^Masonry layout/ })).toBeChecked();
   });
 
   it("toggles layout in both directions with Ctrl+2 and persists it", async () => {
@@ -1222,12 +1238,10 @@ describe("viewer", () => {
     expect(useUIStore.getState().layout).toBe("grid");
 
     await user.click(screen.getByRole("button", { name: "Main menu" }));
-    for (const name of ["Folders", "All photos"]) {
-      expect(await screen.findByRole("menuitemradio", { name })).toHaveAttribute(
-        "aria-disabled",
-        "true",
-      );
-    }
+    expect(await screen.findByRole("menuitemcheckbox", { name: /^Flat view/ })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
   });
 
   it("opens the info panel from the title bar's info button", async () => {
@@ -2413,10 +2427,10 @@ describe("folder actions", () => {
     const user = renderApp();
     await findHeading("Pictures");
     fireEvent.contextMenu(screen.getByRole("button", { name: "Folder Screenshots" }));
-    expect(await screen.findByRole("menuitem", { name: "Rename…" })).toBeInTheDocument();
-    expect(screen.getByRole("menuitem", { name: "Flatten folder" })).toBeInTheDocument();
-    expect(screen.getByRole("menuitem", { name: "Move to Trash…" })).toBeInTheDocument();
-    await user.click(screen.getByRole("menuitem", { name: action }));
+    expect(await screen.findByRole("menuitem", { name: /^Rename…/ })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: /^Flatten folder/ })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: /^Move to Trash…/ })).toBeInTheDocument();
+    await user.click(screen.getByRole("menuitem", { name: new RegExp(`^${action}`) }));
     return user;
   }
 
@@ -2435,7 +2449,7 @@ describe("folder actions", () => {
     const user = renderApp();
     await findHeading("Pictures");
     await user.click(screen.getByRole("button", { name: "Main menu" }));
-    await user.click(await screen.findByRole("menuitem", { name: "New folder…" }));
+    await user.click(await screen.findByRole("menuitem", { name: /^New folder…/ }));
     const dialog = await screen.findByRole("dialog", { name: "New folder" });
     expect(within(dialog).getByRole("button", { name: "Close dialog" })).toBeInTheDocument();
     const field = within(dialog).getByRole("textbox", { name: "Folder name" });
@@ -2450,10 +2464,25 @@ describe("folder actions", () => {
     const user = renderApp();
     await findHeading("Pictures");
     fireEvent.contextMenu(screen.getByRole("main"));
-    await user.click(await screen.findByRole("menuitem", { name: "New folder…" }));
+    await user.click(await screen.findByRole("menuitem", { name: /^New folder…/ }));
     await screen.findByRole("dialog", { name: "New folder" });
     await user.click(screen.getByRole("button", { name: "Cancel" }));
     expect(createFolder).not.toHaveBeenCalled();
+  });
+
+  it("offers Flat view and Masonry layout on empty gallery space, as the main menu does", async () => {
+    const user = renderApp();
+    await findHeading("Pictures");
+    fireEvent.contextMenu(screen.getByRole("main"));
+    const masonry = await screen.findByRole("menuitemcheckbox", { name: /^Masonry layout/ });
+    expect(masonry).not.toBeChecked();
+    expect(screen.getByRole("menuitemcheckbox", { name: /^Flat view/ })).not.toBeChecked();
+    await user.click(masonry);
+    expect(useUIStore.getState().layout).toBe("masonry");
+
+    fireEvent.contextMenu(screen.getByRole("main"));
+    expect(await screen.findByRole("menuitemcheckbox", { name: /^Masonry layout/ })).toBeChecked();
+    expect(screen.getByRole("menuitemcheckbox", { name: /^Flat view/ })).not.toBeChecked();
   });
 
   it("renames the clicked folder and keeps pinned paths in sync through Undo", async () => {
@@ -2512,7 +2541,7 @@ describe("folder actions", () => {
     await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
     expect(trashFolder).not.toHaveBeenCalled();
     fireEvent.contextMenu(screen.getByRole("button", { name: "Folder Screenshots" }));
-    await user.click(await screen.findByRole("menuitem", { name: "Move to Trash…" }));
+    await user.click(await screen.findByRole("menuitem", { name: /^Move to Trash…/ }));
     const confirm = await screen.findByRole("alertdialog");
     await user.click(within(confirm).getByRole("button", { name: "Move to Trash" }));
     expect(
@@ -2560,12 +2589,12 @@ describe("folder actions", () => {
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
     fireEvent.contextMenu(screen.getByRole("button", { name: "Folder Screenshots" }));
     for (const name of ["Rename…", "Flatten folder", "Move to Trash…"]) {
-      expect(await screen.findByRole("menuitem", { name })).toHaveAttribute(
+      expect(await screen.findByRole("menuitem", { name: new RegExp(`^${name}`) })).toHaveAttribute(
         "aria-disabled",
         "true",
       );
     }
-    await user.click(screen.getByRole("menuitem", { name: "Flatten folder" }));
+    await user.click(screen.getByRole("menuitem", { name: /^Flatten folder/ }));
     expect(flattenFolder).toHaveBeenCalledExactlyOnceWith(data.screenshots);
     await user.keyboard("{Escape}");
     await act(async () =>
@@ -2573,7 +2602,7 @@ describe("folder actions", () => {
     );
     expect(await screen.findByText("Flattened “Screenshots”")).toBeInTheDocument();
     fireEvent.contextMenu(screen.getByRole("button", { name: "Folder Screenshots" }));
-    expect(await screen.findByRole("menuitem", { name: "Flatten folder" })).not.toHaveAttribute(
+    expect(await screen.findByRole("menuitem", { name: /^Flatten folder/ })).not.toHaveAttribute(
       "aria-disabled",
       "true",
     );
@@ -2602,12 +2631,12 @@ describe("image context menu", () => {
     const writeText = vi.spyOn(navigator.clipboard, "writeText");
     await findHeading("Pictures");
     fireEvent.contextMenu(await screen.findByRole("button", { name: /^IMG_2\.jpg/ }));
-    await user.click(await screen.findByRole("menuitem", { name: "Copy path" }));
+    await user.click(await screen.findByRole("menuitem", { name: /^Copy path/ }));
     await waitFor(() => expect(writeText).toHaveBeenCalledWith(`${data.pictures}/IMG_2.jpg`));
     expect(await screen.findByText("Copied path")).toBeInTheDocument();
 
     fireEvent.contextMenu(await screen.findByRole("button", { name: /^IMG_2\.jpg/ }));
-    await user.click(await screen.findByRole("menuitem", { name: "Show in Files" }));
+    await user.click(await screen.findByRole("menuitem", { name: /^Show in Files/ }));
     expect(reveal).toHaveBeenCalledWith(`${data.pictures}/IMG_2.jpg`);
   });
   it("reports clipboard failures", async () => {
@@ -2618,23 +2647,139 @@ describe("image context menu", () => {
     const user = renderApp();
     await findHeading("Pictures");
     fireEvent.contextMenu(await screen.findByRole("button", { name: /^IMG_2\.jpg/ }));
-    await user.click(await screen.findByRole("menuitem", { name: "Copy image" }));
+    await user.click(await screen.findByRole("menuitem", { name: /^Copy image/ }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Clipboard unavailable.");
   });
   it("copies the clicked file to the clipboard", async () => {
     const user = renderApp();
     await findHeading("Pictures");
     fireEvent.contextMenu(await screen.findByRole("button", { name: /^IMG_2\.jpg/ }));
-    await user.click(await screen.findByRole("menuitem", { name: "Copy image" }));
+    await user.click(await screen.findByRole("menuitem", { name: /^Copy image/ }));
     await waitFor(() => expect(copyMediaFile).toHaveBeenCalledWith(`${data.pictures}/IMG_2.jpg`));
     expect(await screen.findByText("Copied “IMG_2.jpg”")).toBeInTheDocument();
+  });
+  it("Ctrl+V pastes the clipboard's photos into the open folder and selects them", async () => {
+    vi.mocked(pasteFiles).mockResolvedValueOnce({
+      copied: [
+        { path: "/elsewhere/a.jpg", newPath: `${data.pictures}/a.jpg`, token: "paste:a" },
+        { path: "/elsewhere/b.jpg", newPath: `${data.pictures}/b.jpg`, token: "paste:b" },
+      ],
+      failed: [],
+      skipped: 1,
+    });
+    // The pasted files show up in the folder's listing once it is read again.
+    const pasted = ["a", "b"].map((name) => ({
+      path: `${data.pictures}/${name}.jpg`,
+      name: `${name}.jpg`,
+      size: 10,
+      modifiedAtMs: 9_000,
+      kind: "jpeg" as const,
+    }));
+    const images = data.listings[data.pictures]?.images ?? [];
+    images.push(...pasted);
+    onTestFinished(() => {
+      for (const entry of pasted) images.splice(images.indexOf(entry), 1);
+    });
+    const user = renderApp();
+    await findHeading("Pictures");
+    await user.keyboard("{Control>}v{/Control}");
+    await waitFor(() => expect(pasteFiles).toHaveBeenCalledWith(data.pictures));
+    expect(
+      await screen.findByText(/^Pasted 2 photos\. Skipped 1 that isn't supported/),
+    ).toBeInTheDocument();
+    await waitFor(() =>
+      expect(useUIStore.getState().selectedPaths).toEqual([
+        `${data.pictures}/a.jpg`,
+        `${data.pictures}/b.jpg`,
+      ]),
+    );
+    await user.click(screen.getByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(undoFileActions).toHaveBeenCalledWith(["paste:a", "paste:b"]));
+  });
+
+  it("says so when there is nothing to paste, and never pastes into a text field", async () => {
+    vi.mocked(searchStatus).mockImplementationOnce(async () => searchData.status(true));
+    vi.mocked(searchStatus).mockImplementation(async () => searchData.status(true));
+    const user = renderApp();
+    await findHeading("Pictures");
+    await user.keyboard("{Control>}v{/Control}");
+    expect(await screen.findByText("Nothing to paste")).toBeInTheDocument();
+
+    vi.mocked(pasteFiles).mockClear();
+    await user.keyboard("{Control>}f{/Control}");
+    await screen.findByRole("searchbox", { name: "Search photos" });
+    await user.keyboard("{Control>}v{/Control}");
+    expect(pasteFiles).not.toHaveBeenCalled();
+  });
+
+  it("offers Paste on empty gallery space only when the clipboard holds photos", async () => {
+    const user = renderApp();
+    await findHeading("Pictures");
+    fireEvent.contextMenu(screen.getByRole("main"));
+    expect(await screen.findByRole("menuitem", { name: /^Paste/ })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+    await user.keyboard("{Escape}");
+
+    vi.mocked(clipboardMedia).mockResolvedValueOnce(["/elsewhere/a.jpg"]);
+    fireEvent.contextMenu(screen.getByRole("main"));
+    const paste = await screen.findByRole("menuitem", { name: /^Paste/ });
+    await waitFor(() => expect(paste).not.toHaveAttribute("aria-disabled", "true"));
+    await user.click(paste);
+    await waitFor(() => expect(pasteFiles).toHaveBeenCalledWith(data.pictures));
+  });
+
+  it("shows each action's key in the menus, and Ctrl+C and F2 do what their items do", async () => {
+    const user = renderApp();
+    await findHeading("Pictures");
+    const tile = await screen.findByRole("button", { name: /^IMG_2\.jpg/ });
+    fireEvent.contextMenu(tile);
+    expect(await screen.findByRole("menuitem", { name: /^Rename… *F2/ })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: /^Copy image *Ctrl *C/ })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: /^Duplicate *Ctrl *D/ })).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+
+    act(() => useUIStore.getState().selectOnly(`${data.pictures}/IMG_2.jpg`));
+    await user.keyboard("{Control>}c{/Control}");
+    await waitFor(() => expect(copyMediaFile).toHaveBeenCalledWith(`${data.pictures}/IMG_2.jpg`));
+    await user.keyboard("{F2}");
+    expect(await screen.findByRole("textbox", { name: "Name" })).toBeInTheDocument();
+  });
+
+  it("Ctrl+D duplicates the selected photos, and ignores a selected folder", async () => {
+    const user = renderApp();
+    await findHeading("Pictures");
+    await user.keyboard("{Control>}");
+    await user.click(await screen.findByRole("button", { name: /^IMG_2\.jpg/ }));
+    await user.click(screen.getByRole("button", { name: "Folder Screenshots" }));
+    await user.keyboard("{/Control}{Control>}d{/Control}");
+    await waitFor(() =>
+      expect(copyFiles).toHaveBeenCalledWith([`${data.pictures}/IMG_2.jpg`], data.pictures),
+    );
+  });
+
+  it("duplicates the clicked photo next to itself and offers Undo", async () => {
+    const user = renderApp();
+    await findHeading("Pictures");
+    fireEvent.contextMenu(await screen.findByRole("button", { name: /^IMG_2\.jpg/ }));
+    await user.click(await screen.findByRole("menuitem", { name: /^Duplicate/ }));
+    await waitFor(() =>
+      expect(copyFiles).toHaveBeenCalledWith([`${data.pictures}/IMG_2.jpg`], data.pictures),
+    );
+    expect(await screen.findByText("Duplicated IMG_2 copy.jpg")).toBeInTheDocument();
+    // The copy is one undo step, handed to Rust by token.
+    await user.click(screen.getByRole("button", { name: "Undo" }));
+    await waitFor(() =>
+      expect(undoFileActions).toHaveBeenCalledWith([`copy:${data.pictures}/IMG_2.jpg`]),
+    );
   });
   it("moves the clicked photo to Trash and offers Undo", async () => {
     const user = renderApp();
     await findHeading("Pictures");
     vi.mocked(trashImages).mockClear();
     fireEvent.contextMenu(await screen.findByRole("button", { name: /^IMG_2\.jpg/ }));
-    await user.click(await screen.findByRole("menuitem", { name: "Move to Trash" }));
+    await user.click(await screen.findByRole("menuitem", { name: /^Move to Trash/ }));
     await waitFor(() => expect(trashImages).toHaveBeenCalledWith([`${data.pictures}/IMG_2.jpg`]));
     expect(await screen.findByRole("button", { name: "Undo" })).toBeInTheDocument();
   });
@@ -2642,7 +2787,7 @@ describe("image context menu", () => {
     const user = renderApp();
     await findHeading("Pictures");
     fireEvent.contextMenu(await screen.findByRole("button", { name: /^IMG_2\.jpg/ }));
-    await user.click(await screen.findByRole("menuitem", { name: "Rename…" }));
+    await user.click(await screen.findByRole("menuitem", { name: /^Rename…/ }));
     const field = await screen.findByRole("textbox", { name: "Name" });
     expect(field).toHaveValue("IMG_2");
     await user.clear(field);
@@ -2689,7 +2834,7 @@ describe("all photos", () => {
     const user = renderApp();
     await findHeading("Pictures");
     await user.click(screen.getByRole("button", { name: "Main menu" }));
-    await user.click(await screen.findByRole("menuitemradio", { name: "All photos" }));
+    await user.click(await screen.findByRole("menuitemcheckbox", { name: /^Flat view/ }));
     await screen.findByRole("button", { name: /^kyoto\.jpg/ });
     return user;
   }
@@ -2702,8 +2847,7 @@ describe("all photos", () => {
     expect(screen.queryByRole("button", { name: "All photos" })).not.toBeInTheDocument();
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: "Main menu" }));
-    expect(await screen.findByRole("menuitemradio", { name: "All photos" })).toBeChecked();
-    expect(screen.getByRole("menuitemradio", { name: "Folders" })).not.toBeChecked();
+    expect(await screen.findByRole("menuitemcheckbox", { name: /^Flat view/ })).toBeChecked();
     await user.keyboard("{Escape}");
     expect(localStorage.getItem("kova-ui")).toContain('"viewMode":"allPhotos"');
     await waitFor(() => expect(loadMetadata).toHaveBeenCalledWith(expect.any(Array), true));
@@ -2725,13 +2869,13 @@ describe("all photos", () => {
   });
 
   // `list_folder` closes the tree session in Rust, so one sent while switching kills the search.
-  it("does not list the folder again when switching to All photos", async () => {
+  it("does not list the folder again when turning on Flat view", async () => {
     const user = renderApp();
     await findHeading("Pictures");
     vi.mocked(listFolder).mockClear();
 
     await user.click(screen.getByRole("button", { name: "Main menu" }));
-    await user.click(await screen.findByRole("menuitemradio", { name: "All photos" }));
+    await user.click(await screen.findByRole("menuitemcheckbox", { name: /^Flat view/ }));
     await screen.findByRole("button", { name: /^kyoto\.jpg/ });
     await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
 
@@ -2756,10 +2900,10 @@ describe("all photos", () => {
     expect(useUIStore.getState().viewMode).toBe("folders");
   });
 
-  it("returns to Folders from the Browse menu", async () => {
+  it("turns Flat view off again from the main menu", async () => {
     const user = await openAllPhotos();
     await user.click(screen.getByRole("button", { name: "Main menu" }));
-    await user.click(await screen.findByRole("menuitemradio", { name: "Folders" }));
+    await user.click(await screen.findByRole("menuitemcheckbox", { name: /^Flat view/ }));
     await screen.findByRole("button", { name: "Folder Screenshots" });
     expect(localStorage.getItem("kova-ui")).toContain('"viewMode":"folders"');
   });
@@ -2842,10 +2986,10 @@ describe("videos in the grid", () => {
     const user = renderApp();
     await findHeading("Pictures");
     fireEvent.contextMenu(await screen.findByRole("button", { name: /^clip\.mp4/ }));
-    await screen.findByRole("menuitem", { name: "Copy video" });
-    expect(screen.queryByRole("menuitem", { name: "Copy image" })).not.toBeInTheDocument();
-    expect(screen.getByRole("menuitem", { name: "Copy path" })).toBeInTheDocument();
-    await user.click(screen.getByRole("menuitem", { name: "Show in Files" }));
+    await screen.findByRole("menuitem", { name: /^Copy video/ });
+    expect(screen.queryByRole("menuitem", { name: /^Copy image/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: /^Copy path/ })).toBeInTheDocument();
+    await user.click(screen.getByRole("menuitem", { name: /^Show in Files/ }));
     expect(reveal).toHaveBeenCalledWith(clip);
   });
 
@@ -3048,7 +3192,7 @@ describe("photo search (docs/interaction.md)", () => {
     expect(useUIStore.getState().viewMode).toBe("allPhotos");
   });
 
-  it("leaves search when choosing the current Browse mode from the menu", async () => {
+  it("leaves search when Flat view is turned on from the menu", async () => {
     const user = renderApp();
     await findHeading("Pictures");
     await user.keyboard("{Control>}");
@@ -3059,8 +3203,8 @@ describe("photo search (docs/interaction.md)", () => {
     await screen.findByRole("searchbox");
     await searchFor(user, "beach");
     await user.click(screen.getByRole("button", { name: "Main menu" }));
-    await user.click(await screen.findByRole("menuitemradio", { name: "Folders" }));
-    await screen.findByRole("button", { name: "Folder Screenshots" });
+    await user.click(await screen.findByRole("menuitemcheckbox", { name: /^Flat view/ }));
+    await screen.findByRole("button", { name: /^kyoto\.jpg/ });
     await waitFor(() => expect(screen.queryByRole("searchbox")).not.toBeInTheDocument());
     await waitFor(() => expect(screen.queryByText("1 item selected")).not.toBeInTheDocument());
   });
@@ -3357,8 +3501,8 @@ describe("command palette (docs/interaction.md)", () => {
     const beach = await within(dialog).findByRole("option", { name: "beach.jpg" });
     await user.pointer({ keys: "[MouseRight]", target: beach });
     const menu = await screen.findByRole("listbox", { name: "beach.jpg" });
-    expect(within(menu).getAllByRole("option")).toHaveLength(5);
-    await user.keyboard("5");
+    expect(within(menu).getAllByRole("option")).toHaveLength(6);
+    await user.keyboard("6");
     await waitFor(() =>
       expect(trashImages).toHaveBeenCalledWith([expect.stringMatching(/beach\.jpg$/)]),
     );

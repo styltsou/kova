@@ -1,5 +1,6 @@
 import {
   Copy,
+  CopyPlus,
   FolderSearch,
   FolderUp,
   Link,
@@ -9,6 +10,7 @@ import {
 } from "lucide-react";
 import { flattenFolderNow } from "@/features/folders/actions";
 import { useFolderActionStore } from "@/features/folders/folder-action-store";
+import { duplicatePhotos } from "@/features/grid/copy-actions";
 import { copyPhoto } from "@/features/grid/copy-photo";
 import { trashPhotos } from "@/features/trash/actions";
 import { useToastStore } from "@/features/trash/toast-store";
@@ -29,6 +31,8 @@ export interface ItemAction {
   /** Set apart from the actions before it by a divider. */
   divided?: boolean;
   disabled?: boolean;
+  /** The key that does the same from the grid, shown in menus. */
+  keys?: string;
   run: () => void;
 }
 
@@ -48,6 +52,10 @@ function copyPath(path: string): void {
   );
 }
 
+/** "Copy image" or "Copy video". */
+export const copyLabel = (entry: FileEntry) =>
+  isVideoKind(entry.kind) ? "Copy video" : "Copy image";
+
 /** The two actions every file and folder has, after its own. */
 const pathActions = (path: string): ItemAction[] => [
   { id: "copy-path", label: "Copy path", icon: Link, run: () => copyPath(path) },
@@ -61,14 +69,23 @@ export function photoActions(entry: FileEntry): ItemAction[] {
       label: "Rename",
       icon: SquarePen,
       opens: true,
+      keys: "F2",
       run: () => useFolderActionStore.getState().open("renameMedia", entry.path, entry.name),
     },
     {
       id: "copy",
       // The file itself goes on the clipboard, so a video pastes into a file manager like a photo.
-      label: isVideoKind(entry.kind) ? "Copy video" : "Copy image",
+      label: copyLabel(entry),
       icon: Copy,
+      keys: "Ctrl C",
       run: () => copyPhoto(entry),
+    },
+    {
+      id: "duplicate",
+      label: "Duplicate",
+      icon: CopyPlus,
+      keys: "Ctrl D",
+      run: () => void duplicatePhotos([entry]),
     },
     ...pathActions(entry.path),
     {
@@ -77,6 +94,7 @@ export function photoActions(entry: FileEntry): ItemAction[] {
       icon: Trash2,
       destructive: true,
       divided: true,
+      keys: "Del",
       run: () => void trashPhotos([entry.path]),
     },
   ];
@@ -94,6 +112,7 @@ export function folderActions(
       icon: SquarePen,
       opens: true,
       disabled: flattening,
+      keys: "F2",
       run: () => useFolderActionStore.getState().open("rename", folder.path, folder.name),
     },
     {
@@ -112,6 +131,7 @@ export function folderActions(
       destructive: true,
       divided: true,
       disabled: flattening,
+      keys: "Del",
       run: () => useFolderActionStore.getState().open("trash", folder.path, folder.name),
     },
   ];

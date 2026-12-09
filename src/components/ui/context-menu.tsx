@@ -126,26 +126,40 @@ function ContextMenuCheckboxItem({
   children,
   checked,
   inset,
+  indicator = "end",
   ...props
 }: React.ComponentProps<typeof ContextMenuPrimitive.CheckboxItem> & {
   inset?: boolean;
+  /**
+   * Where the check goes: the right edge, the icon slot at the start, or nowhere (the item draws
+   * its own, e.g. beside a shortcut so shortcuts stay aligned).
+   */
+  indicator?: "end" | "start" | "none";
 }) {
   return (
     <ContextMenuPrimitive.CheckboxItem
       data-slot="context-menu-checkbox-item"
       data-inset={inset}
+      data-indicator={indicator}
       className={cn(
-        "relative flex cursor-default items-center gap-1.5 rounded-md py-1 pr-8 pl-1.5 text-sm outline-hidden select-none focus:bg-accent focus:text-accent-foreground data-inset:pl-7 data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+        "relative flex cursor-default items-center gap-1.5 rounded-md py-1 pr-8 pl-1.5 data-[indicator=none]:pr-1.5 data-[indicator=start]:pr-1.5 text-sm outline-hidden select-none focus:bg-accent focus:text-accent-foreground data-inset:pl-7 data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
         className,
       )}
       checked={checked}
       {...props}
     >
-      <span className="pointer-events-none absolute right-2">
-        <ContextMenuPrimitive.ItemIndicator>
-          <CheckIcon />
-        </ContextMenuPrimitive.ItemIndicator>
-      </span>
+      {indicator === "none" ? null : (
+        <span
+          className={cn(
+            "pointer-events-none flex items-center justify-center",
+            indicator === "start" ? "order-first size-4" : "absolute right-2",
+          )}
+        >
+          <ContextMenuPrimitive.ItemIndicator>
+            <CheckIcon />
+          </ContextMenuPrimitive.ItemIndicator>
+        </span>
+      )}
       {children}
     </ContextMenuPrimitive.CheckboxItem>
   );

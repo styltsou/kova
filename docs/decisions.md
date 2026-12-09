@@ -1032,3 +1032,25 @@ descriptive one shows meaning. The floor is a field of each model in the catalog
 EmbeddingGemma 2 later); a floor on the raw score is equivalent to one on SigLIP's calibrated
 probability, which is monotonic in it. Name search reads the catalog's file list in memory
 (`retrieval::names`), so it needs no model and works before setup finishes.
+
+## 2026-12-09 — Duplicate and paste
+
+Approved by the human. Paste and Duplicate share one operation, `gallery_core::copy_media`: the file
+is written under a hidden temporary name in the destination, compared byte for byte, and only then
+given a free name (never overwriting), so a failure leaves nothing behind. Undo moves the copy to
+the Trash instead of deleting it, and refuses when the copy no longer matches what was made
+(size and modified time), so an edited copy is never lost to an undo. The frontend never names a
+path to undo; it holds the ledger token. Paste reads the clipboard in Rust (`request_uris` on
+Linux) and copies only supported media, so the webview does not handle clipboard file paths.
+Pasting raw image data (an image copied from a browser) and cut-and-paste as a move were left out:
+the first has no file to copy, and dragging a photo onto a folder already moves it. Ctrl+C is not
+bound yet; Copy is in the context menus and the palette.
+
+## 2026-12-09 — "All photos" becomes Flat view
+
+Approved by the human. The view that shows every photo under the folder is named **Flat view**, the
+term file managers and photo tools use (Bridge's Flat View, Lightroom's "Show Photos in
+Subfolders"), and it is a checkbox instead of a Browse radio group with Folders and All photos.
+Layout follows suit as a **Masonry layout** checkbox. Only the labels changed: the persisted
+`viewMode: "allPhotos"` and the code names stay, so saved settings carry over.
+
