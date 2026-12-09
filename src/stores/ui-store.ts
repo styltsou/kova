@@ -75,6 +75,8 @@ export interface UIState {
   settingsOpen: boolean;
   /** The About dialog is open. Transient: never persisted. */
   aboutOpen: boolean;
+  /** The keyboard shortcuts dialog is open. Transient: never persisted. */
+  shortcutsOpen: boolean;
   saveShortcut: SaveShortcut;
   setSaveShortcut: (saveShortcut: SaveShortcut) => void;
   viewerBackdrop: ViewerBackdrop;
@@ -102,6 +104,7 @@ export interface UIState {
   setTheme: (theme: ThemeMode) => void;
   setSettingsOpen: (open: boolean) => void;
   setAboutOpen: (open: boolean) => void;
+  setShortcutsOpen: (open: boolean) => void;
   setThumbnailSize: (size: number) => void;
   /** Multiplicative grid zoom for wheel and pinch gestures. */
   scaleThumbnailSize: (factor: number) => void;
@@ -177,6 +180,7 @@ export const INITIAL_UI_STATE = {
   pendingOpenPath: null,
   settingsOpen: false,
   aboutOpen: false,
+  shortcutsOpen: false,
   saveShortcut: "ask" as SaveShortcut,
   viewerBackdrop: "plain" as ViewerBackdrop,
   pinnedFolders: [] as string[],
@@ -219,6 +223,7 @@ export const useUIStore = create<UIState>()(
       setTheme: (theme) => set({ theme }),
       setSettingsOpen: (settingsOpen) => set({ settingsOpen }),
       setAboutOpen: (aboutOpen) => set({ aboutOpen }),
+      setShortcutsOpen: (shortcutsOpen) => set({ shortcutsOpen }),
       setSaveShortcut: (saveShortcut) => set({ saveShortcut }),
       setThumbnailSize: (size) => set({ thumbnailSize: clampThumbnailSize(size) }),
       scaleThumbnailSize: (factor) =>

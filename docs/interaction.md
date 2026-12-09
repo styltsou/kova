@@ -4,7 +4,7 @@ These behaviours were **decided by the human** while using the app. They are pro
 decisions, not implementation details. Do not change them without explicit approval, and when
 one does change, update this file and the tests listed beside it in the same change.
 
-Last updated: 2026-12-08 (folder search as a field over the grid).
+Last updated: 2026-12-09 (keyboard shortcuts modal).
 
 ## Opening and selecting (grid)
 
@@ -116,10 +116,19 @@ They only move grid *focus* to the photo being shown, so closing returns to that
 | Ctrl+K / Ctrl+P | Command palette (see Command palette) |
 | Ctrl+F | Find photos: opens the search field over the current folder, or its setup when search is not set up; with the field open it closes it (see Photo search) |
 | Ctrl+O, Ctrl+B | Open folder, toggle sidebar |
+| Ctrl+/ | Show the keyboard shortcuts (also **Keyboard shortcuts** in the main menu and the palette's Actions) |
 
 The viewer owns the keyboard while open (grid shortcuts are ignored except Ctrl+O). Its key
 handler runs in the capture phase and stops propagation, because the grid's window shortcuts
 re-register as the listing changes and their order is not stable.
+
+### Keyboard shortcuts dialog
+
+- **Ctrl+/**, **Keyboard shortcuts** in the main menu, or the palette's **Keyboard shortcuts**
+  opens a modal listing the grid, viewer and video shortcuts, grouped. It layers above the grid,
+  the viewer and edit mode, and owns the keyboard while it is open; Escape, the close button or
+  Ctrl+/ dismisses it. Settings, the search setup dialog and the command palette take their keys
+  first.
 
 ## Photo search
 
@@ -581,8 +590,8 @@ is not verified to cover native pinch on those platforms.
 
 ## About Kova
 
-- **About Kova** is the last item in the main menu, below a separator after **Settings…**. It
-  opens a small modal in the same surface as Settings: the Kova logo, the running version (the
+- **About Kova** is the last item in the main menu, below a separator after **Settings…** and
+  **Keyboard shortcuts**. It opens a small modal in the same surface as Settings: the Kova logo, the running version (the
   packaged version Tauri reports, with the manifest as the fallback) and one line saying what
   Kova is. Escape or the close button dismisses it; it has no settings or actions.
 

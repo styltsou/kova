@@ -3,7 +3,12 @@ import type { KeyboardEvent, MouseEvent, PointerEvent } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { FolderOpen, ImageOff, Images, Loader2, RotateCw } from "lucide-react";
 import { useEditStore } from "@/features/edit/edit-store";
-import { requestTrash, rotatePhotos, type TrashRequest, VIDEOS_LOCKED_MESSAGE } from "@/features/trash/actions";
+import {
+  requestTrash,
+  rotatePhotos,
+  type TrashRequest,
+  VIDEOS_LOCKED_MESSAGE,
+} from "@/features/trash/actions";
 import { useToastStore } from "@/features/trash/toast-store";
 import { pressPhoto } from "@/features/drag/photo-drag";
 import { FolderTile } from "@/features/grid/FolderTile";
@@ -180,7 +185,8 @@ export function GalleryView({
   // Hover to play. The grid owns the single preview: one tile at a time, app-wide.
   const playVideosOnHover = useUIStore((state) => state.playVideosOnHover);
   const settingsOpen = useUIStore((state) => state.settingsOpen);
-  const hoverEnabled = playVideosOnHover && !viewerOpen && !settingsOpen;
+  const shortcutsOpen = useUIStore((state) => state.shortcutsOpen);
+  const hoverEnabled = playVideosOnHover && !viewerOpen && !settingsOpen && !shortcutsOpen;
   const [previewPath, setPreviewPath] = useState<string | null>(null);
   // The tile whose preview is loading, hidden, ahead of the rest delay.
   const [preloadPath, setPreloadPath] = useState<string | null>(null);

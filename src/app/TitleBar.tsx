@@ -9,6 +9,7 @@ import {
   FolderOpen,
   FolderPlus,
   Info,
+  Keyboard,
   Maximize2,
   Menu,
   Minus,
@@ -108,6 +109,7 @@ export function TitleBar({
   const refreshTree = useUIStore((state) => state.refreshTree);
   const setSettingsOpen = useUIStore((state) => state.setSettingsOpen);
   const setAboutOpen = useUIStore((state) => state.setAboutOpen);
+  const setShortcutsOpen = useUIStore((state) => state.setShortcutsOpen);
   const thumbnailSize = useUIStore((state) => state.thumbnailSize);
   const resetThumbnailSize = useUIStore((state) => state.resetThumbnailSize);
   const stepGridZoom = useUIStore((state) => state.stepGridZoom);
@@ -298,6 +300,14 @@ export function TitleBar({
               <Settings />
               Settings…
               <Shortcut keys="," className="ml-auto pl-4" variant="plain" />
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              onSelect={() => setShortcutsOpen(true)}
+              data-menu-keys={menuKeys("/")}
+            >
+              <Keyboard />
+              Keyboard shortcuts
+              <Shortcut keys="Ctrl /" className="ml-auto pl-4" variant="plain" />
             </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem onSelect={() => setAboutOpen(true)}>

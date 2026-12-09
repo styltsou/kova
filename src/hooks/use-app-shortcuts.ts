@@ -31,6 +31,21 @@ export function useAppShortcuts({ items, onOpenFolder }: AppShortcutOptions): vo
         return;
       const store = useUIStore.getState();
 
+      // Keyboard shortcuts is a modal like Settings: while it is open it owns the keyboard,
+      // except for its own toggle.
+      if (store.shortcutsOpen) {
+        if (
+          (event.ctrlKey || event.metaKey) &&
+          !event.shiftKey &&
+          !event.altKey &&
+          event.key === "/"
+        ) {
+          event.preventDefault();
+          if (!event.repeat) store.setShortcutsOpen(false);
+        }
+        return;
+      }
+
       // Command palette: Ctrl+K or Ctrl+P, in the grid and the viewer. While it is open it owns
       // the keyboard. Edit mode, Settings and the search setup keep their keys.
       const palette = usePaletteStore.getState();
@@ -51,6 +66,15 @@ export function useAppShortcuts({ items, onOpenFolder }: AppShortcutOptions): vo
       if (palette.open) return;
       const modifier = event.ctrlKey || event.metaKey;
       const key = event.key.toLowerCase();
+
+      // The keyboard map opens over the grid, the viewer and edit mode. Settings, the setup
+      // dialog and the palette take their keys first.
+      if (modifier && !event.shiftKey && !event.altKey && key === "/") {
+        if (store.settingsOpen || useSearchStore.getState().setupOpen) return;
+        event.preventDefault();
+        if (!event.repeat) store.setShortcutsOpen(true);
+        return;
+      }
 
       if (modifier && key === "o") {
         event.preventDefault();

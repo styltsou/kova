@@ -9,6 +9,7 @@ import {
   FolderOpen,
   FolderPlus,
   Images,
+  Keyboard,
   LayoutDashboard,
   LayoutGrid,
   Moon,
@@ -373,6 +374,14 @@ function viewGroup(inViewer: boolean): CommandGroup {
       keywords: ["light", "dark", "system", "appearance", "mode"],
       icon: Moon,
       picker: "theme",
+    },
+    {
+      id: "shortcuts",
+      takesFocus: true,
+      label: "Keyboard shortcuts",
+      icon: Keyboard,
+      keys: "Ctrl /",
+      run: () => useUIStore.getState().setShortcutsOpen(true),
     },
     {
       id: "settings",

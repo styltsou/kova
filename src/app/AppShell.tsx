@@ -16,6 +16,7 @@ import { Activity } from "@/app/Activity";
 import { SelectionPill } from "@/app/SelectionPill";
 import { Sidebar } from "@/app/Sidebar";
 import { SidebarResizeHandle } from "@/app/SidebarResizeHandle";
+import { ShortcutsDialog } from "@/app/ShortcutsDialog";
 import { TitleBar } from "@/app/TitleBar";
 import { Toaster } from "@/components/shared/toaster";
 import { FolderActionDialogs } from "@/features/folders/FolderActionDialogs";
@@ -427,6 +428,7 @@ export function AppShell() {
         <SettingsDialog />
       </Suspense>
       <AboutDialog />
+      <ShortcutsDialog />
       <SetupDialog />
       <CommandPalette
         items={items}

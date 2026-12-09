@@ -263,8 +263,13 @@ export function Viewer({ path, images, metadata, toolsSlot }: ViewerProps) {
       // Edit mode owns the keyboard while it is open.
       if (useEditStore.getState().session) return;
       // The Settings dialog (a portal) owns the keyboard while it is open.
-      // So does the command palette.
-      if (useUIStore.getState().settingsOpen || usePaletteStore.getState().open) return;
+      // So do the keyboard shortcuts dialog and the command palette.
+      if (
+        useUIStore.getState().settingsOpen ||
+        useUIStore.getState().shortcutsOpen ||
+        usePaletteStore.getState().open
+      )
+        return;
       if (event.ctrlKey || event.metaKey || event.altKey) return;
       showChrome();
 

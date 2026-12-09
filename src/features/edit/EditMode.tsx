@@ -143,8 +143,10 @@ export function EditMode({ entry, onExit }: EditModeProps) {
     const handleKeyDown = (event: KeyboardEvent) => {
       const current = store.getState().session;
       if (!current) return;
-      // A dialog above edit mode (Settings, the Ctrl+S question) owns the keyboard while open.
-      if (asking || useUIStore.getState().settingsOpen) return;
+      // A dialog above edit mode (Settings, keyboard shortcuts, the Ctrl+S question) owns the
+      // keyboard while open.
+      if (asking || useUIStore.getState().settingsOpen || useUIStore.getState().shortcutsOpen)
+        return;
 
       const modifier = event.ctrlKey || event.metaKey;
       const key = event.key.toLowerCase();
