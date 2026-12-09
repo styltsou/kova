@@ -19,9 +19,14 @@ function photo(path: string): FileEntry {
 }
 
 const summaries: Record<string, FolderSummary> = {
-  "/a": { imageCount: 2, folderCount: 0, previews: [photo("/a/1.jpg"), photo("/a/2.jpg")] },
-  "/b": { imageCount: 0, folderCount: 3, previews: [] },
-  "/c": { imageCount: 1, folderCount: 0, previews: [photo("/c/x.jpg")] },
+  "/a": {
+    photoCount: 2,
+    videoCount: 0,
+    folderCount: 0,
+    previews: [photo("/a/1.jpg"), photo("/a/2.jpg")],
+  },
+  "/b": { photoCount: 0, videoCount: 0, folderCount: 3, previews: [] },
+  "/c": { photoCount: 1, videoCount: 0, folderCount: 0, previews: [photo("/c/x.jpg")] },
 };
 
 describe("useFolderPreviewPaths", () => {

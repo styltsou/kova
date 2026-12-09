@@ -257,9 +257,14 @@ vi.mock("@/lib/bindings", async (importOriginal) => {
     }),
     folderSummary: vi.fn(async (path: string) => {
       if (path === data.screenshots) {
-        return { imageCount: 1, folderCount: 0, previews: data.listings[path]?.images ?? [] };
+        return {
+          photoCount: 1,
+          videoCount: 0,
+          folderCount: 0,
+          previews: data.listings[path]?.images ?? [],
+        };
       }
-      return { imageCount: 0, folderCount: 0, previews: [] };
+      return { photoCount: 0, videoCount: 0, folderCount: 0, previews: [] };
     }),
     imageDetails: vi.fn(async (path: string) =>
       path.endsWith("/IMG_2.jpg")

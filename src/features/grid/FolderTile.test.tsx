@@ -20,7 +20,7 @@ function photo(path: string): FileEntry {
 }
 
 function summary(...paths: string[]): FolderSummary {
-  return { imageCount: 0, folderCount: 2, previews: paths.map(photo) };
+  return { photoCount: 0, videoCount: 0, folderCount: 2, previews: paths.map(photo) };
 }
 
 function renderCard() {
@@ -56,6 +56,39 @@ function failForGood(img: HTMLImageElement) {
   fireEvent.error(prints().find((candidate) => candidate.src.includes("retry")) ?? img);
   vi.useRealTimers();
 }
+
+describe("FolderTile counts", () => {
+  afterEach(() => {
+    vi.mocked(folderSummary).mockReset();
+  });
+
+  it("shows photos, videos and folders apart, each only when non-zero", async () => {
+    vi.mocked(folderSummary).mockResolvedValue({
+      photoCount: 2,
+      videoCount: 1,
+      folderCount: 3,
+      previews: [],
+    });
+    renderCard();
+
+    expect(await screen.findByText("2 photos")).toBeInTheDocument();
+    expect(screen.getByText("1 video")).toBeInTheDocument();
+    expect(screen.getByText("3 folders")).toBeInTheDocument();
+  });
+
+  it("says Empty only when nothing is in the folder", async () => {
+    vi.mocked(folderSummary).mockResolvedValue({
+      photoCount: 0,
+      videoCount: 1,
+      folderCount: 0,
+      previews: [],
+    });
+    renderCard();
+
+    expect(await screen.findByText("1 video")).toBeInTheDocument();
+    expect(screen.queryByText("Empty")).not.toBeInTheDocument();
+  });
+});
 
 describe("FolderTile previews", () => {
   afterEach(() => {

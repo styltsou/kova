@@ -89,7 +89,10 @@ pub const FOLDER_PREVIEW_LIMIT: usize = 3;
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct FolderSummary {
     pub folders: u32,
-    pub images: u32,
+    /// Supported photos of the folder's own (videos excluded; see [`Self::videos`]).
+    pub photos: u32,
+    /// Supported videos of the folder's own.
+    pub videos: u32,
     /// Up to [`FOLDER_PREVIEW_LIMIT`] files. The folder's own photos, else its own videos (whose
     /// thumbnails cost far more), newest added first (inode change time on Unix; ties by name);
     /// else, for a folder with no media of its own, the first photos (else videos) below it in

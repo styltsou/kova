@@ -43,7 +43,8 @@ pub struct FolderEntryDto {
 #[serde(rename_all = "camelCase")]
 pub struct FolderSummaryDto {
     pub folder_count: u32,
-    pub image_count: u32,
+    pub photo_count: u32,
+    pub video_count: u32,
     /// The files the card previews; each loads through `thumb://` like any grid tile.
     pub previews: Vec<FileEntryDto>,
 }
@@ -52,7 +53,8 @@ impl From<FolderSummary> for FolderSummaryDto {
     fn from(summary: FolderSummary) -> Self {
         Self {
             folder_count: summary.folders,
-            image_count: summary.images,
+            photo_count: summary.photos,
+            video_count: summary.videos,
             previews: summary.previews.into_iter().filter_map(file_dto).collect(),
         }
     }

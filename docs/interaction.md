@@ -4,7 +4,7 @@ These behaviours were **decided by the human** while using the app. They are pro
 decisions, not implementation details. Do not change them without explicit approval, and when
 one does change, update this file and the tests listed beside it in the same change.
 
-Last updated: 2026-12-09 (hidden folders toggle).
+Last updated: 2026-12-09 (folder card counts).
 
 ## Opening and selecting (grid)
 
@@ -489,8 +489,9 @@ is not verified to cover native pinch on those platforms.
   (photos only; not shown when only folders are selected). Both rise together, half its
   height in 160ms and leaving in 120ms (fade only with reduced motion), hidden while the viewer
   is open. A toast sits above it. Photo counts are not shown in the folder view.
-- Folder cards show `N photos · M folders` (or `Empty`); counts come from the lazy
-  `folder_summary` command.
+- Folder cards show the counts as `N photos | M videos | K folders` (a thin vertical rule, not a
+  dot), each part only when its count is non-zero, or `Empty` when nothing is; counts come from
+  the lazy `folder_summary` command and split photos from videos.
 - Folder cards are drawn as a folder that fills the whole tile (approved 2026-12-06): a neutral back
   panel with the classic tab at its top left (widened to 42 % of the card before its step, and its step deepened to 10.5 %, on 2026-12-07), and a frosted glass front covering the lower 58 % of it (raised from 52 % on 2026-12-07). The front's top edge reads as its own flap: a bright lip, a soft sheen below it and a shadow cast upward (strengthened 2026-12-07). There is no separate tile background. A folder with photos of its own stands up to three
   of them inside as prints (rounded photos on a soft shadow, no frame), fanned left to right
@@ -521,8 +522,9 @@ is not verified to cover native pinch on those platforms.
   name, and each print fades in once its thumbnail has loaded; a print that keeps failing is left
   out. Previews load through `thumb://` and count as on screen for the thumbnail queue while the
   card is mounted.
-- The count says "photos" always: `folder_summary` counts images and videos together and cannot
-  tell them apart yet, so "N items" for folders holding videos is not done.
+- Counts split photos from videos (changed 2026-12-09): a folder holding videos reads "N photos |
+  M videos", so a video is never called a photo. Each part (photos, videos, folders) is shown only
+  when non-zero.
 - Empty states say "No photos or videos…".
 - Folders are never hidden for lack of photos. A card with no photos and no subfolders (`Empty`)
   is dimmed: the folder drawing is faded, full strength on hover, keyboard focus or selection.

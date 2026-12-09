@@ -28,7 +28,9 @@ export const FOLDER_PREVIEW_LIMIT = 3;
 
 export interface FolderSummary {
   folderCount: number;
-  imageCount: number;
+  /** Supported photos of the folder's own; videos are counted separately. */
+  photoCount: number;
+  videoCount: number;
   /**
    * Up to `FOLDER_PREVIEW_LIMIT` files: the folder's own photos (else its own videos), newest
    * added first; for a folder with no media of its own, the first photos (else videos) below it

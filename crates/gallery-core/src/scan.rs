@@ -201,10 +201,11 @@ pub fn summarize_folder_with(path: &Path, include_hidden: bool) -> CoreResult<Fo
             continue;
         };
 
-        summary.images += 1;
         let picks = if kind.is_video() {
+            summary.videos += 1;
             &mut videos
         } else {
+            summary.photos += 1;
             &mut photos
         };
         let added = entry.metadata().map_or(0, |metadata| added_ns(&metadata));
@@ -440,7 +441,7 @@ mod tests {
     }
 
     #[test]
-    fn folders_list_and_count_videos_with_photos() {
+    fn folders_list_media_and_count_photos_and_videos_apart() {
         let temp = tempfile::tempdir().expect("tempdir");
         let root = temp.path();
         write_file(root, "a.jpg", b"x");
@@ -452,7 +453,7 @@ mod tests {
         write_file(root, "g.avi", b"");
 
         let summary = summarize_folder(root).expect("summary");
-        assert_eq!(summary.images, 6);
+        assert_eq!((summary.photos, summary.videos), (1, 5));
 
         let listing = scan_folder(root, SortOptions::default()).expect("scan");
         let mut kinds: Vec<_> = listing.images.iter().map(|file| file.kind).collect();
@@ -476,12 +477,12 @@ mod tests {
 
         let summary = summarize_folder(root).expect("summary");
 
-        assert_eq!((summary.folders, summary.images), (2, 2));
+        assert_eq!((summary.folders, summary.photos, summary.videos), (2, 2, 0));
         let mut previews = preview_names(&summary);
         previews.sort();
         assert_eq!(previews, ["a.jpg", "b.PNG"]);
         assert_eq!(
-            summary.images as usize,
+            (summary.photos + summary.videos) as usize,
             scan_folder(root, SortOptions::default())
                 .expect("scan")
                 .images
@@ -512,7 +513,7 @@ mod tests {
 
         let summary = summarize_folder(root).expect("summary");
 
-        assert_eq!(summary.images, 6);
+        assert_eq!((summary.photos, summary.videos), (5, 1));
         assert_eq!(
             preview_names(&summary),
             ["img20.jpg", "img3.webp", "IMG1.png"]
@@ -590,7 +591,7 @@ mod tests {
 
         let summary = summarize_folder(root).expect("summary");
 
-        assert_eq!((summary.folders, summary.images), (0, 1));
+        assert_eq!((summary.folders, summary.photos, summary.videos), (0, 1, 0));
         assert_eq!(preview_names(&summary), ["a.jpg"]);
     }
 
@@ -622,7 +623,7 @@ mod tests {
         assert_eq!(names, [".hidden.jpg", "a.jpg"]);
 
         let summary = summarize_folder_with(root, true).expect("summary");
-        assert_eq!((summary.folders, summary.images), (1, 2));
+        assert_eq!((summary.folders, summary.photos, summary.videos), (1, 2, 0));
         let mut previews = preview_names(&summary);
         previews.sort();
         assert_eq!(previews, [".hidden.jpg", "a.jpg"]);
@@ -640,7 +641,7 @@ mod tests {
 
         let summary = summarize_folder_with(root, true).expect("summary");
 
-        assert_eq!((summary.folders, summary.images), (2, 0));
+        assert_eq!((summary.folders, summary.photos, summary.videos), (2, 0, 0));
         assert_eq!(preview_names(&summary), ["found.jpg"]);
     }
 
@@ -676,7 +677,7 @@ mod tests {
 
         // Depth first, folders and files in natural name order, each folder's own photos before
         // its subfolders': the order All photos shows with its defaults. The counts stay direct.
-        assert_eq!((summary.folders, summary.images), (2, 0));
+        assert_eq!((summary.folders, summary.photos, summary.videos), (2, 0, 0));
         assert_eq!(preview_names(&summary), ["a1.jpg", "i1.jpg", "i2.jpg"]);
         let canonical = root.canonicalize().expect("canonical");
         assert_eq!(summary.previews[1].path, canonical.join("a/inner/i1.jpg"));

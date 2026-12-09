@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import type { CSSProperties, MouseEvent } from "react";
 import { useDragStore, useIsDropTarget } from "@/features/drag/drag-store";
 import { useFolderSummary } from "@/hooks/use-folder-summary";
@@ -27,12 +27,40 @@ interface FolderTileProps {
   onClick: (event: MouseEvent<HTMLButtonElement>) => void;
 }
 
-function describe(summary: { folderCount: number; imageCount: number }): string {
-  const parts = [
-    summary.imageCount > 0 ? formatCount(summary.imageCount, "photo") : null,
+function describe(summary: {
+  folderCount: number;
+  photoCount: number;
+  videoCount: number;
+}): string[] {
+  return [
+    summary.photoCount > 0 ? formatCount(summary.photoCount, "photo") : null,
+    summary.videoCount > 0 ? formatCount(summary.videoCount, "video") : null,
     summary.folderCount > 0 ? formatCount(summary.folderCount, "folder") : null,
   ].filter((part): part is string => part !== null);
-  return parts.length > 0 ? parts.join(" · ") : "Empty";
+}
+
+/** The card's subtitle: photo, video and folder counts, each only when non-zero, with a rule. */
+function FolderCounts({
+  summary,
+}: {
+  summary: Pick<FolderSummary, "folderCount" | "photoCount" | "videoCount">;
+}) {
+  const parts = describe(summary);
+  if (parts.length === 0) return <>Empty</>;
+  return (
+    <>
+      {parts.map((part, index) => (
+        <Fragment key={part}>
+          {index > 0 ? (
+            <span aria-hidden="true" className="h-2.5 w-px shrink-0 bg-current opacity-30" />
+          ) : null}
+          <span className={index === parts.length - 1 ? "min-w-0 truncate" : "shrink-0"}>
+            {part}
+          </span>
+        </Fragment>
+      ))}
+    </>
+  );
 }
 
 /** Where one preview print stands in the folder and how it moves on hover. */
@@ -151,8 +179,8 @@ export function FolderFace({
         <span className="truncate text-[13px] font-medium leading-[18px] text-foreground/90">
           {name}
         </span>
-        <span className="min-h-4 truncate text-[11.5px] leading-4 tabular-nums text-muted-foreground">
-          {summary ? describe(summary) : null}
+        <span className="flex min-h-4 min-w-0 items-center gap-1.5 overflow-hidden text-[11.5px] leading-4 tabular-nums text-muted-foreground">
+          {summary ? <FolderCounts summary={summary} /> : null}
         </span>
       </span>
     </span>
@@ -186,7 +214,11 @@ export function FolderTile({
     [refetchSummary],
   );
   const previews = summary?.previews.slice(0, FOLDER_PREVIEW_LIMIT) ?? [];
-  const empty = summary !== undefined && summary.imageCount === 0 && summary.folderCount === 0;
+  const empty =
+    summary !== undefined &&
+    summary.photoCount === 0 &&
+    summary.videoCount === 0 &&
+    summary.folderCount === 0;
   // Quiet, not hidden. A selected folder is shown at full strength like any other.
   const dimmed = empty && !selected && !dropTarget;
 

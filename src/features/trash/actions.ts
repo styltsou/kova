@@ -227,7 +227,12 @@ function addToFolderCard(folder: string, entry: FileEntry) {
     } else {
       previews = [moved];
     }
-    return { ...summary, imageCount: summary.imageCount + 1, previews };
+    return {
+      ...summary,
+      photoCount: summary.photoCount + (video ? 0 : 1),
+      videoCount: summary.videoCount + (video ? 1 : 0),
+      previews,
+    };
   });
 }
 
