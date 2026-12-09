@@ -235,16 +235,6 @@ export function TitleBar({
             </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuCheckboxItem
-              indicator="start"
-              checked={viewMode === "allPhotos"}
-              disabled={viewerPath !== null}
-              onCheckedChange={setFlatView}
-              data-menu-keys={menuKeys("1")}
-            >
-              Flat view
-              <Shortcut keys="1" className="ml-auto pl-4" variant="plain" />
-            </DropdownMenuCheckboxItem>
-            <DropdownMenuCheckboxItem
               indicator="none"
               checked={layout === "masonry"}
               onCheckedChange={setMasonry}
@@ -253,6 +243,16 @@ export function TitleBar({
               <LayoutDashboard />
               Masonry layout
               <MenuCheckShortcut checked={layout === "masonry"} keys="2" />
+            </DropdownMenuCheckboxItem>
+            <DropdownMenuCheckboxItem
+              indicator="start"
+              checked={viewMode === "allPhotos"}
+              disabled={viewerPath !== null}
+              onCheckedChange={setFlatView}
+              data-menu-keys={menuKeys("1")}
+            >
+              Flat view
+              <Shortcut keys="1" className="ml-auto pl-4" variant="plain" />
             </DropdownMenuCheckboxItem>
             <DropdownMenuCheckboxItem
               indicator="start"

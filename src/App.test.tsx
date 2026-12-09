@@ -560,6 +560,10 @@ describe("application shell", () => {
 
     await user.click(screen.getByRole("button", { name: "Main menu" }));
     const masonry = await screen.findByRole("menuitemcheckbox", { name: /^Masonry layout/ });
+    // Layout comes first, then Flat view, as in the gallery's context menu.
+    const [first, second] = screen.getAllByRole("menuitemcheckbox");
+    expect(first).toBe(masonry);
+    expect(second).toHaveAccessibleName(/^Flat view/);
     expect(masonry).not.toBeChecked();
     await user.click(masonry);
 

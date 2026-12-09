@@ -281,8 +281,8 @@ view**, as in file managers and photo tools, and is a checkbox rather than one o
 Unchecked is the normal folder view. In code the mode is still `allPhotos`, and older entries in
 this file still say All photos.
 
-- The main menu has a **Flat view** checkbox above **Masonry layout**, with **Ctrl+1** beside it
-  (it moved from the title bar on 2026-12-08). Its check sits at the start, in the slot where other
+- The main menu has a **Flat view** checkbox below **Masonry layout** (layout first in both menus,
+  decided 2026-12-09), with **Ctrl+1** beside it (it moved from the title bar on 2026-12-08). Its check sits at the start, in the slot where other
   items have their icon; Masonry layout shows its icon there and its check just before its
   shortcut. Shortcuts in every menu line up at the right edge, and menus widen to fit their
   labels rather than wrap them. In menus a shortcut is muted plain text, not keycaps, in the same
@@ -325,8 +325,8 @@ this file still say All photos.
 ## Hidden folders
 
 Added 2026-12-09. **Show hidden folders** is an app-wide browsing toggle, not a per-folder
-setting. It is a checkbox in the main menu (below **Masonry layout**) and in the empty gallery's
-context menu (beside **Flat view** and **Masonry layout**), and it is persisted with the other
+setting. It is a checkbox in the main menu (below **Flat view**) and in the empty gallery's
+context menu (beside **Masonry layout** and **Flat view**), and it is persisted with the other
 view settings. It applies to the folder view and the flat (All photos) tree at once, including
 live watcher updates, and folder cards recount and repreview with their hidden entries while it is
 on.
@@ -683,7 +683,7 @@ Approved 2026-12-09.
 
 Approved 2026-12-08, including the dialog sizing, copy and Cancel treatment.
 
-- The empty gallery's context menu also carries the **Flat view**, **Masonry layout** and **Show
+- The empty gallery's context menu also carries the **Masonry layout**, **Flat view** and **Show
   hidden folders** checkboxes, the same as the main menu, with their shortcuts, so they are to hand
   where the photos are (decided 2026-12-09).
 - **New folder…** is in the main menu and the empty gallery's context menu. It creates a direct
