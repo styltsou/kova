@@ -41,8 +41,40 @@ const ARROWS: Record<string, { label: string; icon: typeof ArrowUp }> = {
 /**
  * A shortcut written as space-separated keys ("Ctrl Shift Z"), one keycap each. A bare "or"
  * between keys ("I or Esc") offers either, as plain text rather than a keycap.
+ *
+ * `plain` writes it as muted text instead ("Ctrl+Shift+Z"), as desktop menus do: menus list many
+ * shortcuts down one edge, where keycaps would read as a second column.
  */
-function Shortcut({ keys, className }: { keys: string; className?: string }) {
+function Shortcut({
+  keys,
+  className,
+  variant = "keycaps",
+}: {
+  keys: string;
+  className?: string;
+  variant?: "keycaps" | "plain";
+}) {
+  if (variant === "plain") {
+    const parts = keys.split(" ");
+    const text = parts
+      .map((key, index) => {
+        if (index === 0 || key === "or" || parts[index - 1] === "or")
+          return index === 0 ? key : ` ${key}`;
+        // "Ctrl++" is hard to read: a plus or minus key gets a space instead of a joining "+".
+        return key === "+" || key === "−" ? ` ${key}` : `+${key}`;
+      })
+      .join("");
+    return (
+      <span
+        data-slot="shortcut"
+        // Always the same muted grey, on every row and when the row is highlighted: menus
+        // brighten their items' children on focus, so the colour is forced here.
+        className={cn("text-xs tracking-wide text-muted-foreground/80! tabular-nums", className)}
+      >
+        {text}
+      </span>
+    );
+  }
   return (
     <KbdGroup className={className}>
       {keys.split(" ").map((key) => {

@@ -276,7 +276,9 @@ this file still say All photos.
   (it moved from the title bar on 2026-12-08). Its check sits at the start, in the slot where other
   items have their icon; Masonry layout shows its icon there and its check just before its
   shortcut. Shortcuts in every menu line up at the right edge, and menus widen to fit their
-  labels rather than wrap them.
+  labels rather than wrap them. In menus a shortcut is muted plain text, not keycaps, in the same
+  grey on every row, destructive ones included, and when the row is highlighted (see Menu keys
+  under Duplicate and paste). Keycaps stay in the palette and tooltips (decided 2026-12-09).
   **Ctrl+1** toggles it. It is disabled while the
   viewer is open. The choice is global and persisted. Switching clears the selection. Toggling it
   leaves search. The palette offers **Turn on flat view** / **Turn off flat view** (found by
@@ -586,9 +588,23 @@ is not verified to cover native pinch on those platforms.
 
 ## Duplicate and paste
 
-In the grid's context menu Paste comes last, after Flat view and Masonry layout. Photo and folder menus show
-the key beside each action that has one: F2 Rename, Ctrl+C Copy image/video, Ctrl+D Duplicate,
-Del Move to Trash.
+In the grid's context menu Paste comes last, after Flat view and Masonry layout.
+
+**Menu keys** (decided 2026-12-09): while a menu is open, the key shown beside an item runs it,
+pressed alone or with Ctrl, and the menu closes as for a click (zoom items keep the main menu
+open). Menus show the bare key, since the item is already in front of you:
+
+- Photo or video: R Rename (F2 too), C Copy image/video, D Duplicate, P Copy path, S Show in
+  Files, T Move to Trash (Del too).
+- Folder: R Rename (F2 too), F Flatten folder, P Copy path, S Show in Files, T Move to Trash
+  (Del too).
+- Empty gallery space: N New folder, 1 Flat view, 2 Masonry layout, V Paste.
+- Main menu: O Open folder, N New folder, F5 Refresh, 1 Flat view, 2 Masonry layout, + / − / 0
+  zoom, "," Settings.
+
+Other letters keep the menu's own type-to-jump. In the grid itself the shortcuts are unchanged
+(Ctrl+C, Ctrl+D, F2, Delete, Ctrl+1…): plain R rotates there, which is why Rename is F2 in the
+grid and R only inside the menu.
 
 Approved 2026-12-09.
 

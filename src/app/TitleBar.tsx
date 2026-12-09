@@ -30,6 +30,7 @@ import { resultsShown, useSearchStore } from "@/features/search/search-store";
 import { useFolderActionStore } from "@/features/folders/folder-action-store";
 import { basename } from "@/lib/format";
 import { Shortcut } from "@/components/ui/kbd";
+import { menuKeys, runMenuKey } from "@/components/shared/menu-keys";
 import { MenuCheckShortcut } from "@/components/shared/menu-check-shortcut";
 import {
   DropdownMenu,
@@ -192,14 +193,19 @@ export function TitleBar({
               </button>
             </DropdownMenuTrigger>
           </Tip>
-          <DropdownMenuContent align="start" className="w-max min-w-64 whitespace-nowrap">
-            <DropdownMenuItem onSelect={onOpenFolder}>
+          <DropdownMenuContent
+            align="start"
+            className="w-max min-w-64 whitespace-nowrap"
+            onKeyDown={runMenuKey}
+          >
+            <DropdownMenuItem onSelect={onOpenFolder} data-menu-keys={menuKeys("O")}>
               <FolderOpen />
               Open folder…
-              <Shortcut keys="Ctrl O" className="ml-auto pl-4" />
+              <Shortcut keys="O" className="ml-auto pl-4" variant="plain" />
             </DropdownMenuItem>
             <DropdownMenuItem
               disabled={!currentFolder || viewerPath !== null}
+              data-menu-keys={menuKeys("N")}
               onSelect={() => {
                 if (currentFolder)
                   useFolderActionStore
@@ -209,9 +215,11 @@ export function TitleBar({
             >
               <FolderPlus />
               New folder…
+              <Shortcut keys="N" className="ml-auto pl-4" variant="plain" />
             </DropdownMenuItem>
             <DropdownMenuItem
               disabled={!currentFolder}
+              data-menu-keys={menuKeys("F5")}
               onSelect={() => {
                 if (allPhotos) refreshTree();
                 else void queryClient.invalidateQueries({ queryKey: ["folder", currentFolder] });
@@ -219,7 +227,7 @@ export function TitleBar({
             >
               <RefreshCw />
               Refresh
-              <Shortcut keys="F5" className="ml-auto pl-4" />
+              <Shortcut keys="F5" className="ml-auto pl-4" variant="plain" />
             </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuCheckboxItem
@@ -227,18 +235,20 @@ export function TitleBar({
               checked={viewMode === "allPhotos"}
               disabled={viewerPath !== null}
               onCheckedChange={setFlatView}
+              data-menu-keys={menuKeys("1")}
             >
               Flat view
-              <Shortcut keys="Ctrl 1" className="ml-auto pl-4" />
+              <Shortcut keys="1" className="ml-auto pl-4" variant="plain" />
             </DropdownMenuCheckboxItem>
             <DropdownMenuCheckboxItem
               indicator="none"
               checked={layout === "masonry"}
               onCheckedChange={setMasonry}
+              data-menu-keys={menuKeys("2")}
             >
               <LayoutDashboard />
               Masonry layout
-              <MenuCheckShortcut checked={layout === "masonry"} keys="Ctrl 2" />
+              <MenuCheckShortcut checked={layout === "masonry"} keys="2" />
             </DropdownMenuCheckboxItem>
             <DropdownMenuSeparator />
             <DropdownMenuLabel className="flex items-center">
@@ -249,6 +259,7 @@ export function TitleBar({
             </DropdownMenuLabel>
             <DropdownMenuItem
               disabled={!canZoomIn}
+              data-menu-keys={menuKeys("+", "=")}
               onSelect={(event) => {
                 event.preventDefault();
                 stepGridZoom(1);
@@ -256,10 +267,11 @@ export function TitleBar({
             >
               <ZoomIn />
               Zoom in
-              <Shortcut keys="Ctrl +" className="ml-auto pl-4" />
+              <Shortcut keys="+" className="ml-auto pl-4" variant="plain" />
             </DropdownMenuItem>
             <DropdownMenuItem
               disabled={!canZoomOut}
+              data-menu-keys={menuKeys("−", "-")}
               onSelect={(event) => {
                 event.preventDefault();
                 stepGridZoom(-1);
@@ -267,10 +279,11 @@ export function TitleBar({
             >
               <ZoomOut />
               Zoom out
-              <Shortcut keys="Ctrl −" className="ml-auto pl-4" />
+              <Shortcut keys="−" className="ml-auto pl-4" variant="plain" />
             </DropdownMenuItem>
             <DropdownMenuItem
               disabled={thumbnailSize === DEFAULT_THUMBNAIL_SIZE}
+              data-menu-keys={menuKeys("0")}
               onSelect={(event) => {
                 event.preventDefault();
                 resetThumbnailSize();
@@ -278,13 +291,13 @@ export function TitleBar({
             >
               <span className="size-4" aria-hidden="true" />
               Reset zoom
-              <Shortcut keys="Ctrl 0" className="ml-auto pl-4" />
+              <Shortcut keys="0" className="ml-auto pl-4" variant="plain" />
             </DropdownMenuItem>
             <DropdownMenuSeparator />
-            <DropdownMenuItem onSelect={() => setSettingsOpen(true)}>
+            <DropdownMenuItem onSelect={() => setSettingsOpen(true)} data-menu-keys={menuKeys(",")}>
               <Settings />
               Settings…
-              <Shortcut keys="Ctrl ," className="ml-auto pl-4" />
+              <Shortcut keys="," className="ml-auto pl-4" variant="plain" />
             </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem onSelect={() => setAboutOpen(true)}>

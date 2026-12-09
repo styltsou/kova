@@ -8,6 +8,7 @@ import {
 } from "@/components/ui/context-menu";
 import { menuLabel, photoActions } from "@/features/grid/item-actions";
 import { Shortcut } from "@/components/ui/kbd";
+import { menuKeys, runMenuKey } from "@/components/shared/menu-keys";
 import { GLASS } from "@/lib/glass";
 import { useUIStore } from "@/stores/ui-store";
 import type { FileEntry } from "@/types/gallery";
@@ -22,6 +23,7 @@ export function ImageContextMenu({ entry, children }: { entry: FileEntry; childr
         {children}
       </ContextMenuTrigger>
       <ContextMenuContent
+        onKeyDown={runMenuKey}
         className={`${GLASS} w-max min-w-48 whitespace-nowrap p-1.5 duration-150 ease-out motion-reduce:animate-none`}
       >
         {photoActions(entry).map((action) => (
@@ -36,10 +38,15 @@ export function ImageContextMenu({ entry, children }: { entry: FileEntry; childr
                   : "cursor-pointer rounded-sm focus:bg-foreground/[0.08] focus:text-foreground"
               }
               onSelect={action.run}
+              data-menu-keys={
+                action.keys ? menuKeys(action.keys, ...(action.alsoKeys ?? [])) : undefined
+              }
             >
               <action.icon />
               {menuLabel(action)}
-              {action.keys ? <Shortcut keys={action.keys} className="ml-auto pl-4" /> : null}
+              {action.keys ? (
+                <Shortcut keys={action.keys} className="ml-auto pl-4" variant="plain" />
+              ) : null}
             </ContextMenuItem>
           </Fragment>
         ))}

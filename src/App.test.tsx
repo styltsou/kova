@@ -2735,14 +2735,39 @@ describe("image context menu", () => {
     await findHeading("Pictures");
     const tile = await screen.findByRole("button", { name: /^IMG_2\.jpg/ });
     fireEvent.contextMenu(tile);
-    expect(await screen.findByRole("menuitem", { name: /^Rename… *F2/ })).toBeInTheDocument();
-    expect(screen.getByRole("menuitem", { name: /^Copy image *Ctrl *C/ })).toBeInTheDocument();
-    expect(screen.getByRole("menuitem", { name: /^Duplicate *Ctrl *D/ })).toBeInTheDocument();
+    expect(await screen.findByRole("menuitem", { name: /^Rename… *R$/ })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: /^Copy image *C$/ })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: /^Duplicate *D$/ })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: /^Move to Trash *T$/ })).toBeInTheDocument();
     await user.keyboard("{Escape}");
 
     act(() => useUIStore.getState().selectOnly(`${data.pictures}/IMG_2.jpg`));
     await user.keyboard("{Control>}c{/Control}");
     await waitFor(() => expect(copyMediaFile).toHaveBeenCalledWith(`${data.pictures}/IMG_2.jpg`));
+    await user.keyboard("{F2}");
+    expect(await screen.findByRole("textbox", { name: "Name" })).toBeInTheDocument();
+  });
+
+  it("runs a menu item by its key while the menu is open, alone or with Ctrl", async () => {
+    const user = renderApp();
+    await findHeading("Pictures");
+    const tile = await screen.findByRole("button", { name: /^IMG_2\.jpg/ });
+
+    fireEvent.contextMenu(tile);
+    await screen.findByRole("menu");
+    await user.keyboard("d");
+    await waitFor(() =>
+      expect(copyFiles).toHaveBeenCalledWith([`${data.pictures}/IMG_2.jpg`], data.pictures),
+    );
+    await waitFor(() => expect(screen.queryByRole("menu")).not.toBeInTheDocument());
+
+    fireEvent.contextMenu(tile);
+    await screen.findByRole("menu");
+    await user.keyboard("{Control>}c{/Control}");
+    await waitFor(() => expect(copyMediaFile).toHaveBeenCalledWith(`${data.pictures}/IMG_2.jpg`));
+
+    fireEvent.contextMenu(tile);
+    await screen.findByRole("menu");
     await user.keyboard("{F2}");
     expect(await screen.findByRole("textbox", { name: "Name" })).toBeInTheDocument();
   });

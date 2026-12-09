@@ -9,7 +9,7 @@ export function MenuCheckShortcut({ checked, keys }: { checked: boolean; keys: s
   return (
     <span className="ml-auto flex items-center gap-2 pl-4">
       <Check aria-hidden="true" className={checked ? "size-4" : "invisible size-4"} />
-      <Shortcut keys={keys} />
+      <Shortcut keys={keys} variant="plain" />
     </span>
   );
 }

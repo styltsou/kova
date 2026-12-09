@@ -31,8 +31,10 @@ export interface ItemAction {
   /** Set apart from the actions before it by a divider. */
   divided?: boolean;
   disabled?: boolean;
-  /** The key that does the same from the grid, shown in menus. */
+  /** The key that runs it while its menu is open, shown beside it (alone or with Ctrl). */
   keys?: string;
+  /** Other keys that run it there, not shown (F2, Delete). */
+  alsoKeys?: string[];
   run: () => void;
 }
 
@@ -58,8 +60,14 @@ export const copyLabel = (entry: FileEntry) =>
 
 /** The two actions every file and folder has, after its own. */
 const pathActions = (path: string): ItemAction[] => [
-  { id: "copy-path", label: "Copy path", icon: Link, run: () => copyPath(path) },
-  { id: "show-in-files", label: "Show in Files", icon: FolderSearch, run: () => showInFiles(path) },
+  { id: "copy-path", label: "Copy path", icon: Link, keys: "P", run: () => copyPath(path) },
+  {
+    id: "show-in-files",
+    label: "Show in Files",
+    icon: FolderSearch,
+    keys: "S",
+    run: () => showInFiles(path),
+  },
 ];
 
 export function photoActions(entry: FileEntry): ItemAction[] {
@@ -69,7 +77,8 @@ export function photoActions(entry: FileEntry): ItemAction[] {
       label: "Rename",
       icon: SquarePen,
       opens: true,
-      keys: "F2",
+      keys: "R",
+      alsoKeys: ["F2"],
       run: () => useFolderActionStore.getState().open("renameMedia", entry.path, entry.name),
     },
     {
@@ -77,14 +86,14 @@ export function photoActions(entry: FileEntry): ItemAction[] {
       // The file itself goes on the clipboard, so a video pastes into a file manager like a photo.
       label: copyLabel(entry),
       icon: Copy,
-      keys: "Ctrl C",
+      keys: "C",
       run: () => copyPhoto(entry),
     },
     {
       id: "duplicate",
       label: "Duplicate",
       icon: CopyPlus,
-      keys: "Ctrl D",
+      keys: "D",
       run: () => void duplicatePhotos([entry]),
     },
     ...pathActions(entry.path),
@@ -94,7 +103,8 @@ export function photoActions(entry: FileEntry): ItemAction[] {
       icon: Trash2,
       destructive: true,
       divided: true,
-      keys: "Del",
+      keys: "T",
+      alsoKeys: ["Delete"],
       run: () => void trashPhotos([entry.path]),
     },
   ];
@@ -112,13 +122,15 @@ export function folderActions(
       icon: SquarePen,
       opens: true,
       disabled: flattening,
-      keys: "F2",
+      keys: "R",
+      alsoKeys: ["F2"],
       run: () => useFolderActionStore.getState().open("rename", folder.path, folder.name),
     },
     {
       id: "flatten",
       label: "Flatten folder",
       icon: FolderUp,
+      keys: "F",
       disabled: flattening,
       run: () => void flattenFolderNow(folder.path, folder.name),
     },
@@ -131,7 +143,8 @@ export function folderActions(
       destructive: true,
       divided: true,
       disabled: flattening,
-      keys: "Del",
+      keys: "T",
+      alsoKeys: ["Delete"],
       run: () => useFolderActionStore.getState().open("trash", folder.path, folder.name),
     },
   ];

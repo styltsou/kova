@@ -16,6 +16,7 @@ import { folderActions, menuLabel } from "@/features/grid/item-actions";
 import { pasteIntoFolder } from "@/features/grid/copy-actions";
 import { setFlatView, setMasonry } from "@/features/grid/view-options";
 import { clipboardMedia } from "@/lib/bindings";
+import { menuKeys, runMenuKey } from "@/components/shared/menu-keys";
 import { GLASS } from "@/lib/glass";
 import { basename } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -45,7 +46,7 @@ export function FolderContextMenu({
       >
         {children}
       </ContextMenuTrigger>
-      <ContextMenuContent className={contentClass}>
+      <ContextMenuContent className={contentClass} onKeyDown={runMenuKey}>
         {folderActions(entry, flattening).map((action) => (
           <Fragment key={action.id}>
             {action.divided ? <ContextMenuSeparator /> : null}
@@ -54,10 +55,15 @@ export function FolderContextMenu({
               disabled={action.disabled}
               className={action.destructive ? "cursor-pointer rounded-sm" : itemClass}
               onSelect={action.run}
+              data-menu-keys={
+                action.keys ? menuKeys(action.keys, ...(action.alsoKeys ?? [])) : undefined
+              }
             >
               <action.icon />
               {menuLabel(action)}
-              {action.keys ? <Shortcut keys={action.keys} className="ml-auto pl-4" /> : null}
+              {action.keys ? (
+                <Shortcut keys={action.keys} className="ml-auto pl-4" variant="plain" />
+              ) : null}
             </ContextMenuItem>
           </Fragment>
         ))}
@@ -100,15 +106,17 @@ export function GalleryFolderMenu({
       >
         {children}
       </ContextMenuTrigger>
-      <ContextMenuContent className={contentClass}>
+      <ContextMenuContent className={contentClass} onKeyDown={runMenuKey}>
         <ContextMenuItem
           className={itemClass}
           onSelect={() => {
             if (path) open("create", path, basename(path));
           }}
+          data-menu-keys={menuKeys("N")}
         >
           <FolderPlus />
           New folder…
+          <Shortcut keys="N" className="ml-auto pl-4" variant="plain" />
         </ContextMenuItem>
         {/* The same view choices as the main menu, to hand where the photos are. */}
         <ContextMenuSeparator />
@@ -117,31 +125,34 @@ export function GalleryFolderMenu({
           indicator="start"
           checked={viewMode === "allPhotos"}
           onCheckedChange={setFlatView}
+          data-menu-keys={menuKeys("1")}
         >
           Flat view
-          <Shortcut keys="Ctrl 1" className="ml-auto pl-4" />
+          <Shortcut keys="1" className="ml-auto pl-4" variant="plain" />
         </ContextMenuCheckboxItem>
         <ContextMenuCheckboxItem
           className={itemClass}
           indicator="none"
           checked={layout === "masonry"}
           onCheckedChange={setMasonry}
+          data-menu-keys={menuKeys("2")}
         >
           <LayoutDashboard />
           Masonry layout
-          <MenuCheckShortcut checked={layout === "masonry"} keys="Ctrl 2" />
+          <MenuCheckShortcut checked={layout === "masonry"} keys="2" />
         </ContextMenuCheckboxItem>
         <ContextMenuSeparator />
         <ContextMenuItem
           className={itemClass}
           disabled={!canPaste}
+          data-menu-keys={menuKeys("V")}
           onSelect={() => {
             if (path) void pasteIntoFolder(path);
           }}
         >
           <ClipboardPaste />
           Paste
-          <Shortcut keys="Ctrl V" className="ml-auto pl-4" />
+          <Shortcut keys="V" className="ml-auto pl-4" variant="plain" />
         </ContextMenuItem>
       </ContextMenuContent>
     </ContextMenu>
