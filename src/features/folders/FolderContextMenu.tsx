@@ -122,16 +122,6 @@ export function GalleryFolderMenu({
         <ContextMenuSeparator />
         <ContextMenuCheckboxItem
           className={itemClass}
-          indicator="start"
-          checked={viewMode === "allPhotos"}
-          onCheckedChange={setFlatView}
-          data-menu-keys={menuKeys("1")}
-        >
-          Flat view
-          <Shortcut keys="1" className="ml-auto pl-4" variant="plain" />
-        </ContextMenuCheckboxItem>
-        <ContextMenuCheckboxItem
-          className={itemClass}
           indicator="none"
           checked={layout === "masonry"}
           onCheckedChange={setMasonry}
@@ -140,6 +130,16 @@ export function GalleryFolderMenu({
           <LayoutDashboard />
           Masonry layout
           <MenuCheckShortcut checked={layout === "masonry"} keys="2" />
+        </ContextMenuCheckboxItem>
+        <ContextMenuCheckboxItem
+          className={itemClass}
+          indicator="start"
+          checked={viewMode === "allPhotos"}
+          onCheckedChange={setFlatView}
+          data-menu-keys={menuKeys("1")}
+        >
+          Flat view
+          <Shortcut keys="1" className="ml-auto pl-4" variant="plain" />
         </ContextMenuCheckboxItem>
         <ContextMenuSeparator />
         <ContextMenuItem

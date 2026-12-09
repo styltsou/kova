@@ -588,7 +588,7 @@ is not verified to cover native pinch on those platforms.
 
 ## Duplicate and paste
 
-In the grid's context menu Paste comes last, after Flat view and Masonry layout.
+In the grid's context menu Masonry layout comes before Flat view, and Paste comes last.
 
 **Menu keys** (decided 2026-12-09): while a menu is open, the key shown beside an item runs it,
 pressed alone or with Ctrl, and the menu closes as for a click (zoom items keep the main menu
@@ -598,7 +598,7 @@ open). Menus show the bare key, since the item is already in front of you:
   Files, T Move to Trash (Del too).
 - Folder: R Rename (F2 too), F Flatten folder, P Copy path, S Show in Files, T Move to Trash
   (Del too).
-- Empty gallery space: N New folder, 1 Flat view, 2 Masonry layout, V Paste.
+- Empty gallery space: N New folder, 2 Masonry layout, 1 Flat view, V Paste.
 - Main menu: O Open folder, N New folder, F5 Refresh, 1 Flat view, 2 Masonry layout, + / − / 0
   zoom, "," Settings.
 

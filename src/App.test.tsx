@@ -2496,6 +2496,10 @@ describe("folder actions", () => {
     await findHeading("Pictures");
     fireEvent.contextMenu(screen.getByRole("main"));
     const masonry = await screen.findByRole("menuitemcheckbox", { name: /^Masonry layout/ });
+    // Layout comes first, then Flat view.
+    const [first, second] = screen.getAllByRole("menuitemcheckbox");
+    expect(first).toBe(masonry);
+    expect(second).toHaveAccessibleName(/^Flat view/);
     expect(masonry).not.toBeChecked();
     expect(screen.getByRole("menuitemcheckbox", { name: /^Flat view/ })).not.toBeChecked();
     await user.click(masonry);
