@@ -3,6 +3,8 @@ import { useCallback, useLayoutEffect, useState } from "react";
 export interface ElementSize {
   width: number;
   height: number;
+  /** Width the element's vertical scrollbar takes up right now (0 when none shows). */
+  scrollbar: number;
 }
 
 /**
@@ -14,7 +16,7 @@ export interface ElementSize {
  */
 export function useElementSize<T extends HTMLElement>() {
   const [element, setElement] = useState<T | null>(null);
-  const [size, setSize] = useState<ElementSize>({ width: 0, height: 0 });
+  const [size, setSize] = useState<ElementSize>({ width: 0, height: 0, scrollbar: 0 });
 
   const ref = useCallback((node: T | null) => {
     setElement(node);
@@ -24,9 +26,18 @@ export function useElementSize<T extends HTMLElement>() {
     if (!element) return;
 
     const update = () => {
-      const next = { width: element.clientWidth, height: element.clientHeight };
+      const next = {
+        width: element.clientWidth,
+        height: element.clientHeight,
+        // Border-box width less the inner width and the side borders.
+        scrollbar: Math.max(0, element.offsetWidth - element.clientWidth - 2 * element.clientLeft),
+      };
       setSize((previous) =>
-        previous.width === next.width && previous.height === next.height ? previous : next,
+        previous.width === next.width &&
+        previous.height === next.height &&
+        previous.scrollbar === next.scrollbar
+          ? previous
+          : next,
       );
     };
 

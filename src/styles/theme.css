@@ -212,9 +212,10 @@
 
 @layer utilities {
   .kova-scrollbar {
-    /* Reserve the classic scrollbar's 10px gutter even when the content fits, so the gallery's
-       right inset never collapses for short folders. The width comes from ::-webkit-scrollbar;
-       do not add `scrollbar-width`, which would override it and change the gutter. */
+    /* Reserve the classic scrollbar's 10px gutter even when the content fits, where supported.
+       WebKitGTK ignores it, so the gallery also measures the scrollbar (gridRightPadding). The
+       width comes from ::-webkit-scrollbar; do not add `scrollbar-width`, which would override it
+       and change the gutter. */
     scrollbar-gutter: stable;
   }
 
@@ -257,13 +258,6 @@ body[data-photo-drag] [data-radix-popper-content-wrapper] {
     box-shadow var(--dur-sidebar) var(--ease-out);
 }
 
-/* The peeked panel is shifted below the title bar; its content moves back up by the same
-   amount, so the navigation stays put while the panel itself clears the breadcrumb. */
-.app-sidebar-content {
-  transform: translateY(0);
-  transition: transform var(--dur-sidebar) var(--ease-drawer);
-}
-
 .app-titlebar {
   height: var(--titlebar-height);
 }
@@ -299,16 +293,26 @@ body[data-photo-drag] [data-radix-popper-content-wrapper] {
   transform: translate3d(0, 0, 0);
 }
 
-/* The hover preview floats over the gallery below the title bar, so long breadcrumbs never
-   overlap it. The content counter-translates to keep the rows at the same height while the
-   panel slides in; pinning the panel moves both transforms to zero together. */
+/* The hover preview floats over the gallery and the title bar, as tall as the docked panel, with
+   a soft shadow. Back and Forward ride to its right edge as when docked; the breadcrumb stays
+   where it is, behind the panel. */
 [data-sidebar-peek="true"] .app-sidebar {
-  transform: translate3d(0, var(--titlebar-height), 0);
+  transform: translate3d(0, 0, 0);
   box-shadow: 16px 0 40px -18px rgb(0 0 0 / 0.45);
 }
 
-[data-sidebar-peek="true"] .app-sidebar-content {
-  transform: translateY(calc(-1 * var(--titlebar-height)));
+[data-sidebar-peek="true"] .app-titlebar-history {
+  transform: translateX(
+    calc(var(--sidebar-width) - var(--titlebar-leading-width) - var(--titlebar-control-inset))
+  );
+}
+
+/* Normally the title bar is one layer above the panel (so its empty space still drags the window
+   over a docked panel). While the preview shows, and as it slides away, the title bar stops being
+   a layer of its own: the menu, toggle and history stay above the panel and the breadcrumb goes
+   behind it. */
+[data-sidebar-over-titlebar="true"] .app-titlebar {
+  z-index: auto;
 }
 
 [data-gallery-sidebar-open="true"] .app-gallery {

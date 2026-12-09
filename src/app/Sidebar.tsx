@@ -150,7 +150,7 @@ export function Sidebar({
       }}
       className="app-sidebar absolute inset-y-0 left-0 z-20 flex min-h-0 flex-col overflow-hidden rounded-tr-lg border-t border-r border-sidebar-border/80 bg-sidebar text-sidebar-foreground"
     >
-      <ScrollArea className="app-sidebar-content min-h-0 flex-1">
+      <ScrollArea className="min-h-0 flex-1">
         <nav aria-label="Library navigation" className="space-y-5 p-2.5">
           <Section label="Places">
             {placeItems.length === 0 ? (

@@ -687,6 +687,37 @@ describe("application shell", () => {
     expect(useUIStore.getState().sidebarCollapsed).toBe(true);
   });
 
+  it("lets the preview cover the title bar, and stays open over Back and Forward", async () => {
+    const user = renderApp();
+    await findHeading("Pictures");
+    const shell = screen.getByRole("banner").parentElement;
+    await user.click(screen.getByRole("button", { name: "Collapse sidebar" }));
+    const expand = screen.getByRole("button", { name: "Expand sidebar" });
+    const back = screen.getByRole("button", { name: "Back" });
+    await user.unhover(expand);
+
+    // History beside the collapsed toggle never opens the preview by itself.
+    await user.hover(back);
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    expect(shell).toHaveAttribute("data-sidebar-peek", "false");
+    expect(shell).toHaveAttribute("data-sidebar-over-titlebar", "false");
+
+    await user.hover(expand);
+    await waitFor(() => expect(shell).toHaveAttribute("data-sidebar-peek", "true"));
+    // The breadcrumb goes behind the panel while it shows.
+    expect(shell).toHaveAttribute("data-sidebar-over-titlebar", "true");
+
+    // Resting on Back, now at the panel's right edge, keeps it open.
+    await user.hover(back);
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(shell).toHaveAttribute("data-sidebar-peek", "true");
+
+    await user.unhover(back);
+    await waitFor(() => expect(shell).toHaveAttribute("data-sidebar-peek", "false"));
+    // Still covering the title bar until the panel has slid away.
+    await waitFor(() => expect(shell).toHaveAttribute("data-sidebar-over-titlebar", "false"));
+  });
+
   it("pins a peeked sidebar open when its toggle is clicked", async () => {
     const user = renderApp();
     await findHeading("Pictures");

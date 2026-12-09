@@ -518,15 +518,16 @@ is not verified to cover native pinch on those platforms.
 - The sidebar toggle shows its state through its icon, not a background: the inner pane of the
   panel glyph widens from the left when the sidebar is open (`SidebarToggleIcon`).
 - When the sidebar is collapsed, resting the pointer on its toggle for 100ms previews it: the
-  panel slides in over the gallery with the same 200ms drawer curve and a soft shadow, starting
-  just below the title bar so long breadcrumbs never overlap it, while the grid, breadcrumb and
-  history stay exactly where they are. Its rows keep their docked position (the panel's content
-  counter-moves as the panel drops below the title bar). The preview stays while the pointer is
-  inside the panel, and closes 120ms after leaving both the toggle and the panel, so crossing
-  from one into the other does not flicker. It never changes the saved collapsed state; clicking
-  the toggle while previewing pins it open, with the shadow fading out as the docked layout
-  slides in and the panel rises to the window top. The preview is mouse/pen only and is
-  suppressed while a photo is open. Reduced motion makes the change immediate.
+  panel slides in over the gallery and the title bar (as tall as the docked panel, decided
+  2026-12-09) with the same 200ms drawer curve and a soft shadow, while the grid and breadcrumb
+  stay exactly where they are. The breadcrumb stays behind the panel; the main menu and the toggle
+  stay above it, and Back and Forward slide to its right edge on the same curve, as when docked.
+  The preview stays while the pointer is inside the panel or on those title bar controls (which
+  never open it themselves), and closes 120ms after leaving them all, so crossing from one into
+  another does not flicker. It never changes the saved collapsed state; clicking the toggle while
+  previewing pins it open, with the shadow fading out as the docked layout slides in. The preview
+  is mouse/pen only and is suppressed while a photo is open. Reduced motion makes the change
+  immediate.
 - Section headings are sentence case ("Places", "Pinned", "Recent", "Folders"), never
   all-caps. Rows are 32px tall with a translucent hover and a subtle active tint. **Home** leads
   the Places list; Pictures, Screenshots, Documents, Downloads and Desktop follow in that fixed order, and

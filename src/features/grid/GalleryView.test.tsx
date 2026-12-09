@@ -104,7 +104,8 @@ describe("grid layout across window resizes", () => {
     vi.stubGlobal("ResizeObserver", ControllableResizeObserver);
     stubSize("clientWidth", () => viewport.width);
     stubSize("clientHeight", () => viewport.height);
-    stubSize("offsetWidth", () => viewport.width);
+    // A classic 10px scrollbar beside the content, which is then the right inset.
+    stubSize("offsetWidth", () => viewport.width + 10);
     stubSize("offsetHeight", () => viewport.height);
     viewport.width = 1200;
   });
@@ -138,6 +139,26 @@ describe("grid layout across window resizes", () => {
       resizeTo(width);
       expectContiguous(container, computeGridLayout(width, thumbnailSize).tileSize);
     }
+  });
+
+  it("keeps a 10px right inset when no scrollbar shows", () => {
+    // WebKitGTK reserves no gutter when nothing scrolls: the element is as wide as its inside.
+    stubSize("offsetWidth", () => viewport.width);
+    const { getByRole } = render(
+      <GalleryView
+        folderPath={FOLDER}
+        items={items}
+        metadata={undefined}
+        isLoading={false}
+        error={null}
+        onRetry={() => undefined}
+        onOpenFolder={() => undefined}
+        onOpenFolderDialog={() => undefined}
+      />,
+    );
+    const inner = getByRole("region").querySelector<HTMLElement>(":scope > div");
+    expect(inner?.style.paddingRight).toBe("10px");
+    expect(inner?.style.paddingLeft).toBe("10px");
   });
 
   it("keeps rows contiguous when the grid zoom changes", () => {
@@ -186,7 +207,8 @@ describe("folder sections", () => {
     vi.stubGlobal("ResizeObserver", ControllableResizeObserver);
     stubSize("clientWidth", () => viewport.width);
     stubSize("clientHeight", () => viewport.height);
-    stubSize("offsetWidth", () => viewport.width);
+    // A classic 10px scrollbar beside the content, which is then the right inset.
+    stubSize("offsetWidth", () => viewport.width + 10);
     stubSize("offsetHeight", () => viewport.height);
     viewport.width = 1200;
   });
@@ -252,7 +274,8 @@ describe("reorder anchoring", () => {
     vi.stubGlobal("ResizeObserver", ControllableResizeObserver);
     stubSize("clientWidth", () => viewport.width);
     stubSize("clientHeight", () => viewport.height);
-    stubSize("offsetWidth", () => viewport.width);
+    // A classic 10px scrollbar beside the content, which is then the right inset.
+    stubSize("offsetWidth", () => viewport.width + 10);
     stubSize("offsetHeight", () => viewport.height);
     viewport.width = 1200;
   });
@@ -311,7 +334,8 @@ describe("grid scroll position across folders", () => {
     vi.stubGlobal("ResizeObserver", ControllableResizeObserver);
     stubSize("clientWidth", () => viewport.width);
     stubSize("clientHeight", () => viewport.height);
-    stubSize("offsetWidth", () => viewport.width);
+    // A classic 10px scrollbar beside the content, which is then the right inset.
+    stubSize("offsetWidth", () => viewport.width + 10);
     stubSize("offsetHeight", () => viewport.height);
     viewport.width = 1200;
     // jsdom has no Element.scrollTo, which the virtualizer uses to place a new scroll container.
@@ -404,7 +428,7 @@ describe("select all and delete at scale", () => {
     vi.stubGlobal("ResizeObserver", ControllableResizeObserver);
     stubSize("clientWidth", () => 1200);
     stubSize("clientHeight", () => 700);
-    stubSize("offsetWidth", () => 1200);
+    stubSize("offsetWidth", () => 1210);
     stubSize("offsetHeight", () => 700);
   });
 
@@ -462,7 +486,7 @@ describe("masonry layout", () => {
     vi.stubGlobal("ResizeObserver", ControllableResizeObserver);
     stubSize("clientWidth", () => 1200);
     stubSize("clientHeight", () => 700);
-    stubSize("offsetWidth", () => 1200);
+    stubSize("offsetWidth", () => 1210);
     stubSize("offsetHeight", () => 700);
   });
 
@@ -599,7 +623,7 @@ describe("hover to play", () => {
     vi.stubGlobal("ResizeObserver", ControllableResizeObserver);
     stubSize("clientWidth", () => 1200);
     stubSize("clientHeight", () => 700);
-    stubSize("offsetWidth", () => 1200);
+    stubSize("offsetWidth", () => 1210);
     stubSize("offsetHeight", () => 700);
     play = vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
     vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => undefined);

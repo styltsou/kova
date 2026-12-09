@@ -53,6 +53,9 @@ import type { CSSProperties } from "react";
 import type { FileEntry, SortOptions } from "@/types/gallery";
 
 // Not needed for the first screen: parsed after it, so startup does less work.
+/** The sidebar's slide (`--dur-sidebar` in theme.css). */
+const SIDEBAR_SLIDE_MS = 200;
+
 const loadViewer = () =>
   import("@/features/viewer/Viewer").then((module) => ({ default: module.Viewer }));
 const Viewer = lazy(loadViewer);
@@ -78,6 +81,18 @@ export function AppShell() {
   const viewerOpen = viewerPath !== null;
   const sidebarOpen = !sidebarCollapsed && !viewerOpen;
   const setSidebarHover = useSidebarPeek();
+  const peekShown = sidebarPeek && !viewerOpen;
+  // The preview covers the title bar until it has finished sliding away, so the breadcrumb does
+  // not pop over it on the way out.
+  const [overTitleBar, setOverTitleBar] = useState(peekShown);
+  useEffect(() => {
+    if (peekShown) {
+      setOverTitleBar(true);
+      return;
+    }
+    const timer = window.setTimeout(() => setOverTitleBar(false), SIDEBAR_SLIDE_MS);
+    return () => window.clearTimeout(timer);
+  }, [peekShown]);
   // The preview belongs to the pointer; a photo opening takes the sidebar away entirely.
   useEffect(() => {
     if (viewerOpen) useUIStore.getState().setSidebarPeek(false);
@@ -302,7 +317,8 @@ export function AppShell() {
       ref={shellRef}
       data-sidebar-open={sidebarOpen}
       // The hover preview floats over the gallery; only the docked panel moves the layout.
-      data-sidebar-peek={sidebarPeek && !viewerOpen}
+      data-sidebar-peek={peekShown}
+      data-sidebar-over-titlebar={overTitleBar}
       // Keep the covered grid's geometry so viewing cannot disturb its scroll position.
       data-gallery-sidebar-open={!sidebarCollapsed}
       style={{ "--sidebar-width": `${sidebarWidth}px` } as CSSProperties}

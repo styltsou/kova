@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { computeGridLayout, steppedThumbnailSize } from "@/features/grid/layout";
+import { computeGridLayout, gridRightPadding, steppedThumbnailSize } from "@/features/grid/layout";
 
 describe("computeGridLayout", () => {
   it("fits the requested number of tiles across a desktop viewport", () => {
@@ -80,5 +80,17 @@ describe("steppedThumbnailSize", () => {
 
   it("has no step before the grid is measured", () => {
     expect(steppedThumbnailSize(0, 180, 1, MIN, MAX)).toBeNull();
+  });
+});
+
+describe("gridRightPadding", () => {
+  it("makes the right inset 10px with or without a scrollbar", () => {
+    // No scrollbar (a folder that fits; WebKitGTK reserves no gutter): all padding.
+    expect(gridRightPadding(0)).toBe(10);
+    // The 10px classic scrollbar is the whole inset.
+    expect(gridRightPadding(10)).toBe(0);
+    // A thinner one leaves the rest to padding; a wider one never makes it negative.
+    expect(gridRightPadding(6)).toBe(4);
+    expect(gridRightPadding(15)).toBe(0);
   });
 });

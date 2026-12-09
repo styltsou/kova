@@ -5,10 +5,13 @@ export const GRID_GAP = 8;
  */
 export const GRID_PADDING = 10;
 /**
- * The scroll container's reserved scrollbar gutter (see `.kova-scrollbar`) is the grid's right
- * inset, so the tiles end 10px from the window edge exactly like they start 10px from the sidebar.
+ * The grid's right inset beside a scrollbar `scrollbar` px wide: together they make the same 10px
+ * as the left inset. WebKitGTK does not reserve a gutter when nothing scrolls (it ignores
+ * `scrollbar-gutter`), so a folder that fits gets the whole 10px as padding.
  */
-export const GRID_RIGHT_PADDING = 0;
+export function gridRightPadding(scrollbar: number): number {
+  return Math.max(0, GRID_PADDING - scrollbar);
+}
 const FALLBACK_WIDTH = 960;
 const MIN_TILE_SIZE = 64;
 
@@ -26,15 +29,15 @@ export interface GridLayout {
  *
  * `measuredWidth` is the scroll viewport's client width, so it excludes the scrollbar gutter.
  * A zero measurement (first render, jsdom) falls back to a sensible desktop width so the first
- * paint never collapses into a single column. `padding` is the left inset; the gallery leaves
- * the right edge to the scrollbar gutter (`rightPadding` 0) so both insets are 10px.
+ * paint never collapses into a single column. `padding` is the left inset; `rightPadding` is
+ * whatever the scrollbar leaves of the same inset on the right (see `gridRightPadding`).
  */
 export function computeGridLayout(
   measuredWidth: number,
   thumbnailSize: number,
   gap = GRID_GAP,
   padding = GRID_PADDING,
-  rightPadding = GRID_RIGHT_PADDING,
+  rightPadding = 0,
 ): GridLayout {
   const available = Math.max(
     measuredWidth || FALLBACK_WIDTH,

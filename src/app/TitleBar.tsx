@@ -1,4 +1,4 @@
-import type { MouseEvent, ReactNode } from "react";
+import { useRef, type MouseEvent, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   ArrowDown,
@@ -84,6 +84,7 @@ export function TitleBar({
   viewerToolsRef,
 }: TitleBarProps) {
   const queryClient = useQueryClient();
+  const leadingRef = useRef<HTMLDivElement>(null);
   const sidebarCollapsed = useUIStore((state) => state.sidebarCollapsed);
   const sidebarPeek = useUIStore((state) => state.sidebarPeek);
   const toggleSidebar = useUIStore((state) => state.toggleSidebar);
@@ -165,7 +166,23 @@ export function TitleBar({
         className="app-titlebar-rule pointer-events-none absolute inset-x-0 bottom-0 border-b border-border/60"
       />
       {/* Menu and toggle stay anchored; history slides to the expanded panel's right edge. */}
-      <div className="app-titlebar-leading flex h-full shrink-0 items-center gap-0.5">
+      <div
+        ref={leadingRef}
+        // Above the previewed panel, which covers the rest of the title bar. While the preview
+        // shows, these controls count as part of it: the pointer may rest on them without it
+        // closing. They never open it themselves; only the toggle does.
+        onPointerEnter={(event) => {
+          if (event.pointerType !== "touch" && useUIStore.getState().sidebarPeek) {
+            onSidebarHoverChange(true);
+          }
+        }}
+        onPointerLeave={(event) => {
+          if (event.pointerType !== "touch" && useUIStore.getState().sidebarPeek) {
+            onSidebarHoverChange(false);
+          }
+        }}
+        className="app-titlebar-leading relative z-30 flex h-full shrink-0 items-center gap-0.5"
+      >
         <DropdownMenu>
           <Tip label="Main menu">
             <DropdownMenuTrigger asChild>
@@ -307,7 +324,14 @@ export function TitleBar({
               if (event.pointerType !== "touch") onSidebarHoverChange(true);
             }}
             onPointerLeave={(event) => {
-              if (event.pointerType !== "touch") onSidebarHoverChange(false);
+              if (event.pointerType === "touch") return;
+              // Still on the menu or history over the preview: the group above keeps it open.
+              const next = event.relatedTarget;
+              const staying =
+                useUIStore.getState().sidebarPeek &&
+                next instanceof Node &&
+                leadingRef.current?.contains(next);
+              if (!staying) onSidebarHoverChange(false);
             }}
             // Disabled (dimmed, no hover, out of the tab order) while a photo is open: the viewer
             // temporarily hides the sidebar without changing its saved state.

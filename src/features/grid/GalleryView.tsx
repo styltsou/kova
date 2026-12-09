@@ -16,7 +16,7 @@ import {
   computeGridLayout,
   GRID_GAP,
   GRID_PADDING,
-  GRID_RIGHT_PADDING,
+  gridRightPadding,
 } from "@/features/grid/layout";
 import {
   computeMasonry,
@@ -136,12 +136,15 @@ export function GalleryView({
     return () => scrollElement.removeEventListener("wheel", handleWheel);
   }, [scrollElement]);
 
-  const { columns, tileSize } = computeGridLayout(size.width, thumbnailSize);
+  // The scrollbar, when one shows, is part of the right inset; without one the padding is.
+  const rightPadding = gridRightPadding(size.scrollbar);
+  const tileWidth = size.width > 0 ? size.width - rightPadding : 0;
+  const { columns, tileSize } = computeGridLayout(tileWidth, thumbnailSize);
   // The zoom keys and menu step by whole columns, which needs this width (see `stepGridZoom`).
   const setGridWidth = useUIStore((state) => state.setGridWidth);
   useEffect(() => {
-    setGridWidth(size.width);
-  }, [setGridWidth, size.width]);
+    setGridWidth(tileWidth);
+  }, [setGridWidth, tileWidth]);
   useEffect(() => () => setGridWidth(0), [setGridWidth]);
   const { rows, rowOfIndex } = useMemo(
     () => buildRows(items, columns, grouped),
@@ -284,6 +287,10 @@ export function GalleryView({
     if (!element || !before || before.key !== scrollKey || before.layout === masonryLayout) return;
 
     const top = element.scrollTop;
+    // At the very top, a relayout of the same items (the sidebar opening or closing, the window
+    // resizing, shapes arriving) stays at the top. Holding a tile still there would leave the
+    // view scrolled a little way down as the columns repack.
+    if (top <= 0 && before.items === items) return;
     const relative = top - GRID_PADDING;
     const focused = useUIStore.getState().focusedPath;
     let anchor = -1;
@@ -377,7 +384,11 @@ export function GalleryView({
   };
 
   // Roving focus follows the store so arrow keys, clicks, and virtual scrolling agree.
-  const lastMasonryFocus = useRef<string | null>(null);
+  /**
+   * The focus last scrolled to. Only a change of focus scrolls: a relayout (the sidebar opening or
+   * closing, a resize, zoom, a re-sort, new shapes) leaves the view where it is.
+   */
+  const lastScrolledFocus = useRef<string | null>(null);
   useEffect(() => {
     // A reorder keeps the view where it is rather than following the focused photo.
     const reordered = justReordered.current;
@@ -388,9 +399,11 @@ export function GalleryView({
 
     const masonry = masonryRef.current;
     const element = scrollRef.current;
+    const focusChanged = lastScrolledFocus.current !== focusedPath;
+    lastScrolledFocus.current = focusedPath;
     if (masonry && element) {
-      // Only a change of focus scrolls; a re-sort or new shapes are held still by the anchor.
-      if (lastMasonryFocus.current !== focusedPath && !reordered) {
+      // A re-sort or new shapes are held still by the anchor instead.
+      if (focusChanged && !reordered) {
         const top = (masonry.top[index] ?? 0) + GRID_PADDING;
         const bottom = top + (masonry.height[index] ?? 0);
         const view = element.clientHeight;
@@ -402,8 +415,7 @@ export function GalleryView({
           setScrollTop(next);
         }
       }
-      lastMasonryFocus.current = focusedPath;
-    } else if (virtualize && !reordered) {
+    } else if (virtualize && focusChanged && !reordered) {
       rowVirtualizer.scrollToIndex(rowOfIndex[index] ?? 0, { align: "auto" });
     }
 
@@ -1018,8 +1030,8 @@ export function GalleryView({
             paddingTop: GRID_PADDING,
             paddingBottom: GRID_PADDING,
             paddingLeft: GRID_PADDING,
-            // The scrollbar gutter below supplies the right inset; see GRID_RIGHT_PADDING.
-            paddingRight: GRID_RIGHT_PADDING,
+            // With the scrollbar beside it, the same 10px as the left; see gridRightPadding.
+            paddingRight: rightPadding,
           }}
         >
           {masonryLayout ? (
