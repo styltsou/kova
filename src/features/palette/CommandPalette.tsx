@@ -73,6 +73,8 @@ const MAX_FOLDERS = COLUMNS;
 const MAX_PHOTOS = COLUMNS * 3;
 /** Photos found by name, per strength (strong, then the rest). */
 const MAX_NAME_PHOTOS = COLUMNS * 2;
+/** The loading skeleton fills two rows; results can still fill three. */
+const SKELETON_PHOTOS = COLUMNS * 2;
 /** Asked of each search: enough to fill the rows above once some are left out. */
 const PALETTE_NAME_LIMIT = 24;
 const PALETTE_PHOTO_LIMIT = MAX_PHOTOS;
@@ -600,7 +602,7 @@ function PaletteBody({
                       Photos
                     </p>
                     <div className="grid grid-cols-4 gap-4 px-2 pb-1">
-                      {Array.from({ length: MAX_PHOTOS }, (_, index) => (
+                      {Array.from({ length: SKELETON_PHOTOS }, (_, index) => (
                         <div
                           key={index}
                           className="aspect-square animate-pulse rounded-lg bg-muted/60"
