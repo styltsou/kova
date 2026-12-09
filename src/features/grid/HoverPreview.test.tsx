@@ -74,7 +74,8 @@ describe("HoverPreview", () => {
     const element = video();
     expect(element.getAttribute("src")).toMatch(/^http:\/\/127\.0\.0\.1:4000\/tok\/.+\?v=7$/);
     expect(element.muted).toBe(true);
-    expect(element.loop).toBe(true);
+    // Looped by hand: `pause()` on a `loop` video blocks WebKitGTK's page for seconds.
+    expect(element.loop).toBe(false);
     expect(element.hasAttribute("playsinline")).toBe(true);
     expect(element.getAttribute("preload")).toBe("auto");
     expect(element.hasAttribute("disablepictureinpicture")).toBe(true);
@@ -91,6 +92,19 @@ describe("HoverPreview", () => {
     fireEvent.timeUpdate(element);
     expect(element).toHaveClass("opacity-100");
     expect(screen.getByTestId("hover-progress")).toBeInTheDocument();
+  });
+
+  it("starts again from the beginning when the clip ends", async () => {
+    setup();
+    await settle();
+    const element = video();
+    play.mockClear();
+    Object.defineProperty(element, "currentTime", { configurable: true, writable: true, value: 4 });
+
+    fireEvent.ended(element);
+
+    expect(element.currentTime).toBe(0);
+    expect(play).toHaveBeenCalledTimes(1);
   });
 
   it("only loads while inactive: no play, no give-up, then plays when it becomes active", async () => {

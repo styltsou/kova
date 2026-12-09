@@ -373,3 +373,103 @@ same time and threads as before, and 20,000 sequential seeking decodes left the 
 66 MB with no upward trend (both measured before the end-of-stream rule).
 
 Not measured: the real display, the 512 px bucket, and in-app memory.
+
+## Video decoding on the human's laptop (2026-12-09)
+
+i7-1260P (16 threads), Intel Alder Lake graphics, GStreamer 1.28.2, WebKitGTK 2.52.6, Wayland.
+Synthetic 4:2:0 clips (noise, so harder to decode than real footage), decoded as fast as possible
+with `gst-launch-1.0 … decodebin ! fakesink sync=false`; processor time is user plus system.
+
+| Clip | Software decoder | VA-API (`intel-media-va-driver-non-free`) |
+| --- | --- | --- |
+| 1080p H.264, 10 s, 13 Mb/s | 1.3 s | 0.35 s |
+| 4K H.264, 5 s, 38 Mb/s | 2.5 s | 0.9 s |
+| 4K HEVC, 5 s, ~100 Mb/s | 31 s (about six cores in real time) | 0.5 s |
+
+Before the driver was installed `gst-inspect-1.0 va` listed no elements, so all playback was on the
+processor. After it, opening a 4K H.264 clip in the installed Kova (throwaway profile,
+`GST_DEBUG=GST_ELEMENT_FACTORY:4`) created `vah264dec` and `webkitglvideosink` in the web process;
+the native process created `avdec_h264` for the thumbnail, as designed. An H.264 4:4:4 clip still
+decodes in software: Intel's decoder does not take that profile.
+
+Not measured: hover and viewer timings, and scrolling, on the real display after the change.
+
+## Hover previews froze the page: the `loop` attribute (2026-12-09)
+
+The human reported Kova freezing after hovering one or two videos, with hardware decoding on. A
+stand-alone page in WebKitGTK 2.52.6 (Python GTK, Kova's environment variables and udmabuf shim,
+clips served over loopback HTTP with ranges) ran the hover preview's lifecycle: a muted `<video
+preload=auto loop>` created 100 ms in, `play()` at 300 ms, held 2 s, then `pause()`, source removed,
+`load()`. A 10 ms timer measured how long the page's main thread was blocked. Runs on a private
+headless GNOME Shell except the first few.
+
+- Synthetic 10 s clips: no stall. The human's own folder of 34 phone clips (H.264, 720p–1080p,
+  4 s to 4 min): teardown blocked the main thread for 2.1 s at the median and **52 s** at worst,
+  the same per file every run (a 13 s clip 6.6 s, a 36 s clip 16.5 s, a 4 min clip 52 s; clips of
+  about 4 s none). The main thread slept on a futex all along; GStreamer's log shows the source only
+  unlocked for a seek at the end of it.
+- Software decoding instead of VA-API, and no udmabuf shim: identical stalls. Not the cause.
+- Teardown by `pause()` alone, by `src = ""`, `preload=metadata` or `preload=none`: identical. The
+  blocking call is `pause()` itself.
+- **Without `loop`: 13–15 ms.** Looping by hand (on `ended`, `currentTime = 0` and `play()`):
+  short clips looped as before (13–15 ms for the restart, no stall while playing), teardown
+  8–15 ms on short and long clips.
+
+Fixed in `HoverPreview.tsx`: no `loop` attribute, a manual loop instead. The viewer never looped.
+Not measured: the fix inside Kova itself on the real display (the stand-alone page uses the same
+engine and settings).
+
+## Seeking, the spinner and hover flicker, read off the screen (2026-12-09)
+
+The human reported, with hardware decoding on: glitches while seeking, a spinner stuck over the
+video, and flicker in hover previews. A stand-alone WebKitGTK 2.52.6 page (Kova's environment and
+player logic, `GDK_SCALE=2`) ran on a private headless GNOME Shell. Mutter's ScreenCast API with
+`pipewiresrc` recorded the video's area, and the frame number was read off each recorded picture:
+one of the human's clips (716×1080, 60 fps, keyframes every 4.2 s, H.264 High) re-encoded with its
+frame number drawn as blocks, same size, rate, keyframe spacing and bitrate. A `<canvas>` copy is no
+use for this: with the VA decoder it keeps returning the same stale picture, and `requestVideoFrameCallback`
+reports the asked-for time, not the frame shown.
+
+- **Dragging the scrubber of a playing video** (70 steps over 1.75 s, a 400 ms rest halfway):
+  hardware decoder, every seek showed a fully black picture between frames (19–22 per drag), and
+  after the rest the picture had played on and jumped back 0.3 s. Paused for the drag: 2–3
+  unreadable pictures in the whole run (start and end), no jump back. `fastSeek` or exact seeks:
+  the same.
+- **Clicks on the bar while playing:** clean on the hardware decoder.
+- **Spinner:** in every run on both decoders, `waiting` came during the seeks and then no `playing`
+  or `canplay`; readyState stayed 2 while the video played. Kova's spinner was up 3–10 s per run.
+  Once (one run of about twenty) the 60 fps clip really did stop after a drag, `stalled` 2 s later.
+- **Software decoding with the udmabuf shim:** after every seek, frames from about 0.2 s earlier
+  were mixed into playback for as long as it was recorded (45–50 jumps back per run, e.g. 8.02,
+  7.82, 8.07, 8.10, 7.87 …). Without the shim: clean. With the shim and
+  `WEBKIT_GST_DMABUF_SINK_DISABLED=1`: still mixed. With `WEBKIT_GST_DISABLE_GL_SINK=1` instead of
+  the shim (which also stops the 1.28.0–1.28.2 leak): clean on both decoders. The hardware decoder
+  is clean with the shim.
+- **Cost of `WEBKIT_GST_DISABLE_GL_SINK=1`** (web process, % of one core, 6 s of playback; synthetic
+  low-detail clips, so decoding is cheap and the sink's copy dominates):
+
+  | | 4K HEVC | 1080p H.264 | 716×1080 60 fps |
+  |---|---|---|---|
+  | VA, shim (as shipped) | 10 | 10 | 14 |
+  | VA, GL sink off | 111 | 42 | 41 |
+  | software, shim | 55 | 25 | 35 |
+  | software, GL sink off | 130 | 41 | 46 |
+
+- **Hover flicker: not reproduced.** Eight Kova-like hovers each (fade-in, manual loop, a glass
+  pill updated every second, a progress line every frame, 2× scale) on the synthetic clip and on
+  the human's clip, hardware decoder: every frame in order, none blank. WebKit bug 253807
+  ("VA+DMABuf videos flicker", frames from ±2 s) was still reported on 2.52.1 with Intel graphics in
+  2026-04 and may need the real display's timing.
+- All 34 videos in the human's test folder are 8-bit 4:2:0 H.264, which the VA decoder takes, so on
+  that machine the shim's software-path problem does not arise.
+
+## The leak workaround per machine, checked (2026-12-10)
+
+- Kova's debug build started on the hidden display with empty settings folders: with the VA decoder
+  its web process got `LD_PRELOAD=…/kova-udmabuf-off.so`; with the VA decoders ranked out
+  (`GST_PLUGIN_FEATURE_RANK=vah264dec:NONE,…`) it got `WEBKIT_GST_DISABLE_GL_SINK=1` and no shim.
+- Six looping hover previews each on software decoding, recorded as above: with the shim, 4 jumps
+  back, 4 skips and 4 blank pictures around the loops; with the GL sink off instead, none.
+- The question itself: GStreamer starts in 8.7 ms with a current registry and adds no thread;
+  `fork`, the start and the 2 ms polling make it about 10 ms. Not measured on a machine whose
+  registry has to be rebuilt.

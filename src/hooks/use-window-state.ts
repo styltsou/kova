@@ -18,19 +18,39 @@ export function useWindowState(): WindowState {
     if (!isTauri()) return;
     const appWindow = getCurrentWindow();
     let disposed = false;
-    let request = 0;
+    let reading = false;
+    let readAgain = false;
 
+    // A drag-resize sends a resize event every frame, and this hook's state is read at the top of
+    // the app. So one read at a time (with one more after it if events came in meanwhile), and the
+    // state changes only when a value did: otherwise every frame of a resize re-rendered the app.
     const sync = async () => {
-      const current = ++request;
+      if (reading) {
+        readAgain = true;
+        return;
+      }
+      reading = true;
       try {
-        const [maximized, fullscreen, resizable] = await Promise.all([
-          appWindow.isMaximized(),
-          appWindow.isFullscreen(),
-          appWindow.isResizable(),
-        ]);
-        if (!disposed && current === request) setState({ maximized, fullscreen, resizable });
+        do {
+          readAgain = false;
+          const [maximized, fullscreen, resizable] = await Promise.all([
+            appWindow.isMaximized(),
+            appWindow.isFullscreen(),
+            appWindow.isResizable(),
+          ]);
+          if (disposed) return;
+          setState((previous) =>
+            previous.maximized === maximized &&
+            previous.fullscreen === fullscreen &&
+            previous.resizable === resizable
+              ? previous
+              : { maximized, fullscreen, resizable },
+          );
+        } while (readAgain);
       } catch (error) {
         console.warn("Could not read window state:", error);
+      } finally {
+        reading = false;
       }
     };
 

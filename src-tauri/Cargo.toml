@@ -41,8 +41,10 @@ tokio = { version = "1.54", features = ["net", "rt", "sync", "time"] }
 [target.'cfg(target_os = "linux")'.dependencies]
 # Tauri already uses GTK 3; access its native touchpad events before WebKit handles them.
 gtk = "0.19"
-# The system GStreamer version decides a workaround in webkit_env.rs.
+# The system GStreamer version and its H.264 decoder decide a workaround in webkit_env.rs.
 video-frames = { path = "../crates/video-frames" }
+# fork and waitpid: webkit_env.rs asks about the decoder from a copy of the process.
+libc = "0.2"
 
 [dev-dependencies]
 tempfile = "3"

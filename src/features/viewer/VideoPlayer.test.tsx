@@ -202,6 +202,62 @@ describe("VideoPlayer", () => {
     expect(screen.queryByTestId("video-spinner")).not.toBeInTheDocument();
   });
 
+  it("drops the spinner once the video moves on, even without a playing event", () => {
+    vi.useFakeTimers();
+    const { element } = setup();
+    Object.defineProperty(element, "paused", { value: false, configurable: true });
+    const at = (seconds: number, seeking = false) => {
+      Object.defineProperty(element, "currentTime", {
+        value: seconds,
+        configurable: true,
+        writable: true,
+      });
+      Object.defineProperty(element, "seeking", { value: seeking, configurable: true });
+    };
+    at(12, true);
+    act(() => {
+      fireEvent(element, new Event("play"));
+      fireEvent(element, new Event("waiting"));
+      vi.advanceTimersByTime(BUFFERING_SPINNER_DELAY_MS + 20);
+    });
+    expect(screen.getByTestId("video-spinner")).toBeInTheDocument();
+
+    // The seek lands: the time jumped, but nothing is moving yet.
+    at(30);
+    act(() => {
+      fireEvent(element, new Event("seeked"));
+      fireEvent(element, new Event("timeupdate"));
+    });
+    expect(screen.getByTestId("video-spinner")).toBeInTheDocument();
+
+    // WebKitGTK sends no `playing` here; the time moving on is enough.
+    at(30.25);
+    act(() => {
+      fireEvent(element, new Event("timeupdate"));
+    });
+    expect(screen.queryByTestId("video-spinner")).not.toBeInTheDocument();
+  });
+
+  it("does not show the spinner if the video moved on before the delay ran out", () => {
+    vi.useFakeTimers();
+    const { element } = setup();
+    Object.defineProperty(element, "paused", { value: false, configurable: true });
+    Object.defineProperty(element, "currentTime", { value: 4, configurable: true, writable: true });
+    act(() => {
+      fireEvent(element, new Event("play"));
+      fireEvent(element, new Event("waiting"));
+    });
+    Object.defineProperty(element, "currentTime", {
+      value: 4.1,
+      configurable: true,
+      writable: true,
+    });
+    act(() => {
+      vi.advanceTimersByTime(BUFFERING_SPINNER_DELAY_MS + 20);
+    });
+    expect(screen.queryByTestId("video-spinner")).not.toBeInTheDocument();
+  });
+
   it("never shows the spinner for a stall shorter than the delay", () => {
     vi.useFakeTimers();
     const { element } = setup();
@@ -236,6 +292,121 @@ describe("VideoPlayer", () => {
       target: { value: "12" },
     });
     expect(element.currentTime).toBe(12);
+  });
+
+  it("runs one seek at a time and then only the newest one asked for", () => {
+    const { element } = setup();
+    const slider = screen.getByRole("slider", { name: "Video progress" });
+    fireEvent.change(slider, { target: { value: "10" } });
+    expect(element.currentTime).toBe(10);
+
+    Object.defineProperty(element, "seeking", { value: true, configurable: true });
+    fireEvent.change(slider, { target: { value: "20" } });
+    fireEvent.change(slider, { target: { value: "30" } });
+    expect(element.currentTime).toBe(10);
+    // The bar already shows where it is going.
+    expect(screen.getByTestId("video-time")).toHaveTextContent("0:30 / 1:00");
+
+    Object.defineProperty(element, "seeking", { value: false, configurable: true });
+    act(() => {
+      fireEvent(element, new Event("seeked"));
+    });
+    expect(element.currentTime).toBe(30);
+  });
+
+  it("adds up quick key presses while a seek is running", () => {
+    const { element, press } = setup();
+    element.currentTime = 30;
+    Object.defineProperty(element, "seeking", { value: true, configurable: true });
+    press("l");
+    press("l");
+    Object.defineProperty(element, "seeking", { value: false, configurable: true });
+    act(() => {
+      fireEvent(element, new Event("seeked"));
+    });
+    expect(element.currentTime).toBe(50);
+  });
+
+  it("pauses a playing video while the scrubber is dragged and plays it once the seek lands", () => {
+    const { element } = setup();
+    const slider = screen.getByRole("slider", { name: "Video progress" });
+    Object.defineProperty(element, "paused", { value: false, configurable: true, writable: true });
+    act(() => {
+      fireEvent(element, new Event("play"));
+    });
+    pause.mockImplementation(() => {
+      Object.defineProperty(element, "paused", { value: true, configurable: true, writable: true });
+      fireEvent(element, new Event("pause"));
+    });
+
+    fireEvent.pointerDown(slider, { button: 0 });
+    expect(pause).toHaveBeenCalledTimes(1);
+    // Still shown as playing: no centre play button flashes up during the drag.
+    expect(screen.queryByTestId("video-center-play")).not.toBeInTheDocument();
+
+    fireEvent.change(slider, { target: { value: "15" } });
+    expect(element.currentTime).toBe(15);
+    Object.defineProperty(element, "seeking", { value: true, configurable: true });
+    fireEvent.change(slider, { target: { value: "18" } });
+    expect(element.currentTime).toBe(15);
+
+    act(() => {
+      window.dispatchEvent(new Event("pointerup"));
+    });
+    expect(play).not.toHaveBeenCalled();
+
+    // The first seek lands: the newest one runs; only after it does playback carry on.
+    Object.defineProperty(element, "seeking", { value: false, configurable: true });
+    act(() => {
+      fireEvent(element, new Event("seeked"));
+    });
+    expect(element.currentTime).toBe(18);
+    expect(play).not.toHaveBeenCalled();
+    act(() => {
+      fireEvent(element, new Event("seeked"));
+    });
+    expect(play).toHaveBeenCalledTimes(1);
+  });
+
+  it("pauses for good if asked to before the seek after a drag lands", () => {
+    const { element, press } = setup();
+    const slider = screen.getByRole("slider", { name: "Video progress" });
+    Object.defineProperty(element, "paused", { value: false, configurable: true, writable: true });
+    act(() => {
+      fireEvent(element, new Event("play"));
+    });
+    pause.mockImplementation(() => {
+      Object.defineProperty(element, "paused", { value: true, configurable: true, writable: true });
+      fireEvent(element, new Event("pause"));
+    });
+    fireEvent.pointerDown(slider, { button: 0 });
+    fireEvent.change(slider, { target: { value: "15" } });
+    Object.defineProperty(element, "seeking", { value: true, configurable: true });
+    act(() => {
+      window.dispatchEvent(new Event("pointerup"));
+    });
+
+    press("k");
+    expect(screen.getByTestId("video-center-play")).toBeInTheDocument();
+    Object.defineProperty(element, "seeking", { value: false, configurable: true });
+    act(() => {
+      fireEvent(element, new Event("seeked"));
+    });
+    expect(play).not.toHaveBeenCalled();
+  });
+
+  it("leaves a paused video paused after a drag", () => {
+    const { element } = setup();
+    const slider = screen.getByRole("slider", { name: "Video progress" });
+    fireEvent.pointerDown(slider, { button: 0 });
+    fireEvent.change(slider, { target: { value: "20" } });
+    act(() => {
+      window.dispatchEvent(new Event("pointerup"));
+      fireEvent(element, new Event("seeked"));
+    });
+    expect(element.currentTime).toBe(20);
+    expect(pause).not.toHaveBeenCalled();
+    expect(play).not.toHaveBeenCalled();
   });
 
   it("shows the buffered range", () => {

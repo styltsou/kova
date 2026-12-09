@@ -40,14 +40,15 @@
     "linux": {
       "deb": {
         "depends": ["gstreamer1.0-plugins-base", "gstreamer1.0-plugins-good"],
-        "recommends": ["gstreamer1.0-libav", "gstreamer1.0-plugins-bad"]
+        "recommends": ["gstreamer1.0-libav", "gstreamer1.0-plugins-bad", "va-driver-all"]
       },
       "rpm": {
         "depends": ["gstreamer1-plugins-base", "gstreamer1-plugins-good"],
         "recommends": [
           "gstreamer1-plugin-libav",
           "gstreamer1-plugin-openh264",
-          "gstreamer1-plugins-bad-free"
+          "gstreamer1-plugins-bad-free",
+          "libva-intel-media-driver"
         ]
       }
     }

@@ -186,13 +186,21 @@ export function HoverPreview({
         ref={videoRef}
         src={src ?? undefined}
         muted
-        loop
         playsInline
         preload="auto"
         disablePictureInPicture
         disableRemotePlayback
         aria-hidden="true"
         data-testid="hover-preview"
+        // Loops by hand, never with the `loop` attribute: in WebKitGTK 2.52, `pause()` on a looping
+        // video blocks the page until GStreamer gives way, seconds for an ordinary clip (52 s for a
+        // four-minute one), and every preview is paused as it goes. A seek back to the start
+        // after `ended` loops the same and costs nothing (docs/perf.md, 2026-12-09).
+        onEnded={(event) => {
+          const element = event.currentTarget;
+          element.currentTime = 0;
+          void Promise.resolve(element.play()).catch(() => undefined);
+        }}
         onError={() => {
           // The server may have stopped while idle; the next ask starts it with a new address.
           invalidateVideoBaseUrl();

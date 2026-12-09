@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { KeyboardEvent, MouseEvent, PointerEvent } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { FolderOpen, ImageOff, Images, Loader2, RotateCw } from "lucide-react";
@@ -40,7 +40,7 @@ import { useFolderPreviewPaths } from "@/hooks/use-folder-summary";
 import type { MetadataMap } from "@/hooks/use-metadata";
 import { canPlayVideo } from "@/lib/video";
 import { thumbnailBucket, thumbnailUrl } from "@/lib/urls";
-import type { FileEntry } from "@/types/gallery";
+import type { FileEntry, ImageMeta } from "@/types/gallery";
 import { useUIStore } from "@/stores/ui-store";
 import type { ApiError } from "@/types/gallery";
 
@@ -169,6 +169,10 @@ export function GalleryView({
     getScrollElement: () => scrollRef.current,
     estimateSize: estimateRowSize,
     overscan: 2,
+    // By default every scroll event re-renders the grid synchronously, inside the event. Without it
+    // React renders once per frame however many scroll events arrived; the overscan rows cover the
+    // frame in between.
+    useFlushSync: false,
   });
 
   // The virtualizer caches each row's size and offset. When a window resize or zoom changes the
@@ -377,7 +381,10 @@ export function GalleryView({
   const handleScroll = () => {
     const element = scrollRef.current;
     if (!element) return;
-    stopHover();
+    // Only when there is a hover to stop: this runs for every scroll event.
+    if (hover.current.preloadFor !== null || previewPath !== null || preloadPath !== null) {
+      stopHover();
+    }
     hover.current.lastScrollAt = Date.now();
     if (previousScroll.current?.path === scrollKey) {
       previousScroll.current.offset = element.scrollTop;
@@ -624,6 +631,15 @@ export function GalleryView({
     store.openViewer(path);
   };
 
+  // Tiles are memoized, so they get a handler that never changes and always runs the latest
+  // `selectItem` (which reads this render's items and preview).
+  const selectItemRef = useRef(selectItem);
+  selectItemRef.current = selectItem;
+  const onSelect = useCallback(
+    (event: MouseEvent<HTMLButtonElement>, item: GalleryItem) => selectItemRef.current(event, item),
+    [],
+  );
+
   // A focused tile is a button, and Space activates a button on key-up. Space already toggles
   // the selection on key-down, so cancel the activation or the click would toggle it back.
   const handleKeyUp = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -829,7 +845,7 @@ export function GalleryView({
             item={item}
             index={row.start + column}
             tileSize={tileSize}
-            metadata={metadata}
+            meta={item.kind === "image" ? metadata?.get(item.entry.path) : undefined}
             selected={selected.has(itemPath(item))}
             selectionMode={selectionMode}
             focused={focusedPath === itemPath(item)}
@@ -838,7 +854,7 @@ export function GalleryView({
             preloading={preloading === itemPath(item)}
             onPreviewReader={setPreviewReader}
             onPreviewEnd={stopHover}
-            onSelect={selectItem}
+            onSelect={onSelect}
           />
         ))}
       </div>
@@ -895,7 +911,7 @@ export function GalleryView({
                 index={index}
                 tileSize={tileSize}
                 bucketSize={Math.min(tileSize, height)}
-                metadata={metadata}
+                meta={item.kind === "image" ? metadata?.get(item.entry.path) : undefined}
                 selected={selected.has(itemPath(item))}
                 selectionMode={selectionMode}
                 focused={focusedPath === itemPath(item)}
@@ -904,7 +920,7 @@ export function GalleryView({
                 preloading={preloading === itemPath(item)}
                 onPreviewReader={setPreviewReader}
                 onPreviewEnd={stopHover}
-                onSelect={selectItem}
+                onSelect={onSelect}
               />
             </div>
           );
@@ -1151,7 +1167,8 @@ interface TileProps {
   tileSize: number;
   /** Shorter side of a non-square (masonry) tile. */
   bucketSize?: number;
-  metadata: MetadataMap | undefined;
+  /** The photo's details; each tile gets only its own, so new details re-render only it. */
+  meta: ImageMeta | undefined;
   selected: boolean;
   /** True while anything is checked: unchecked tiles then show an empty check. */
   selectionMode: boolean;
@@ -1165,12 +1182,16 @@ interface TileProps {
   onSelect: (event: MouseEvent<HTMLButtonElement>, item: GalleryItem) => void;
 }
 
-function Tile({
+/**
+ * Memoized: scrolling, hovering and focus re-render the grid often, and only the tiles whose props
+ * changed need to render again. Every prop is a primitive or keeps its identity between renders.
+ */
+const Tile = memo(function Tile({
   item,
   index,
   tileSize,
   bucketSize,
-  metadata,
+  meta,
   selected,
   selectionMode,
   focused,
@@ -1200,7 +1221,7 @@ function Tile({
   return (
     <ImageTile
       entry={item.entry}
-      meta={metadata?.get(item.entry.path)}
+      meta={meta}
       tileSize={tileSize}
       bucketSize={bucketSize}
       index={index}
@@ -1215,7 +1236,7 @@ function Tile({
       onPreviewEnd={onPreviewEnd}
     />
   );
-}
+});
 
 /**
  * Tells the thumbnail queue what is on screen: the mounted images plus the preview files of the

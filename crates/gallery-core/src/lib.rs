@@ -15,6 +15,7 @@ pub mod media;
 mod memory;
 pub mod meta;
 pub mod model;
+mod priority;
 pub mod relocate;
 pub mod retrieval;
 pub mod save;

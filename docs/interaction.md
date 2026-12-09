@@ -72,6 +72,8 @@ Masonry and All photos.
   non-primary button, the viewer or Settings opening, or **Settings → Play videos on hover** being
   turned off. It does not resume by itself.
 - **Looks:** a muted looping `<video>` over the thumbnail with the same `object-cover` crop. It
+  loops by seeking back to the start on `ended`, never with the `loop` attribute, which makes
+  WebKitGTK's `pause()` block the page for seconds (2026-12-09). It
   stays invisible until its frames are moving (from the start of the clip), then fades in over
   120ms (`ease-out`). No
   spinner, no black flash. The duration pill counts down the time left (whole seconds, rounded
@@ -420,7 +422,10 @@ is not verified to cover native pinch on those platforms.
   range and the time under the pointer, elapsed / total time (click to flip to time remaining),
   back 10 s / play / forward 10 s, mute with a volume slider, and fullscreen of the player
   itself. Clicking the picture plays or pauses. A buffering spinner appears only after 180 ms of
-  waiting; seeking and volume changes by key show brief feedback.
+  waiting; seeking and volume changes by key show brief feedback. Dragging the scrubber pauses a
+  playing video (the bar still shows it as playing), the picture follows the pointer frame by
+  frame, and playback carries on once the last seek lands; one seek runs at a time and only the
+  newest waiting one follows (2026-12-09).
 - Keys: **Space** or **K** plays or pauses, **Shift+←/→** jumps 5 s, **J / L** jump 10 s,
   **↑/↓** change the volume by 10 %, **M** mutes, **F** toggles fullscreen, **Home** goes to the
   start. ←/→, Page Up/Down, Delete, `I`, Esc and Backspace keep their meaning. None of these

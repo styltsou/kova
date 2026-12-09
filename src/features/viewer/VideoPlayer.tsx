@@ -78,6 +78,21 @@ export function VideoPlayer({ videoRef, controls, keysRef, children }: VideoPlay
   const seekTimer = useRef<number | undefined>(undefined);
   const volumeTimer = useRef<number | undefined>(undefined);
   const visibility = useRef<ReturnType<typeof createVideoVisibilityPlayback> | null>(null);
+  /**
+   * The newest seek asked for while another was still running. Only one seek runs at a time: a
+   * flood of them (dragging the scrubber, a held J or L) makes the decoder restart from a keyframe
+   * for each, and the picture stutters back and forth instead of following.
+   */
+  const queuedSeek = useRef<number | null>(null);
+  /**
+   * Set while the pointer drags the scrubber. A playing video is paused for the drag: seeking a
+   * playing video shows a black frame at every seek with WebKitGTK's hardware decoders, and the
+   * picture runs on and jumps back whenever the pointer rests (docs/perf.md, 2026-12-09). The bar
+   * keeps showing it as playing.
+   */
+  const scrub = useRef<{ resume: boolean; finish: () => void } | null>(null);
+  /** Play again once the seeks in flight are done: the drag that paused it has ended. */
+  const resumeAfterSeek = useRef(false);
 
   const [playing, setPlaying] = useState(false);
   const [ended, setEnded] = useState(false);
@@ -113,43 +128,87 @@ export function VideoPlayer({ videoRef, controls, keysRef, children }: VideoPlay
       setVolume(video.volume);
       setMuted(video.muted);
     };
+    /**
+     * Where the video stood when it said it was waiting, while it still is. WebKitGTK 2.52 sends
+     * `waiting` during a seek and then, often, neither `canplay` nor `playing` once playback carries
+     * on (its readyState stays at HAVE_CURRENT_DATA), so time moving on is what ends the wait.
+     */
+    let waitingAt: number | null = null;
+    const endWaiting = () => {
+      waitingAt = null;
+      clearWaiting();
+    };
+    const moved = () => waitingAt !== null && !video.seeking && video.currentTime !== waitingAt;
     const onPlay = () => {
       setPlaying(true);
       setEnded(false);
-      clearWaiting();
+      endWaiting();
     };
     const onPause = () => {
+      endWaiting();
+      // Paused for a drag on the scrubber: it still counts as playing.
+      if (scrub.current?.resume || resumeAfterSeek.current) return;
       setPlaying(false);
-      clearWaiting();
     };
     const onEnded = () => {
       setPlaying(false);
       setEnded(true);
       setCurrentTime(Number.isFinite(video.duration) ? video.duration : video.currentTime);
     };
-    const onTime = () => setCurrentTime(video.currentTime);
+    // While a drag or a queued seek is under way the bar shows where it is going, not the keyframes
+    // the element passes through on the way.
+    const onTime = () => {
+      if (moved()) endWaiting();
+      if (scrub.current || queuedSeek.current) return;
+      setCurrentTime(video.currentTime);
+    };
+    const onSeeked = () => {
+      // Waiting on from here: the time jumped, which is not playback moving on.
+      if (waitingAt !== null) waitingAt = video.currentTime;
+      const next = queuedSeek.current;
+      if (next !== null) {
+        queuedSeek.current = null;
+        video.currentTime = next;
+        return;
+      }
+      if (resumeAfterSeek.current) {
+        resumeAfterSeek.current = false;
+        void video.play().catch(() => undefined);
+      }
+      onTime();
+    };
+    // A new source drops any seek meant for the old one.
+    const onEmptied = () => {
+      queuedSeek.current = null;
+      resumeAfterSeek.current = false;
+    };
     const onWaiting = () => {
+      // A paused video is not waiting to play (WebKitGTK says so during seeks while paused).
+      if (video.paused) return;
+      waitingAt = video.currentTime;
       window.clearTimeout(waitingTimer.current);
       waitingTimer.current = window.setTimeout(() => {
         waitingTimer.current = undefined;
-        setWaiting(true);
+        if (moved()) endWaiting();
+        else setWaiting(true);
       }, BUFFERING_SPINNER_DELAY_MS);
     };
     const events: [string, () => void][] = [
       ["loadedmetadata", readDuration],
       ["durationchange", readDuration],
       ["timeupdate", onTime],
-      ["seeked", onTime],
+      ["seeked", onSeeked],
+      ["emptied", onEmptied],
       ["progress", readBuffered],
       ["loadeddata", readBuffered],
       ["volumechange", readVolume],
       ["play", onPlay],
-      ["playing", clearWaiting],
-      ["canplay", clearWaiting],
+      ["playing", endWaiting],
+      ["canplay", endWaiting],
       ["pause", onPause],
       ["ended", onEnded],
       ["waiting", onWaiting],
-      ["error", clearWaiting],
+      ["error", endWaiting],
     ];
     for (const [name, handler] of events) video.addEventListener(name, handler);
     readDuration();
@@ -197,6 +256,11 @@ export function VideoPlayer({ videoRef, controls, keysRef, children }: VideoPlay
     () => () => {
       window.clearTimeout(seekTimer.current);
       window.clearTimeout(volumeTimer.current);
+      if (scrub.current) {
+        window.removeEventListener("pointerup", scrub.current.finish);
+        window.removeEventListener("pointercancel", scrub.current.finish);
+        scrub.current = null;
+      }
     },
     [],
   );
@@ -205,6 +269,12 @@ export function VideoPlayer({ videoRef, controls, keysRef, children }: VideoPlay
     const video = videoRef.current;
     if (!video) return;
     visibility.current?.cancelResume();
+    // Just let go of the scrubber, still shown as playing: this is a pause.
+    if (resumeAfterSeek.current) {
+      resumeAfterSeek.current = false;
+      setPlaying(false);
+      return;
+    }
     if (video.paused || video.ended) {
       if (video.ended) video.currentTime = 0;
       void video.play().catch(() => undefined);
@@ -213,14 +283,20 @@ export function VideoPlayer({ videoRef, controls, keysRef, children }: VideoPlay
     }
   }, [videoRef]);
 
+  /** Seeks now, or once the seek in flight has finished. */
   const seekTo = useCallback(
     (seconds: number) => {
       const video = videoRef.current;
       if (!video) return;
       const end = Number.isFinite(video.duration) ? video.duration : Infinity;
       const next = clamp(seconds, 0, end);
-      video.currentTime = next;
       setCurrentTime(next);
+      if (video.seeking) {
+        queuedSeek.current = next;
+        return;
+      }
+      queuedSeek.current = null;
+      video.currentTime = next;
     },
     [videoRef],
   );
@@ -229,7 +305,8 @@ export function VideoPlayer({ videoRef, controls, keysRef, children }: VideoPlay
     (seconds: number) => {
       const video = videoRef.current;
       if (!video) return;
-      seekTo(video.currentTime + seconds);
+      // From where the last key press is taking it, so quick presses add up.
+      seekTo((queuedSeek.current ?? video.currentTime) + seconds);
       setSeekFeedback({ direction: seconds < 0 ? "back" : "forward", seconds: Math.abs(seconds) });
       window.clearTimeout(seekTimer.current);
       seekTimer.current = window.setTimeout(() => setSeekFeedback(null), SEEK_FEEDBACK_MS);
@@ -349,6 +426,30 @@ export function VideoPlayer({ videoRef, controls, keysRef, children }: VideoPlay
     toggleFullscreen,
     flashVolume,
   ]);
+
+  // A drag pauses a playing video and plays it again once the last seek has landed.
+  const startScrub = () => {
+    const video = videoRef.current;
+    if (scrub.current || !video) return;
+    const finish = () => {
+      window.removeEventListener("pointerup", finish);
+      window.removeEventListener("pointercancel", finish);
+      const resume = scrub.current?.resume ?? false;
+      scrub.current = null;
+      if (!resume) return;
+      if (video.seeking || queuedSeek.current !== null) resumeAfterSeek.current = true;
+      else void video.play().catch(() => undefined);
+    };
+    const resume = !video.paused && !video.ended;
+    scrub.current = { resume, finish };
+    resumeAfterSeek.current = false;
+    window.addEventListener("pointerup", finish);
+    window.addEventListener("pointercancel", finish);
+    if (resume) {
+      visibility.current?.cancelResume();
+      video.pause();
+    }
+  };
 
   const handleScrub = (event: ChangeEvent<HTMLInputElement>) => {
     seekTo(Number(event.currentTarget.value));
@@ -498,6 +599,9 @@ export function VideoPlayer({ videoRef, controls, keysRef, children }: VideoPlay
             value={Math.min(currentTime, duration || 0.01)}
             disabled={duration <= 0}
             onChange={handleScrub}
+            onPointerDown={(event) => {
+              if (event.button === 0) startScrub();
+            }}
             onPointerMove={(event) => {
               if (duration <= 0) return;
               const bounds = event.currentTarget.getBoundingClientRect();

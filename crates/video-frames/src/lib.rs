@@ -80,6 +80,15 @@ pub fn gstreamer_version() -> (u32, u32, u32) {
     (major, minor, micro)
 }
 
+/// Whether the decoder GStreamer ranks first for H.264 is a hardware one: what WebKitGTK's player
+/// will use for most videos. None when GStreamer cannot start or has no H.264 decoder. Starts
+/// GStreamer in the calling process (about 10 ms with a current registry; much longer the first
+/// time after plugins change, while the registry is rebuilt).
+#[cfg(target_os = "linux")]
+pub fn h264_decoder_is_hardware() -> Option<bool> {
+    gst::h264_decoder_is_hardware()
+}
+
 /// The backend for this OS, or None when the framework is missing or fails to start (for
 /// example GStreamer not installed). Cheap to call more than once; initializes once.
 pub fn platform_backend() -> Option<Arc<dyn FrameBackend>> {

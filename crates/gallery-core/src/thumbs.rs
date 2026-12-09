@@ -684,6 +684,10 @@ impl Inner {
 }
 
 fn worker_loop(inner: Arc<Inner>, lane: Lane) {
+    // Below the interface: opening a folder of new photos keeps every worker busy, and on a laptop
+    // that left the web process waiting for a core while scrolling. Threads a worker starts (a
+    // video decoder's) inherit this.
+    crate::priority::lower_current_thread(crate::priority::THUMBNAIL_NICE);
     loop {
         let idle_after = inner
             .unreleased
@@ -983,6 +987,55 @@ mod tests {
             video_workers: 1,
             memory_bytes: 8 * 1024 * 1024,
         })
+    }
+
+    /// Nice values of this process's thumbnail worker threads, read from `/proc`.
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    fn worker_nice_values() -> Vec<i32> {
+        let mut values = Vec::new();
+        for task in std::fs::read_dir("/proc/self/task")
+            .expect("tasks")
+            .flatten()
+        {
+            let Ok(stat) = std::fs::read_to_string(task.path().join("stat")) else {
+                continue;
+            };
+            // `pid (name) state ...`: the name may hold spaces, so split after its last `)`.
+            let Some((head, rest)) = stat.rsplit_once(')') else {
+                continue;
+            };
+            let name = head.split_once('(').map_or("", |(_, name)| name);
+            // Thread names are cut to 15 bytes: "kova-thumb", "kova-video-thum".
+            if name != "kova-thumb" && name != "kova-video-thum" {
+                continue;
+            }
+            // After the name: state is field 3, nice is field 19.
+            if let Some(nice) = rest.split_whitespace().nth(16).and_then(|v| v.parse().ok()) {
+                values.push(nice);
+            }
+        }
+        values
+    }
+
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    #[test]
+    fn workers_run_below_the_interface() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let _service = test_service(&temp);
+        // Each worker lowers itself as it starts.
+        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        loop {
+            let values = worker_nice_values();
+            if values.len() >= 3
+                && values
+                    .iter()
+                    .all(|nice| *nice >= crate::priority::THUMBNAIL_NICE)
+            {
+                break;
+            }
+            assert!(std::time::Instant::now() < deadline, "{values:?}");
+            thread::sleep(Duration::from_millis(10));
+        }
     }
 
     pub(super) fn write_photo(path: &Path, width: u32, height: u32) {

@@ -529,6 +529,9 @@ only: `windows` on Windows; the `objc2` family and `block2` on macOS.
 
 ## 2026-12-04 — Linux: preload a library into WebKit to stop a GStreamer video leak
 
+(Changed 2026-12-10: the shim is now used only where H.264 is decoded in hardware; see "The video
+leak workaround is chosen per machine".)
+
 **Decision:** When the system GStreamer is 1.28.0, 1.28.1 or 1.28.2, Kova preloads a few lines of C
 (`src-tauri/native/udmabuf_off.c`) into WebKit's web process. It reports that there is no udmabuf
 allocator, so GStreamer's udmabuf upload path is skipped. `build.rs` compiles the library, the
@@ -1054,3 +1057,113 @@ Subfolders"), and it is a checkbox instead of a Browse radio group with Folders 
 Layout follows suit as a **Masonry layout** checkbox. Only the labels changed: the persisted
 `viewMode: "allPhotos"` and the code names stay, so saved settings carry over.
 
+## 2026-12-09 — Performance pass: scrubbing, grid renders, resize, thumbnail priority
+
+Approved by the human after an investigation of lag on their laptop (i7-1260P, 16 GB, Intel Alder
+Lake graphics, Wayland, 125 % on the built-in screen). The frosted glass on tiles was found to be a
+likely cost too (every `backdrop-filter` is redrawn on every scroll frame); the human chose to keep
+it for now.
+
+- **The system had no hardware video decoding.** No VA-API driver was installed, so GStreamer's `va`
+  plugin had no elements and every video, hover previews included, was decoded on the processor
+  (4K HEVC took about six cores to play in real time). Installing `intel-media-va-driver-non-free`
+  fixed it: `vah264dec` and `vah265dec` rank above libav, and Kova's web process picks them. Not a
+  code change; see `docs/perf.md`. Video thumbnails stay on software decoders on purpose
+  (`crates/video-frames/src/gst.rs`).
+- **Scrubbing.** The scrubber set `currentTime` on every input event, so dragging started an exact
+  seek every few milliseconds and the decoder restarted from a keyframe for each: the picture
+  stuttered back and forth. Now one seek runs at a time and only the newest waiting one follows.
+  Quick J / L presses add up from where the last one is going. (The `fastSeek` drag first chosen
+  here was replaced the same day: see "Scrubbing pauses the video" below.)
+- **Grid renders.** TanStack Virtual re-rendered the whole grid synchronously inside every scroll
+  event (`useFlushSync`, on by default), and no tile was memoized, so every visible tile with its
+  context menu rendered on every scroll event. `useFlushSync` is off (React renders once per frame;
+  the two overscan rows cover the gap), tiles are memoized with stable props (each gets its own
+  `meta`, and a fixed `onSelect` that calls the latest handler), and scrolling only stops a hover
+  when there is one. The folder metadata query's `select` was an inline function, so React Query
+  built a new map on every render of the app shell, which re-sorted the folder and re-laid-out the
+  grid; it is a module-level function now.
+- **Resize.** The window and webview now take the page's background colour (`syncWindowBackground`,
+  run whenever the theme is applied), so the strip WebKitGTK has not painted yet during a resize is
+  no longer the toolkit's grey. This adds the `core:window:allow-set-background-color` and
+  `core:webview:allow-set-webview-background-color` permissions. `useWindowState`, read at the top of
+  the app, set a new object on every resize event and so re-rendered everything each frame; it now
+  keeps one read in flight and changes state only when a value changed.
+- **Thumbnail workers at nice 5** (`gallery_core::priority`, Linux): opening a folder of new photos
+  keeps ten workers busy at normal priority beside the web process. Nice 5 keeps them below the
+  interface and above search indexing (nice 10, now set through the same helper); with idle cores
+  they run at full speed. Porting gap: Windows and macOS have no equivalent yet.
+
+**Not measured yet:** frame rates in the human's real window before and after. The earlier scroll
+measurements ran headless at scale 1 with tiny files.
+
+**Packaging (same day, chosen by the human over an in-app hint).** A user without a VA-API driver
+still gets every video, decoded on the processor. Most such users are on Intel graphics, whose
+driver Ubuntu does not install by default (AMD's comes with Mesa). So the .deb recommends
+`va-driver-all` (Ubuntu and Debian's metapackage for the Intel drivers, old and new) and the .rpm
+recommends `libva-intel-media-driver` (Fedora's own build). apt and dnf install recommended packages
+by default, and either can be left out; on other graphics hardware the driver is simply unused.
+Fedora strips H.264 and HEVC from Mesa's AMD driver, and NVIDIA's proprietary driver has no VA-API
+by default; neither can be fixed from a package. An AppImage cannot help at all.
+
+## 2026-12-09 — Hover previews loop by hand, not with `loop`
+
+The human reported freezes after hovering one or two videos. In WebKitGTK 2.52, `pause()` on a video
+with the `loop` attribute blocks the page's main thread for seconds, longer for longer clips (52 s
+for a four-minute one), and every hover preview is paused when it ends. Decoder, udmabuf shim,
+preload mode and the way the source is dropped made no difference; removing `loop` did. The preview
+now restarts itself on `ended`, which looks the same. See `docs/perf.md`. If a later WebKitGTK fixes
+this, the attribute can come back, after measuring with the same page.
+
+## 2026-12-09 — Scrubbing pauses the video; the spinner trusts moving time
+
+**Decision:** Dragging the scrubber pauses a playing video for the drag and plays it again once the
+last seek has landed; the bar keeps showing it as playing, and Space / K just after letting go
+pauses for good. Seeks during the drag are exact, one at a time (no `fastSeek`). The buffering
+spinner ends when the video's time moves on, not only on `playing` or `canplay`, and a paused video
+never shows it.
+
+**Context:** The human still saw frame glitches when seeking and a spinner stuck on a playing
+video. Measured on a hidden display, reading frame numbers off a screen recording of the human's
+own clip with the numbers drawn in (`docs/perf.md`): with the hardware decoder, every seek of a
+playing video showed a black frame, and when the pointer rested mid-drag the video ran on and then
+jumped back. Paused during the drag: neither. `fastSeek` gained nothing (the human's clips have a
+keyframe every 4–8 s, and exact seeks kept up). WebKitGTK 2.52 sends `waiting` during a seek and,
+in every run, no `playing` or `canplay` afterwards (readyState stays HAVE_CURRENT_DATA while the
+video plays), so the spinner stayed up for seconds over a moving picture.
+
+**Alternatives considered:** Keyframe seeks while dragging, playing or paused (no better than exact
+ones here). Hiding the spinner after a fixed time (would hide a real stall).
+
+**Consequences:** The picture stops while the pointer drags, as in most players. A real stall still
+shows the spinner. Software decoding with Kova's udmabuf shim mixed frames from about 0.2 s earlier
+into playback after every seek; fixed on 2026-12-10 (next entry).
+
+## 2026-12-10 — The video leak workaround is chosen per machine
+
+**Decision:** On GStreamer 1.28.0–1.28.2, `webkit_env.rs` first asks whether the decoder GStreamer
+ranks first for H.264 is a hardware one (`video_frames::h264_decoder_is_hardware`, by rank and then
+name as decodebin orders them; legacy `vaapi*` decoders, which WebKitGTK leaves out, do not count).
+It asks from a forked copy of the process, so Kova itself starts nothing before Tauri and still has
+one thread when it sets variables; the copy is killed after 3 s. Hardware: preload the udmabuf shim,
+as before. Software: set `WEBKIT_GST_DISABLE_GL_SINK=1` and preload nothing. No answer: the shim.
+`src-tauri` now depends on `libc` (already used by gallery-core) for `fork` and `waitpid`.
+
+**Context:** Approved by the human on 2026-12-10, after the measurements in `docs/perf.md`
+(2026-12-09): with the shim, video decoded on the processor showed frames from about 0.2 s earlier
+among the current ones after every seek and every hover loop; with the GL sink off instead, which
+also stops the leak, it was clean on both decoders. But the GL sink off costs 4–10 times the
+processor time with a hardware decoder (10 % → 42–111 % of a core), and the shim costs nothing
+there, since hardware-decoded video takes neither path.
+
+**Alternatives considered:** The GL sink off everywhere (wastes the hardware decoder). Dropping the
+shim on hardware machines (software fallbacks there would leak again). Starting GStreamer in Kova's
+own process to ask (about 9 ms and no new thread today, but nothing guarantees that before the
+variables are set). A command-line probe through `gst-inspect-1.0` (not installed by default).
+
+**Consequences:** Machines without a hardware H.264 decoder use more processor time for video
+(1080p H.264 25 % → 41 % of a core, 4K HEVC 55 % → 130 %, synthetic clips) and get correct frames.
+On a hardware machine, a video that falls back to software (a codec the chip cannot decode) still
+has the shim's problem. Startup on the leaking releases costs one fork and a GStreamer start, about
+10 ms; the first start after plugins change can take up to the 3 s limit. Other GStreamer versions
+are unaffected.

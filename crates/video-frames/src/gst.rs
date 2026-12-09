@@ -610,9 +610,99 @@ fn frame_from_sample(sample: &gst::Sample) -> Result<Frame, FrameError> {
     })
 }
 
+/// One video decoder that takes H.264, as the registry describes it.
+#[derive(Debug, Clone, Copy)]
+struct Decoder<'a> {
+    name: &'a str,
+    rank: i32,
+    klass: &'a str,
+}
+
+/// Whether the decoder playback would pick, by rank and then by name as decodebin orders them, is
+/// a hardware one. Legacy `vaapi*` decoders do not count: WebKitGTK leaves them out unless
+/// `WEBKIT_GST_ENABLE_LEGACY_VAAPI` is set.
+fn first_is_hardware<'a>(decoders: impl IntoIterator<Item = Decoder<'a>>) -> Option<bool> {
+    decoders
+        .into_iter()
+        .filter(|decoder| !decoder.name.starts_with("vaapi"))
+        .max_by(|a, b| a.rank.cmp(&b.rank).then_with(|| b.name.cmp(a.name)))
+        .map(|decoder| decoder.klass.split('/').any(|part| part == "Hardware"))
+}
+
+/// See [`crate::h264_decoder_is_hardware`].
+pub(crate) fn h264_decoder_is_hardware() -> Option<bool> {
+    gst::init().ok()?;
+    let caps = gst::Caps::builder("video/x-h264")
+        .field("stream-format", "avc")
+        .field("alignment", "au")
+        .build();
+    // decodebin only plugs decoders from MARGINAL up, so a rank lowered to NONE drops out here too.
+    let factories = gst::ElementFactory::factories_with_type(
+        gst::ElementFactoryType::DECODER | gst::ElementFactoryType::MEDIA_VIDEO,
+        gst::Rank::MARGINAL,
+    );
+    let decoders: Vec<_> = factories
+        .iter()
+        .filter(|factory| factory.can_sink_any_caps(&caps))
+        .map(|factory| {
+            (
+                factory.name().to_string(),
+                i32::from(factory.rank()),
+                factory
+                    .metadata(gst::ELEMENT_METADATA_KLASS)
+                    .unwrap_or_default()
+                    .to_owned(),
+            )
+        })
+        .collect();
+    first_is_hardware(decoders.iter().map(|(name, rank, klass)| Decoder {
+        name,
+        rank: *rank,
+        klass,
+    }))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn decoder(name: &'static str, rank: i32, klass: &'static str) -> Decoder<'static> {
+        Decoder { name, rank, klass }
+    }
+
+    #[test]
+    fn the_highest_ranked_h264_decoder_decides() {
+        let software = decoder("avdec_h264", 256, "Codec/Decoder/Video");
+        let va = decoder("vah264dec", 257, "Codec/Decoder/Video/Hardware");
+        assert_eq!(first_is_hardware([software, va]), Some(true));
+        assert_eq!(first_is_hardware([software]), Some(false));
+        // VA ranked down (GST_PLUGIN_FEATURE_RANK, or a driver that does not take H.264).
+        let lowered = decoder("vah264dec", 128, "Codec/Decoder/Video/Hardware");
+        assert_eq!(first_is_hardware([lowered, software]), Some(false));
+        assert_eq!(first_is_hardware([]), None);
+    }
+
+    #[test]
+    fn equal_ranks_go_by_name_and_legacy_vaapi_does_not_count() {
+        let hardware = decoder("a_hw_h264dec", 256, "Codec/Decoder/Video/Hardware");
+        let software = decoder("avdec_h264", 256, "Codec/Decoder/Video");
+        assert_eq!(first_is_hardware([software, hardware]), Some(true));
+        let legacy = decoder("vaapih264dec", 258, "Codec/Decoder/Video/Hardware");
+        assert_eq!(first_is_hardware([legacy, software]), Some(false));
+        let named = decoder("hardwareish", 300, "Codec/Decoder/Video/Hardwareish");
+        assert_eq!(first_is_hardware([named]), Some(false));
+    }
+
+    #[test]
+    fn asks_the_system_registry() {
+        // Machine-dependent: only that GStreamer answers. The human's laptop says Some(true).
+        let answer = h264_decoder_is_hardware();
+        eprintln!("H.264 decoder is hardware: {answer:?}");
+        assert!(
+            answer.is_some(),
+            "GStreamer has an H.264 decoder in the test environment"
+        );
+    }
 
     #[test]
     fn libav_decoders_do_not_thread_across_frames() {

@@ -657,7 +657,8 @@ fn pause_marker(config: &ServiceConfig) -> PathBuf {
 }
 
 fn worker(shared: &Shared, commands: &Receiver<Command>) {
-    lower_priority();
+    // Linux: nice 10, inherited by threads it starts (the runtime's pool).
+    crate::priority::lower_current_thread(crate::priority::SEARCH_NICE);
     let mut embedder: Option<Box<dyn Embedder>> = None;
     loop {
         let command = if embedder.is_some() {
@@ -832,17 +833,3 @@ pub fn release_freed_memory() {
 /// Porting gap: other allocators may keep freed memory; measure before promising anything.
 #[cfg(not(all(target_os = "linux", target_env = "gnu")))]
 pub fn release_freed_memory() {}
-
-/// Linux: nice 10 for this thread, inherited by threads it starts (the runtime's pool).
-#[cfg(all(target_os = "linux", target_env = "gnu"))]
-fn lower_priority() {
-    // SAFETY: gettid has no preconditions; setpriority on our own thread id only lowers it.
-    unsafe {
-        let tid = libc::gettid();
-        libc::setpriority(libc::PRIO_PROCESS, tid as libc::id_t, 10);
-    }
-}
-
-/// Porting gap: background priority is not set outside Linux glibc yet.
-#[cfg(not(all(target_os = "linux", target_env = "gnu")))]
-fn lower_priority() {}

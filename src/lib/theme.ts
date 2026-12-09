@@ -1,4 +1,5 @@
 import type { ThemeMode } from "@/types/gallery";
+import { syncWindowBackground } from "@/lib/window";
 
 const DARK_QUERY = "(prefers-color-scheme: dark)";
 
@@ -23,6 +24,7 @@ export function applyTheme(mode: ThemeMode): void {
   root.classList.toggle("dark", resolved === "dark");
   root.dataset.theme = mode;
   root.style.colorScheme = resolved;
+  syncWindowBackground();
 }
 
 export function subscribeToSystemTheme(onChange: () => void): () => void {

@@ -259,6 +259,30 @@ codecs, so each needs its own run:
       `media://`; WebM and MKV fall back cleanly.
 - [ ] CI: Windows and macOS runners (needs a remote; CI is Ubuntu-only today).
 
+Performance pass (2026-12-09, `docs/decisions.md`):
+
+- [ ] Linux: the human checks scrolling a folder of photos and videos, window resizing (no grey
+      strip) and dragging the scrubber in the installed app. Automated checks pass; frame rates on
+      the real display are not measured.
+- [ ] Linux: the human checks in the installed app that dragging the scrubber pauses and resumes
+      without black frames, that the spinner no longer stays over a playing video, and describes
+      the hover flicker (not reproduced on the hidden display, `docs/perf.md`).
+- [x] (2026-12-10) Linux without a hardware decoder (GStreamer 1.28.0–1.28.2): the udmabuf shim
+      mixed old frames into playback after every seek. The workaround is now chosen per machine
+      (`docs/decisions.md`): the GL sink is turned off where H.264 is decoded on the processor.
+- [ ] Check it on a real machine without hardware decoding (an NVIDIA laptop without
+      `nvidia-vaapi-driver`, or Intel without `intel-media-va-driver`): seeking and hover loops,
+      and that memory no longer grows with each hover.
+- [ ] Windows and macOS: lower the thumbnail workers' priority (`gallery_core::priority` is Linux
+      only; `SetThreadPriority`, a QoS class).
+- [ ] Windows and macOS: check that `syncWindowBackground` hides the unpainted strip while resizing.
+- [x] Linux packaging: the .deb recommends `va-driver-all` and the .rpm `libva-intel-media-driver`,
+      so a default install also gets Intel's VA-API driver (the one Ubuntu leaves out). Decided by
+      the human: packaging only, no in-app hint and no change to hover previews.
+- [ ] Fedora: install the .rpm on a Fedora machine, with and without RPM Fusion's
+      `intel-media-driver`, and confirm the weak dependency neither fails nor clashes; check that
+      Fedora's free build decodes H.264 and HEVC (not verified).
+
 ## All photos (2026-12-02, approved by the human)
 
 - [x] Tasks T0–T10 of `docs/proposals/all-photos-plan.md` are built and committed.
