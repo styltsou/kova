@@ -602,9 +602,10 @@ Approved 2026-12-08, including the dialog sizing, copy and Cancel treatment.
   36px-tall buttons, a **secondary** Cancel button and no divider above the actions. The two
   action buttons share the full content width equally, with a 12px gap. Name fields use a column
   layout with a 6px gap between label and input. Dialog padding is 16px; name inputs sit 12px
-  above the action buttons, with 16px between the heading and field. **Rename** has a left-aligned
-  title, label and input text, with no description. Other dialog content keeps its centered alignment.
-  **Rename** has an accessible top-right close button, disabled while an operation is pending. Closing without submitting does not change files.
+  above the action buttons, with 16px between the heading and field. **New folder** and **Rename**
+  share the left-aligned title, label and input text; New folder adds one supporting line naming
+  the parent folder. Both have an accessible top-right close button, disabled while an operation
+  is pending. Closing without submitting does not change files.
   Confirmation dialogs use content width: the title and two buttons determine their natural
   width; status and error messages wrap within it, and only the viewport caps the width. There
   is no fixed baseline or minimum width. Loading keeps the action label's space to avoid

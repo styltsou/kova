@@ -2373,7 +2373,7 @@ describe("folder actions", () => {
     const user = await folderMenu("Rename…");
     const dialog = await screen.findByRole("dialog");
     expect(dialog).not.toHaveAccessibleDescription();
-    await user.click(within(dialog).getByRole("button", { name: "Close rename dialog" }));
+    await user.click(within(dialog).getByRole("button", { name: "Close dialog" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(renameFolder).not.toHaveBeenCalled();
     expect(flattenFolder).not.toHaveBeenCalled();
@@ -2386,6 +2386,7 @@ describe("folder actions", () => {
     await user.click(screen.getByRole("button", { name: "Main menu" }));
     await user.click(await screen.findByRole("menuitem", { name: "New folder…" }));
     const dialog = await screen.findByRole("dialog", { name: "New folder" });
+    expect(within(dialog).getByRole("button", { name: "Close dialog" })).toBeInTheDocument();
     const field = within(dialog).getByRole("textbox", { name: "Folder name" });
     await waitFor(() => expect(field).toHaveFocus());
     await user.clear(field);

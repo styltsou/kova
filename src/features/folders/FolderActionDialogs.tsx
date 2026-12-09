@@ -69,7 +69,7 @@ function FolderActionDialog({ request }: { request: FolderActionRequest }) {
       variant="ghost"
       size="icon-sm"
       className="absolute top-4 right-4 text-muted-foreground hover:text-foreground"
-      aria-label="Close rename dialog"
+      aria-label="Close dialog"
       disabled={busy}
       onClick={() => {
         if (!pending.current) close();
@@ -94,18 +94,16 @@ function FolderActionDialog({ request }: { request: FolderActionRequest }) {
             inputRef.current?.select();
           }}
         >
-          {renaming ? closeButton : null}
+          {closeButton}
           <form
             onSubmit={(event) => {
               event.preventDefault();
               void submit();
             }}
           >
-            <div className={`space-y-4 px-4 pt-4 pb-3 ${renaming ? "text-left" : "text-center"}`}>
+            <div className="space-y-4 px-4 pt-4 pb-3 text-left">
               <div>
-                <DialogTitle
-                  className={`text-base leading-6 break-words ${renaming ? "pr-8" : ""}`}
-                >
+                <DialogTitle className="pr-8 text-base leading-6 break-words">
                   {request.kind === "create" ? "New folder" : `Rename “${request.name}”`}
                 </DialogTitle>
                 {request.kind === "create" ? (
@@ -118,7 +116,7 @@ function FolderActionDialog({ request }: { request: FolderActionRequest }) {
                 <span>{media ? "Name" : "Folder name"}</span>
                 <TextInput
                   ref={inputRef}
-                  className={`h-9 text-sm ${renaming ? "text-left" : "text-center"}`}
+                  className="h-9 text-left text-sm"
                   value={name}
                   onChange={(event) => {
                     setName(event.target.value);
