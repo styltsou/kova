@@ -805,7 +805,7 @@ touched by previewing.
   aspect presets (Free, Original, 1:1, 4:3, 3:2, 16:9), undo/redo of edit steps, and Reset.
   Presets are landscape on a wide image and portrait on a tall one; rotating a locked crop swaps it.
 - Keys in edit mode: **Enter** saves over the original, **Ctrl+S** saves as chosen (below),
-  **Esc** cancels (unsaved changes are discarded without a prompt), **R / Shift+R** rotate, **H** / **V** flip, **arrows** nudge the
+  **Esc** cancels (unsaved changes are discarded without a prompt), **R / Shift+R** rotate, **M / Shift+M** mirror (flip horizontally / vertically; **H** / **V** too, added 2026-12-09), **arrows** nudge the
   crop 1 px (**Shift**: 10 px), **Ctrl+Z / Ctrl+Shift+Z** undo / redo an *edit step*. Nothing else
   reaches the viewer or the grid while editing. Space is deliberately not bound to save: it would
   also activate a focused toolbar button.

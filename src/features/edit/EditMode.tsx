@@ -135,7 +135,8 @@ export function EditMode({ entry, onExit }: EditModeProps) {
     else void save(preference);
   }, [save, store]);
 
-  // Keyboard: Esc cancels, Enter saves, R / Shift+R rotate, H / V flip, arrows nudge the crop
+  // Keyboard: Esc cancels, Enter saves, R / Shift+R rotate, M / Shift+M mirror (flip horizontally
+  // / vertically; H and V too), arrows nudge the crop
   // (Shift = 10 px), Ctrl+Z / Ctrl+Shift+Z undo and redo edit steps. Captured and stopped so the
   // viewer and grid never see these keys.
   useEffect(() => {
@@ -200,6 +201,9 @@ export function EditMode({ entry, onExit }: EditModeProps) {
       if (key === "r") {
         claim();
         store.getState().apply(event.shiftKey ? "rotateCcw" : "rotateCw");
+      } else if (key === "m") {
+        claim();
+        store.getState().apply(event.shiftKey ? "flipV" : "flipH");
       } else if (key === "h") {
         claim();
         store.getState().apply("flipH");
@@ -468,14 +472,14 @@ export function EditMode({ entry, onExit }: EditModeProps) {
           <Divider />
           <ToolButton
             label="Flip horizontal"
-            shortcut="H"
+            shortcut="M"
             onClick={() => store.getState().apply("flipH")}
           >
             <FlipHorizontal2 />
           </ToolButton>
           <ToolButton
             label="Flip vertical"
-            shortcut="V"
+            shortcut="Shift M"
             onClick={() => store.getState().apply("flipV")}
           >
             <FlipVertical2 />

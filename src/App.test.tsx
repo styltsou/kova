@@ -2146,6 +2146,27 @@ describe("editing", () => {
     expect(screen.queryByTestId("thirds")).not.toBeInTheDocument();
   });
 
+  it("M mirrors and Shift+M flips vertically", async () => {
+    const { user } = await openEditor();
+    expect(screen.getByRole("button", { name: /^Flip horizontal/ })).toBeInTheDocument();
+
+    await user.keyboard("{Shift>}m{/Shift}");
+    expect(screen.getByRole("button", { name: "Save" })).toBeEnabled();
+    await user.keyboard("{Shift>}m{/Shift}");
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+
+    await user.keyboard("m");
+    await user.keyboard("{Enter}");
+    await waitFor(() =>
+      expect(saveEdit).toHaveBeenCalledWith(
+        img2,
+        { quarterTurns: 0, mirrored: true, crop: null },
+        "replace",
+        3000,
+      ),
+    );
+  });
+
   it("Ctrl+Z undoes an edit step, not a file action, and Ctrl+Shift+Z redoes it", async () => {
     const { user } = await openEditor();
     await user.keyboard("r");
