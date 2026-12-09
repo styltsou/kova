@@ -74,6 +74,8 @@ export function Viewer({ path, images, metadata, toolsSlot }: ViewerProps) {
 
   const editing = useEditStore((state) => state.session?.path === path);
   const [infoOpen, setInfoOpen] = useState(false);
+  const infoOpenRef = useRef(infoOpen);
+  infoOpenRef.current = infoOpen;
   const details = useImageDetails(entry?.path, entry?.modifiedAtMs ?? 0, infoOpen && !isVideo).data;
   const [chromeVisible, setChromeVisible] = useState(true);
   const [view, setView] = useState<ViewTransform | null>(null);
@@ -253,7 +255,7 @@ export function Viewer({ path, images, metadata, toolsSlot }: ViewerProps) {
     };
   }, [showChrome]);
 
-  // Keyboard: Esc/Backspace close, arrows and Page keys step, I toggles info, +/-/0 zoom.
+  // Keyboard: Esc closes the info panel, then the viewer; Backspace closes; arrows and Page keys step, I toggles info, +/-/0 zoom.
   // Registered in the capture phase and stopped, so the grid's window shortcuts (which
   // re-register as the listing changes) can never see keys the viewer handled.
   useEffect(() => {
@@ -276,6 +278,17 @@ export function Viewer({ path, images, metadata, toolsSlot }: ViewerProps) {
 
       switch (event.key) {
         case "Escape":
+          // The info panel is the top layer: Escape closes it before it leaves the photo.
+          if (infoOpenRef.current) {
+            event.preventDefault();
+            event.stopPropagation();
+            setInfoOpen(false);
+            return;
+          }
+          event.preventDefault();
+          event.stopPropagation();
+          closeViewer();
+          return;
         case "Backspace":
           event.preventDefault();
           event.stopPropagation();
@@ -593,7 +606,8 @@ export function Viewer({ path, images, metadata, toolsSlot }: ViewerProps) {
 
         {/* Floating controls, in glass over the photo; they hide with the pointer, like the
             video bar. */}
-        <Tip label="Back to grid" shortcut="Esc" side="right">
+        {/* Escape closes the info panel first, so it only means "back" once the panel is shut. */}
+        <Tip label="Back to grid" shortcut={infoOpen ? undefined : "Esc"} side="right">
           <button
             type="button"
             aria-label="Back to grid"
@@ -744,7 +758,7 @@ export function Viewer({ path, images, metadata, toolsSlot }: ViewerProps) {
               )}
               <TitleBarButton
                 label="Image info"
-                shortcut="I"
+                shortcut={infoOpen ? "I or Esc" : "I"}
                 pressed={infoOpen}
                 onClick={() => setInfoOpen((open) => !open)}
               >

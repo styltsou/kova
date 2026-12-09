@@ -1461,6 +1461,21 @@ describe("viewer", () => {
     await waitFor(() => expect(panel).toHaveAttribute("inert"));
   });
 
+  it("closes the info panel with Escape before leaving the photo", async () => {
+    const { user, viewer } = await openFirstPhoto();
+    const panel = within(viewer).getByLabelText("Image info", { selector: "aside" });
+
+    await user.keyboard("i");
+    await waitFor(() => expect(panel).not.toHaveAttribute("inert"));
+
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(panel).toHaveAttribute("inert"));
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+
   it("shows camera, lens and exposure details when the file has them", async () => {
     const { user, viewer } = await openFirstPhoto();
     await user.keyboard("i");

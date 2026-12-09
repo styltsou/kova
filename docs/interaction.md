@@ -311,7 +311,9 @@ is not verified to cover native pinch on those platforms.
 
 ## Viewer
 
-- Opens on a single click or Enter. Esc or Backspace closes it. It opens *below* the title
+- Opens on a single click or Enter. Esc or Backspace closes it; while the info panel is open, Esc
+  closes the panel first (decided 2026-12-09), so the back button's tooltip drops its Esc chip and
+  the info button's reads "I or Esc". It opens *below* the title
   bar so window controls stay usable. The photo's name is not drawn in the viewer: it is the
   last segment of the title bar's breadcrumb (see Window and title bar).
 - Fit by default; zoom 10%–800% (scroll wheel, Ctrl+wheel, trackpad pinch, `+`/`-`, double-click toggles fit and 100%, `0`
@@ -400,8 +402,9 @@ is not verified to cover native pinch on those platforms.
 
 ## Opening from outside
 
-- The viewer's info panel has **Show in Files**, which opens the file manager with the photo
-  selected.
+- The viewer's info panel has a **Show in Files** icon button in its top right corner, which opens
+  the file manager with the photo selected. **Copy path** is an icon button right after the path
+  text, on the same line; it shows a check for a moment once copied.
 - Dropping a folder or supported photo on the window opens it like "Open with". The first usable
   item wins; a drop with none says so. While editing, nothing opens and a toast asks to save or
   cancel first.

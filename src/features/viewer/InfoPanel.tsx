@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
-import { FolderSearch } from "lucide-react";
+import { Check, FolderSearch } from "lucide-react";
+import { Tip } from "@/components/ui/tooltip";
 import { GLASS } from "@/lib/glass";
 import { useToastStore } from "@/features/trash/toast-store";
 import { errorMessage, reveal } from "@/lib/bindings";
@@ -25,6 +26,9 @@ const CODEC_LABELS: Record<string, string> = {
   vp9: "VP9",
   av1: "AV1",
 };
+
+const ICON_BUTTON =
+  "inline-flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground outline-none transition-colors hover:bg-foreground/10 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60";
 
 interface InfoPanelProps {
   open: boolean;
@@ -130,9 +134,24 @@ export function InfoPanel({
         open ? "translate-x-0" : "translate-x-[calc(100%+1rem)]",
       )}
     >
-      <h2 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-        Details
-      </h2>
+      <div className="flex items-center justify-between">
+        <h2 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+          Details
+        </h2>
+        {entry ? (
+          // Pulled up and right so the icon sits in the card's corner, level with the title.
+          <Tip label="Show in Files" side="left">
+            <button
+              type="button"
+              aria-label="Show in Files"
+              onClick={() => showInFiles(entry.path)}
+              className={ICON_BUTTON + " -mt-1.5 -mr-2"}
+            >
+              <FolderSearch className="size-4" aria-hidden="true" />
+            </button>
+          </Tip>
+        ) : null}
+      </div>
       <dl className="mt-3 space-y-3 text-[13px]">
         {rows.map(([label, value]) => (
           <div key={label}>
@@ -149,25 +168,19 @@ export function InfoPanel({
         {entry ? (
           <div>
             <dt className="text-[11px] text-muted-foreground">Path</dt>
-            <dd className="mt-0.5 break-all">{entry.path}</dd>
-            <div className="mt-2 flex flex-wrap gap-2">
-              <button
-                type="button"
-                onClick={onCopyPath}
-                className="inline-flex h-7 items-center gap-1.5 rounded-md border border-border px-2.5 text-xs font-medium hover:bg-muted"
-              >
-                {copyIcon}
-                {copied ? "Copied" : "Copy path"}
-              </button>
-              <button
-                type="button"
-                onClick={() => showInFiles(entry.path)}
-                className="inline-flex h-7 items-center gap-1.5 rounded-md border border-border px-2.5 text-xs font-medium hover:bg-muted"
-              >
-                <FolderSearch className="size-3.5" aria-hidden="true" />
-                Show in Files
-              </button>
-            </div>
+            <dd className="mt-0.5 break-all">
+              {entry.path}
+              <Tip label={copied ? "Copied" : "Copy path"} side="bottom">
+                <button
+                  type="button"
+                  aria-label={copied ? "Copied" : "Copy path"}
+                  onClick={onCopyPath}
+                  className={ICON_BUTTON + " ml-1 align-middle"}
+                >
+                  {copied ? <Check className="size-3.5" aria-hidden="true" /> : copyIcon}
+                </button>
+              </Tip>
+            </dd>
           </div>
         ) : null}
       </dl>

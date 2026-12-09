@@ -38,11 +38,21 @@ const ARROWS: Record<string, { label: string; icon: typeof ArrowUp }> = {
   "↑": { label: "Up arrow", icon: ArrowUp },
 };
 
-/** A shortcut written as space-separated keys ("Ctrl Shift Z"), one keycap each. */
+/**
+ * A shortcut written as space-separated keys ("Ctrl Shift Z"), one keycap each. A bare "or"
+ * between keys ("I or Esc") offers either, as plain text rather than a keycap.
+ */
 function Shortcut({ keys, className }: { keys: string; className?: string }) {
   return (
     <KbdGroup className={className}>
       {keys.split(" ").map((key) => {
+        if (key === "or") {
+          return (
+            <span key="or" className="text-[11px] opacity-70">
+              or
+            </span>
+          );
+        }
         const arrow = ARROWS[key];
         return arrow ? (
           <Kbd key={key} aria-label={arrow.label}>
