@@ -3209,6 +3209,44 @@ describe("command palette (docs/interaction.md)", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
+  it("Alt+Enter opens a folder's own actions beside it", async () => {
+    const { user, dialog } = await openPalette();
+    expect(within(dialog).getByText("for options")).toBeInTheDocument();
+    await user.keyboard("screen");
+    await screen.findByRole("option", { name: "Folder Screenshots" });
+    await user.keyboard("{Alt>}{Enter}{/Alt}");
+    const menu = await screen.findByRole("listbox", { name: "Screenshots" });
+    expect(
+      within(menu)
+        .getAllByRole("option")
+        .map((option) => option.textContent),
+    ).toEqual(["Rename1", "Flatten folder2", "Move to Trash3"]);
+    await user.keyboard("{Enter}");
+    await screen.findByRole("dialog", { name: "Rename “Screenshots”" });
+  });
+
+  it("right-click on a photo opens its actions, and a number runs one", async () => {
+    const { user, dialog } = await openPalette();
+    await user.keyboard("zzzz");
+    const beach = await within(dialog).findByRole("option", { name: "beach.jpg" });
+    await user.pointer({ keys: "[MouseRight]", target: beach });
+    const menu = await screen.findByRole("listbox", { name: "beach.jpg" });
+    expect(within(menu).getAllByRole("option")).toHaveLength(3);
+    await user.keyboard("3");
+    await waitFor(() =>
+      expect(trashImages).toHaveBeenCalledWith([expect.stringMatching(/beach\.jpg$/)]),
+    );
+    expect(screen.queryByRole("dialog", { name: "Search" })).not.toBeInTheDocument();
+  });
+
+  it("offers Alt+Enter only on the Search tab", async () => {
+    const { user, dialog } = await openPalette();
+    await user.keyboard("{Tab}");
+    await screen.findByRole("dialog", { name: "Actions" });
+    expect(within(dialog).queryByText("for options")).toBeNull();
+    expect(within(dialog).queryByText("to navigate")).toBeNull();
+  });
+
   it("searches photos in every searchable folder after a pause, and opens one", async () => {
     const { user, dialog } = await openPalette();
     await user.keyboard("zzzz");
@@ -3416,16 +3454,19 @@ describe("command palette (docs/interaction.md)", () => {
     expect(root).toHaveClass("dark");
   });
 
-  it("chooses by number, and filters by typing without touching the field", async () => {
+  it("chooses by number, and typing moves the highlight without filtering or touching the field", async () => {
     useUIStore.setState({ theme: "light" });
     const { user } = await openPalette();
     const list = await openPicker(user, "change theme", "Change theme");
     const field = screen.getByRole("combobox");
     await user.keyboard("sys");
     expect(field).toHaveValue("change theme");
-    expect(within(list).getAllByRole("option")).toHaveLength(1);
-    await user.keyboard("{Backspace}{Backspace}{Backspace}");
     expect(within(list).getAllByRole("option")).toHaveLength(3);
+    expect(within(list).getByRole("option", { selected: true })).toHaveTextContent("System");
+    // No match keeps the highlight where it was, and every row stays.
+    await user.keyboard("q");
+    expect(within(list).getAllByRole("option")).toHaveLength(3);
+    expect(within(list).getByRole("option", { selected: true })).toHaveTextContent("System");
 
     await user.keyboard("2");
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());

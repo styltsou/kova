@@ -1,5 +1,5 @@
-import type { ReactNode } from "react";
-import { FolderPlus, FolderUp, SquarePen, Trash2 } from "lucide-react";
+import { Fragment, type ReactNode } from "react";
+import { FolderPlus } from "lucide-react";
 import {
   ContextMenu,
   ContextMenuContent,
@@ -8,7 +8,7 @@ import {
   ContextMenuTrigger,
 } from "@/components/ui/context-menu";
 import { useFolderActionStore } from "@/features/folders/folder-action-store";
-import { flattenFolderNow } from "@/features/folders/actions";
+import { folderActions, menuLabel } from "@/features/grid/item-actions";
 import { GLASS } from "@/lib/glass";
 import { basename } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -26,7 +26,6 @@ export function FolderContextMenu({
   entry: FolderEntry;
   children: ReactNode;
 }) {
-  const open = useFolderActionStore((state) => state.open);
   const flattening = useFolderActionStore((state) => state.flatteningPaths.includes(entry.path));
   return (
     <ContextMenu>
@@ -37,32 +36,20 @@ export function FolderContextMenu({
         {children}
       </ContextMenuTrigger>
       <ContextMenuContent className={contentClass}>
-        <ContextMenuItem
-          disabled={flattening}
-          className={itemClass}
-          onSelect={() => open("rename", entry.path, entry.name)}
-        >
-          <SquarePen />
-          Rename…
-        </ContextMenuItem>
-        <ContextMenuItem
-          disabled={flattening}
-          className={itemClass}
-          onSelect={() => void flattenFolderNow(entry.path, entry.name)}
-        >
-          <FolderUp />
-          Flatten folder
-        </ContextMenuItem>
-        <ContextMenuSeparator />
-        <ContextMenuItem
-          disabled={flattening}
-          variant="destructive"
-          className="cursor-pointer rounded-sm"
-          onSelect={() => open("trash", entry.path, entry.name)}
-        >
-          <Trash2 />
-          Move to Trash…
-        </ContextMenuItem>
+        {folderActions(entry, flattening).map((action) => (
+          <Fragment key={action.id}>
+            {action.divided ? <ContextMenuSeparator /> : null}
+            <ContextMenuItem
+              variant={action.destructive ? "destructive" : "default"}
+              disabled={action.disabled}
+              className={action.destructive ? "cursor-pointer rounded-sm" : itemClass}
+              onSelect={action.run}
+            >
+              <action.icon />
+              {menuLabel(action)}
+            </ContextMenuItem>
+          </Fragment>
+        ))}
       </ContextMenuContent>
     </ContextMenu>
   );

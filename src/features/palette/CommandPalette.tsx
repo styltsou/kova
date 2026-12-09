@@ -8,10 +8,6 @@ import {
 } from "react";
 import { Command as Cmdk, defaultFilter } from "cmdk";
 import {
-  ArrowDown,
-  ArrowLeft,
-  ArrowRight,
-  ArrowUp,
   Check,
   ChevronRight,
   CornerDownLeft,
@@ -22,11 +18,14 @@ import {
   Play,
   Search,
   Sun,
+  type LucideIcon,
 } from "lucide-react";
 import { Dialog as DialogPrimitive } from "radix-ui";
 import { Kbd, Shortcut } from "@/components/ui/kbd";
 import { FOLDER_PATH } from "@/features/grid/folder-path";
 import { FolderFace } from "@/features/grid/FolderTile";
+import { folderActions, photoActions, type ItemAction } from "@/features/grid/item-actions";
+import { useFolderActionStore } from "@/features/folders/folder-action-store";
 import { THUMBNAIL_RETRY_DELAYS_MS } from "@/features/grid/ImageTile";
 import type { GalleryItem } from "@/features/grid/items";
 import { commandGroups, type Command, type CommandGroup } from "@/features/palette/commands";
@@ -49,6 +48,25 @@ import type { NameFileHit, NameFolderHit, SearchHit } from "@/types/search";
 type Mode = "search" | "actions";
 /** A choice that opens beside its row instead of acting at once. */
 type PickerKind = "sort" | "theme";
+/** What the popover beside a row or a search result holds. */
+type Picker =
+  | { kind: PickerKind }
+  /** A folder's or photo's own actions (Alt+Enter on a search result). */
+  | { kind: "item"; title: string; actions: ItemAction[] };
+
+interface PickerRow {
+  value: string;
+  label: string;
+  icon?: LucideIcon;
+  current?: boolean;
+  destructive?: boolean;
+  /** Set apart from the rows before it by a divider. */
+  divided?: boolean;
+  disabled?: boolean;
+  /** Opens a dialog, which then keeps the keyboard. */
+  opens?: boolean;
+  run: () => void;
+}
 
 /** Folders and photos share one grid: a row of folders, then up to three rows of photos. */
 const COLUMNS = 4;
@@ -70,6 +88,8 @@ const PICKER_TITLE: Record<PickerKind, string> = { sort: "Sort by", theme: "Chan
 /** The popover's width (w-60), for keeping it inside the window. */
 const PICKER_WIDTH = 240;
 const PICKER_EXIT_MS = 100;
+/** A pause longer than this starts the type-ahead afresh. */
+const TYPE_AHEAD_MS = 1000;
 
 const THEME_OPTIONS: { value: ThemeMode; label: string; icon: typeof Sun }[] = [
   { value: "light", label: "Light", icon: Sun },
@@ -168,45 +188,49 @@ function PaletteBody({
   };
 
   /**
-   * Sort by and Change theme open a popover beside their row. It takes the keys while open
-   * (typing filters it, with no field of its own); its kind outlives it for the exit motion.
+   * Sort by and Change theme open a popover beside their row, and Alt+Enter on a search result
+   * opens its own actions the same way. It takes the keys while open (typing jumps to the best match
+   * without filtering, with no field of its own); what it holds outlives it for the exit motion.
    */
   const [pickerOpen, setPickerOpen] = useState(false);
-  const [pickerKind, setPickerKind] = useState<PickerKind>("sort");
-  const [pickerQuery, setPickerQuery] = useState("");
+  const [pickerState, setPickerState] = useState<Picker>({ kind: "sort" });
+  /** Type-ahead: what was typed lately; it lapses after a pause or a move. */
+  const pickerQuery = useRef({ text: "", at: 0 });
   const [pickerSelected, setPickerSelected] = useState("");
   const [anchor, setAnchor] = useState<Anchor | null>(null);
   const frameRef = useRef<HTMLDivElement>(null);
-  const picker = pickerOpen ? pickerKind : null;
+  const picker = pickerOpen ? pickerState : null;
   const presence = usePresence(pickerOpen, PICKER_EXIT_MS);
-  const pickerRows = pickerEntries(pickerKind, pickerQuery);
+  const pickerRows = pickerEntries(pickerState);
   const pickerHighlighted = pickerRows.some((entry) => entry.value === pickerSelected)
     ? pickerSelected
     : (pickerRows[0]?.value ?? "");
 
-  const openPicker = (kind: PickerKind, id: string) => {
+  /** `value`: the row or result it opens from (its cmdk value). */
+  const openPicker = (next: Picker, value: string) => {
     const frame = frameRef.current?.getBoundingClientRect();
-    const row = listRef.current
-      ?.querySelector(`[cmdk-item][data-value="${id}"]`)
+    const row = [...(listRef.current?.querySelectorAll("[cmdk-item]") ?? [])]
+      .find((cell) => cell.getAttribute("data-value") === value)
       ?.getBoundingClientRect();
     if (frame && row) {
       setAnchor({
         top: row.top - frame.top,
         right: row.right - frame.left,
-        height: row.height,
+        // A tall card anchors by its top corner, as an action row would.
+        height: Math.min(row.height, 36),
         frameLeft: frame.left,
         frameTop: frame.top,
       });
     }
-    setPickerKind(kind);
-    setPickerQuery("");
+    setPickerState(next);
+    pickerQuery.current = { text: "", at: 0 };
     // It opens on the current choice, so the theme preview starts as no change.
-    setPickerSelected(pickerEntries(kind, "").find((entry) => entry.current)?.value ?? "");
+    setPickerSelected(pickerEntries(next).find((entry) => entry.current)?.value ?? "");
     setPickerOpen(true);
   };
   const closePicker = () => {
     setPickerOpen(false);
-    setPickerQuery("");
+    pickerQuery.current = { text: "", at: 0 };
   };
   useEffect(() => {
     onEscape(() => {
@@ -259,7 +283,7 @@ function PaletteBody({
       useUIStore.getState().openTarget(parentPath(path) ?? path, path);
     });
   const runCommand = (command: Command) => () => {
-    if (command.picker) openPicker(command.picker, command.id);
+    if (command.picker) openPicker({ kind: command.picker }, command.id);
     else if (command.run) {
       if (command.takesFocus) holdFocus();
       then(command.run)();
@@ -285,7 +309,7 @@ function PaletteBody({
    * puts back the stored theme, which Enter has just set when it chose one.
    */
   const preview =
-    picker === "theme"
+    picker?.kind === "theme"
       ? THEME_OPTIONS.find((option) => `theme:${option.value}` === pickerHighlighted)?.value
       : undefined;
   useEffect(() => {
@@ -338,8 +362,34 @@ function PaletteBody({
     return true;
   };
 
-  const choose = (value: string) =>
-    then(pickerRows.find((entry) => entry.value === value)?.run ?? (() => undefined))();
+  const choose = (value: string) => {
+    const row = pickerRows.find((entry) => entry.value === value);
+    if (!row || row.disabled) return;
+    if (row.opens) holdFocus();
+    then(row.run)();
+  };
+
+  /** A folder's or photo's own actions, as its context menu in the grid offers them. */
+  const openItemMenu = (value: string) => {
+    setSelected(value);
+    if (value.startsWith("folder:")) {
+      const path = value.slice("folder:".length);
+      const flattening = useFolderActionStore.getState().flatteningPaths.includes(path);
+      openPicker(
+        {
+          kind: "item",
+          title: folderName(path, dirs),
+          actions: folderActions({ path, name: basename(path) }, flattening),
+        },
+        value,
+      );
+    } else if (value.startsWith("photo:")) {
+      const photo = tiles.find((tile) => `photo:${tile.path}` === value);
+      if (photo) {
+        openPicker({ kind: "item", title: photo.name, actions: photoActions(photo) }, value);
+      }
+    }
+  };
 
   /** Every key goes to the open picker; the field behind it keeps its text. */
   const pickerKey = (event: KeyboardEvent) => {
@@ -347,6 +397,15 @@ function PaletteBody({
     if (key === "Escape") return;
     event.preventDefault();
     if (event.ctrlKey || event.metaKey || event.altKey) return;
+    const typed = pickerQuery.current;
+    const lapsed = event.timeStamp - typed.at > TYPE_AHEAD_MS;
+    /** Moves the highlight to the best match, if any; the rows stay as they are. */
+    const seek = (text: string) => {
+      pickerQuery.current = { text, at: event.timeStamp };
+      const match = bestMatch(pickerRows, text);
+      if (match) setPickerSelected(match);
+    };
+    if (key.length > 1 && key !== "Backspace") pickerQuery.current = { text: "", at: 0 };
     const at = pickerRows.findIndex((entry) => entry.value === pickerHighlighted);
     const step = (by: number) =>
       setPickerSelected(pickerRows[(at + by + pickerRows.length) % pickerRows.length]?.value ?? "");
@@ -358,20 +417,15 @@ function PaletteBody({
       if (pickerHighlighted) choose(pickerHighlighted);
     } else if (key === "ArrowLeft") closePicker();
     else if (key === "Backspace") {
-      if (pickerQuery) {
-        setPickerQuery(pickerQuery.slice(0, -1));
-        setPickerSelected("");
-      } else closePicker();
+      if (typed.text && !lapsed) seek(typed.text.slice(0, -1));
+      else closePicker();
     } else if (key === "Tab") {
       closePicker();
       changeMode("search");
     } else if (/^[1-9]$/.test(key)) {
       const entry = pickerRows[Number(key) - 1];
       if (entry) choose(entry.value);
-    } else if (key.length === 1) {
-      setPickerQuery(pickerQuery + key);
-      setPickerSelected("");
-    }
+    } else if (key.length === 1) seek((lapsed ? "" : typed.text) + key);
   };
 
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -380,7 +434,10 @@ function PaletteBody({
       return;
     }
     if (event.key.startsWith("Arrow")) setKeyboardNav(true);
-    if (event.key === "Tab") {
+    if (event.key === "Enter" && event.altKey) {
+      event.preventDefault();
+      if (mode === "search") openItemMenu(highlighted);
+    } else if (event.key === "Tab") {
       event.preventDefault();
       changeMode(mode === "search" ? "actions" : "search");
     } else if (event.key === "Backspace" && mode === "actions" && query === "") {
@@ -488,6 +545,7 @@ function PaletteBody({
                         path={path}
                         name={folderName(path, dirs)}
                         onSelect={select(`folder:${path}`)}
+                        onMenu={() => openItemMenu(`folder:${path}`)}
                       />
                     ))}
                   </Cmdk.Group>
@@ -505,6 +563,10 @@ function PaletteBody({
                         value={`photo:${photo.path}`}
                         onSelect={select(`photo:${photo.path}`)}
                         aria-label={photo.name}
+                        onContextMenu={(event) => {
+                          event.preventDefault();
+                          openItemMenu(`photo:${photo.path}`);
+                        }}
                         className="relative aspect-square cursor-pointer overflow-hidden rounded-lg bg-muted/60 outline-hidden data-[selected=true]:ring-2 data-[selected=true]:ring-kova-accent data-[selected=true]:ring-offset-2 data-[selected=true]:ring-offset-background"
                       >
                         <Thumbnail
@@ -616,26 +678,18 @@ function PaletteBody({
                 <Kbd>Tab</Kbd>
                 <span>{mode === "search" ? "for actions" : "to search"}</span>
               </span>
-              <span className="ml-auto inline-flex items-center gap-1">
-                {mode === "search" ? (
-                  <>
-                    <Kbd aria-label="Left arrow">
-                      <ArrowLeft aria-hidden="true" className="size-3" />
-                    </Kbd>
-                    <Kbd aria-label="Right arrow">
-                      <ArrowRight aria-hidden="true" className="size-3" />
-                    </Kbd>
-                  </>
-                ) : null}
-                <Kbd aria-label="Up arrow">
-                  <ArrowUp aria-hidden="true" className="size-3" />
-                </Kbd>
-                <Kbd aria-label="Down arrow">
-                  <ArrowDown aria-hidden="true" className="size-3" />
-                </Kbd>
-                <span>to navigate</span>
-              </span>
-              <span className="inline-flex items-center gap-1">
+              {mode === "search" ? (
+                <span className="ml-auto inline-flex items-center gap-1">
+                  <Kbd>Alt</Kbd>
+                  <Kbd aria-label="Enter">
+                    <CornerDownLeft aria-hidden="true" className="size-3" />
+                  </Kbd>
+                  <span>for options</span>
+                </span>
+              ) : null}
+              <span
+                className={cn("inline-flex items-center gap-1", mode !== "search" && "ml-auto")}
+              >
                 <Kbd aria-label="Enter">
                   <CornerDownLeft aria-hidden="true" className="size-3" />
                 </Kbd>
@@ -657,7 +711,7 @@ function PaletteBody({
         ) : null}
         {presence.mounted && anchor ? (
           <PickerPopover
-            kind={pickerKind}
+            title={pickerTitle(pickerState)}
             anchor={anchor}
             visible={presence.visible}
             leaving={!pickerOpen}
@@ -701,11 +755,9 @@ function usePresence(open: boolean, exitMs: number) {
   return { mounted: mounted || open, visible: open && visible };
 }
 
-type PickerRow = ReturnType<typeof pickerEntries>[number];
-
 /** A small list beside the row it opened from, numbered for one-key choosing. */
 function PickerPopover({
-  kind,
+  title,
   anchor,
   visible,
   leaving,
@@ -714,7 +766,7 @@ function PickerPopover({
   onHighlight,
   onChoose,
 }: {
-  kind: PickerKind;
+  title: string;
   anchor: Anchor;
   visible: boolean;
   /** Closed and on its way out: no longer there for the pointer or assistive tech. */
@@ -755,7 +807,7 @@ function PickerPopover({
     <div
       ref={ref}
       role="listbox"
-      aria-label={PICKER_TITLE[kind]}
+      aria-label={title}
       aria-hidden={leaving || undefined}
       data-visible={visible}
       style={style}
@@ -770,16 +822,15 @@ function PickerPopover({
         "motion-reduce:data-[visible=false]:scale-100",
       )}
     >
-      <p className="px-2.5 pt-1.5 pb-2 text-[14px] font-medium">{PICKER_TITLE[kind]}</p>
+      <p className="px-2.5 pt-1.5 pb-2 text-[14px] font-medium">{title}</p>
       <div className="mx-1 mb-1 h-px bg-border/60" />
       {rows.map((entry, index) => (
         <div key={entry.value}>
-          {entry.value === "sort:direction" && index > 0 ? (
-            <div className="mx-1 my-1 h-px bg-border/60" />
-          ) : null}
+          {entry.divided && index > 0 ? <div className="mx-1 my-1 h-px bg-border/60" /> : null}
           <div
             role="option"
             aria-selected={entry.value === highlighted}
+            aria-disabled={entry.disabled || undefined}
             data-selected={entry.value === highlighted}
             onPointerMove={() => {
               if (entry.value !== highlighted) onHighlight(entry.value);
@@ -788,6 +839,8 @@ function PickerPopover({
             className={cn(
               "group/item flex h-9 cursor-pointer items-center gap-2.5 rounded-lg px-2.5 text-[14px] select-none data-[selected=true]:bg-foreground/[0.08]",
               SELECTED_KBD,
+              entry.destructive && "text-destructive",
+              entry.disabled && "cursor-default opacity-50",
             )}
           >
             {entry.icon ? <entry.icon aria-hidden="true" className="size-4 shrink-0" /> : null}
@@ -900,10 +953,13 @@ function FolderCell({
   path,
   name,
   onSelect,
+  onMenu,
 }: {
   path: string;
   name: string;
   onSelect: () => void;
+  /** Right-click: its own actions, as Alt+Enter opens them. */
+  onMenu: () => void;
 }) {
   const summary = useFolderSummary(path).data;
   const pinned = useUIStore((state) => state.pinnedFolders.includes(path));
@@ -912,6 +968,10 @@ function FolderCell({
       value={`folder:${path}`}
       onSelect={onSelect}
       aria-label={`Folder ${name}`}
+      onContextMenu={(event) => {
+        event.preventDefault();
+        onMenu();
+      }}
       className="@container group relative block aspect-square cursor-pointer rounded-tile text-left outline-hidden"
     >
       <FolderFace name={name} summary={summary} tileSize={160} onPrintFailed={() => undefined} />
@@ -993,44 +1053,69 @@ function rankGroups(groups: CommandGroup[], query: string): CommandGroup[] {
     .map((entry) => entry.group);
 }
 
-function pickerEntries(mode: PickerKind, query: string) {
+function pickerTitle(picker: Picker) {
+  return picker.kind === "item" ? picker.title : PICKER_TITLE[picker.kind];
+}
+
+/** The enabled row whose label best matches; the first of equals wins, and blank text matches none. */
+function bestMatch(rows: PickerRow[], text: string): string | undefined {
+  const search = text.trim();
+  if (!search) return undefined;
+  let best: { value: string; score: number } | undefined;
+  for (const row of rows) {
+    if (row.disabled) continue;
+    const score = defaultFilter(row.label, search);
+    if (score > 0 && (!best || score > best.score)) best = { value: row.value, score };
+  }
+  return best?.value;
+}
+
+function pickerEntries(picker: Picker): PickerRow[] {
   const ui = useUIStore.getState();
   const allPhotos = ui.viewMode === "allPhotos";
-  const entries =
-    mode === "theme"
-      ? THEME_OPTIONS.map((option) => ({
-          value: `theme:${option.value}`,
-          label: option.label,
-          icon: option.icon,
-          current: ui.theme === option.value,
-          run: () => useUIStore.getState().setTheme(option.value),
+  const entries: PickerRow[] =
+    picker.kind === "item"
+      ? picker.actions.map((action) => ({
+          value: `item:${action.id}`,
+          label: action.label,
+          icon: action.icon,
+          destructive: action.destructive,
+          divided: action.divided,
+          disabled: action.disabled,
+          opens: action.opens,
+          run: action.run,
         }))
-      : [
-          ...SORT_OPTIONS.map((option) => ({
-            value: `sort:${option.value}`,
+      : picker.kind === "theme"
+        ? THEME_OPTIONS.map((option) => ({
+            value: `theme:${option.value}`,
             label: option.label,
-            icon: undefined,
-            current: (allPhotos ? ui.treeSortKey : ui.sortKey) === option.value,
-            run: () => {
-              const store = useUIStore.getState();
-              if (allPhotos) store.setTreeSortKey(option.value);
-              else store.setSortKey(option.value);
+            icon: option.icon,
+            current: ui.theme === option.value,
+            run: () => useUIStore.getState().setTheme(option.value),
+          }))
+        : [
+            ...SORT_OPTIONS.map((option) => ({
+              value: `sort:${option.value}`,
+              label: option.label,
+              current: (allPhotos ? ui.treeSortKey : ui.sortKey) === option.value,
+              run: () => {
+                const store = useUIStore.getState();
+                if (allPhotos) store.setTreeSortKey(option.value);
+                else store.setSortKey(option.value);
+              },
+            })),
+            {
+              value: "sort:direction",
+              label: "Reverse the order",
+              divided: true,
+              run: () => {
+                const store = useUIStore.getState();
+                if (allPhotos) store.toggleTreeSortDirection();
+                else store.toggleSortDirection();
+              },
             },
-          })),
-          {
-            value: "sort:direction",
-            label: "Reverse the order",
-            icon: undefined,
-            current: false,
-            run: () => {
-              const store = useUIStore.getState();
-              if (allPhotos) store.toggleTreeSortDirection();
-              else store.toggleSortDirection();
-            },
-          },
-        ];
-  const search = query.trim();
-  return search ? entries.filter((entry) => defaultFilter(entry.label, search) > 0) : entries;
+          ];
+  return entries;
 }
 
 /** Whether choosing the command leads to a list or a dialog rather than acting at once. */

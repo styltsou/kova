@@ -195,7 +195,9 @@ search.
 - **Search is a grid** four columns wide (decided 2026-12-08): one row of folder cards, as drawn
   in the gallery (pinned ones marked), then up to three rows of photo thumbnails without names.
   Cards and thumbnails are square. The panel is only tall enough for the folders, two rows of
-  photos and a sliver of the next; the rest scrolls. The footer holds only key hints.
+  photos and a sliver of the next; the rest scrolls. The footer holds only key hints (2026-12-09:
+  no arrow hints): **Tab** for actions or to search, **Alt ↵ for options** on the Search tab, and
+  **↵ to select**.
 - **Search, empty:** pinned then recent folders (the places when there are neither), and **Recent
   photos**.
 - **Search, typing** (name search and ranking decided 2026-12-09; no mode to choose): one row of
@@ -211,6 +213,11 @@ search.
 - **Keys:** Up and Down keep the column. Left and Right step through the grid while the text
   cursor is at the end of the field; Left on the first item moves the cursor. Enter opens a
   folder, or a photo in the viewer over its folder.
+- **Options on a result** (decided 2026-12-09): **Alt+Enter** on the highlighted folder or photo,
+  or a right-click on it, opens its own actions in the same popover as the pickers below, titled
+  with its name: the actions its context menu in the grid offers (a folder: Rename, Flatten folder,
+  Move to Trash; a photo: Rename, Copy, Move to Trash), without the "…". Both draw from one list.
+  The popover starts over the card's top-right corner.
 - **Recent photos** are the photo a viewer visit started on and the one it ended on, not those
   stepped past. A photo Kova renames or moves keeps its place; one moved to the Trash drops out;
   one whose thumbnail cannot be loaded is not shown.
@@ -226,11 +233,12 @@ search.
   open a small popover that starts over the row's chevron button, hiding it, and over the palette's edge, instead of
   a list in the palette. It holds a title and the choices numbered 1 to 9; Sort's "Reverse the
   order" sits under a divider. It opens on the current choice. While it is open it takes the keys:
-  Up and Down move, Enter or Right chooses, a number chooses at once, typing filters the choices
-  (nothing shows what was typed; the field keeps its text; Backspace removes it), and Escape, Left
-  or Backspace with nothing typed close it, back to the palette. A click on the palette closes it
+  Up and Down move, Enter or Right chooses, a number chooses at once, typing moves the highlight
+  to the best-matching choice without hiding any (no match leaves it where it is; nothing shows
+  what was typed; the field keeps its text; a pause of a second or a move starts afresh;
+  Backspace removes the last letter typed), and Escape, Left or Backspace with nothing typed close it, back to the palette. A click on the palette closes it
   too. Choosing closes the palette.
-- **Picker motion:** the palette steps back (scale 0.97, 200 ms, towards the row) while the popover
+- **Popover motion** (pickers and result options): the palette steps back (scale 0.97, 200 ms, towards the row) while the popover
   scales in from the chevron button it covers, towards the bottom right (0.96 and transparent to full, 150 ms) and leaves in 100 ms; the
   strong ease-out curve throughout. Reduced motion keeps only the fade.
 - **Theme preview** (decided 2026-12-09): the highlighted theme is shown on the whole window as you
