@@ -333,7 +333,7 @@ fn names_are_found_across_searchable_folders_best_match_first() {
     service.request_pass();
     wait_for(&service, "the first pass", |s| s.last_pass.is_some());
 
-    let found = service.find_names("Beach", 10).unwrap();
+    let found = service.find_names("Beach", None, 10).unwrap();
     let files: Vec<(String, super::NameMatch)> = found
         .files
         .iter()
@@ -358,15 +358,35 @@ fn names_are_found_across_searchable_folders_best_match_first() {
     assert_eq!(found.folders[0].path, trips.canonicalize().unwrap());
     assert_eq!(found.folders[0].grade, Prefix);
 
+    // Scoped to a folder: only what is inside it, and never the folder itself.
+    let inside = service.find_names("beach", Some(&trips), 10).unwrap();
+    assert_eq!(inside.files.len(), 4);
+    assert!(inside.folders.is_empty());
+    let elsewhere = w.photos.join("Elsewhere");
+    fs::create_dir(&elsewhere).unwrap();
+    assert!(
+        service
+            .find_names("beach", Some(&elsewhere), 10)
+            .unwrap()
+            .files
+            .is_empty()
+    );
+
     // A file that went away is not offered.
     fs::remove_file(trips.join("beach.png")).unwrap();
-    let again = service.find_names("beach", 10).unwrap();
+    let again = service.find_names("beach", None, 10).unwrap();
     assert_eq!(again.files.len(), 3);
 
     // No match, and an empty query, find nothing.
-    assert!(service.find_names("zebra", 10).unwrap().files.is_empty());
+    assert!(
+        service
+            .find_names("zebra", None, 10)
+            .unwrap()
+            .files
+            .is_empty()
+    );
     assert_eq!(
-        service.find_names("  ", 10).unwrap(),
+        service.find_names("  ", None, 10).unwrap(),
         super::NameResults::default()
     );
     service.shutdown();

@@ -1,16 +1,16 @@
 import { create } from "zustand";
-import { cancelSearch, isApiError, searchPhotos } from "@/lib/bindings";
+import { startSearch, type SearchAnswer } from "@/features/search/scoped-search";
 import { useUIStore } from "@/stores/ui-store";
-import type { ApiError } from "@/types/gallery";
-import { SEARCH_MAX_RESULTS, type SearchResults } from "@/types/search";
+import { SEARCH_MAX_RESULTS } from "@/types/search";
 
 /**
  * Folder search is a field over the grid, not a view of its own (decided 2026-12-08, replacing
  * the T6 search view). Opening it changes nothing below: the folder's grid stays until results
  * arrive. Results then take the grid's place with their own selection; the folder's selection and
  * focus are kept aside and restored, with its scroll, when the results are cleared. It always
- * searches the folder it was opened over and its subfolders. Results are a snapshot: they change
- * only when a search is sent, apart from photos Kova itself moved to the Trash, which drop out.
+ * searches the folder it was opened over and its subfolders, the palette's search scoped to it
+ * (decided 2026-12-09): names as you type, meaning after a pause or on Enter. Results change only
+ * when a search runs, apart from photos Kova itself moved to the Trash, which drop out.
  */
 
 /** The browsing state kept aside while results are shown. */
@@ -27,11 +27,10 @@ export interface SearchState {
   draft: string;
   /** The folder search was opened over: it searches this folder and its subfolders. */
   folder: string | null;
-  /** The newest request sent. Rust refuses anything older. */
-  request: number;
-  phase: "idle" | "searching" | "done" | "error";
-  results: SearchResults | null;
-  error: ApiError | null;
+  /** What the search found, kept until the next search's names arrive. */
+  answer: SearchAnswer | null;
+  /** A search is running (names or the model have not answered). */
+  searching: boolean;
   /** Something may have changed since these results (indexing progressed, files changed). */
   outdated: boolean;
   /** Bumped to move keyboard focus into the field. */
@@ -40,15 +39,13 @@ export interface SearchState {
   /** The setup dialog is open. */
   setupOpen: boolean;
   enter: (folder: string) => void;
-  /** The next request number, for a search sent from elsewhere (the command palette). */
-  claimRequest: () => number;
   /** Close the field; `restore` brings back the folder's selection and scroll. */
   leave: (restore?: boolean) => void;
   /** Back to the folder's grid, keeping the field open. */
   clearResults: () => void;
-  /** Emptying the field also clears the results. */
+  /** Searches as you type; emptying the field clears the results. */
   setDraft: (draft: string) => void;
-  /** Send the field's text, or `text` when given. */
+  /** Search the field's text, or `text` when given, asking the model at once. */
   submit: (text?: string) => void;
   /** Run the shown query again (after indexing progressed or files changed). */
   refresh: () => void;
@@ -61,9 +58,8 @@ export interface SearchState {
 }
 
 const IDLE = {
-  phase: "idle" as const,
-  results: null,
-  error: null,
+  answer: null,
+  searching: false,
   outdated: false,
 };
 
@@ -71,25 +67,42 @@ export const INITIAL_SEARCH_STATE = {
   active: false,
   draft: "",
   folder: null,
-  request: 0,
   focusField: 0,
   saved: null,
   setupOpen: false,
   ...IDLE,
 };
 
-function toApiError(error: unknown): ApiError {
-  return isApiError(error)
-    ? error
-    : { code: "internal", message: error instanceof Error ? error.message : String(error) };
+/**
+ * Results take the grid's place once there is something to show, or once the search is over. A
+ * folder no searchable folder covers keeps its grid.
+ */
+export function resultsShown(state: Pick<SearchState, "answer">): boolean {
+  const answer = state.answer;
+  if (!answer || answer.photos?.coverage.kind === "none") return false;
+  const found =
+    (answer.names?.folders.length ?? 0) +
+    (answer.names?.files.length ?? 0) +
+    (answer.photos?.hits.length ?? 0);
+  return found > 0 || !answer.searching;
 }
 
-/** Results take the grid's place; a folder no searchable folder covers keeps its grid. */
-export function resultsShown(state: Pick<SearchState, "results">): boolean {
-  return state.results !== null && state.results.coverage.kind !== "none";
+/** `answer` with `change` applied to every file it found, by name and by meaning. */
+function mapFiles(
+  answer: SearchAnswer,
+  change: <T extends { path: string; modifiedAtMs: number }>(files: T[]) => T[],
+): SearchAnswer {
+  return {
+    ...answer,
+    names: answer.names ? { ...answer.names, files: change(answer.names.files) } : null,
+    photos: answer.photos ? { ...answer.photos, hits: change(answer.photos.hits) } : null,
+  };
 }
 
 export const useSearchStore = create<SearchState>()((set, get) => {
+  /** Withdraws the running search. */
+  let stop: (() => void) | null = null;
+
   /** The first time results replace the folder's grid, its selection is kept aside. */
   const keepBrowseAside = () => {
     if (get().saved) return;
@@ -110,13 +123,50 @@ export const useSearchStore = create<SearchState>()((set, get) => {
    */
   const endResults = (restore: boolean) => {
     const state = get();
-    const running = state.phase === "searching";
-    if (running) void cancelSearch(state.request).catch(() => undefined);
-    // A newer request number makes an answer still on its way stale.
-    set({ ...IDLE, saved: null, request: running ? state.request + 1 : state.request });
+    stop?.();
+    stop = null;
+    set({ ...IDLE, saved: null });
     if (restore && state.saved) {
       useUIStore.setState({ ...state.saved, viewerPath: null, restoreScroll: true });
     }
+  };
+
+  /** Search `text` in the field's folder; `now` asks the model without the pause. */
+  const run = (text: string, now: boolean) => {
+    const state = get();
+    const query = text.trim();
+    if (!state.active || query === "") return;
+    stop?.();
+    // A new search over shown results starts their selection afresh.
+    if (resultsShown(state)) {
+      useUIStore.setState({ selectedPaths: [], anchorPath: null, focusedPath: null });
+    }
+    set({ searching: true });
+    stop = startSearch(
+      query,
+      {
+        scope: state.folder,
+        nameLimit: SEARCH_MAX_RESULTS,
+        photoLimit: SEARCH_MAX_RESULTS,
+        meaning: true,
+        // Every query asks the model, so a folder search can tell when nothing covers it.
+        minMeaningChars: 1,
+        now,
+        keep: state.answer?.photos ?? null,
+      },
+      (answer) => {
+        if (!get().active) return;
+        set({ answer, searching: answer.searching, outdated: false });
+        if (answer.photos?.coverage.kind === "none" && !answer.searching) {
+          // Not searchable: the folder's grid stays, and the field says so.
+          const saved = get().saved;
+          set({ saved: null });
+          if (saved) useUIStore.setState({ ...saved, viewerPath: null, restoreScroll: true });
+        } else if (resultsShown(get())) {
+          keepBrowseAside();
+        }
+      },
+    );
   };
 
   return {
@@ -146,86 +196,55 @@ export const useSearchStore = create<SearchState>()((set, get) => {
 
     clearResults: () => endResults(true),
 
-    claimRequest: () => {
-      const state = get();
-      const request = state.request + 1;
-      // Rust drops the field's own search for the newer one, so it stops waiting for it.
-      const interrupted = state.phase === "searching";
-      set({ request, ...(interrupted ? { phase: state.results ? "done" : "idle" } : {}) });
-      return request;
-    },
-
     setDraft: (draft) => {
+      const changed = draft.trim() !== get().draft.trim();
       set({ draft });
       const state = get();
-      if (draft.trim() === "" && (state.results !== null || state.phase !== "idle")) {
-        endResults(true);
+      if (draft.trim() === "") {
+        if (state.answer !== null || state.searching) endResults(true);
+      } else if (changed) {
+        run(draft, false);
       }
     },
 
     refresh: () => {
-      const shown = get().results?.query;
+      const shown = get().answer?.query;
       if (shown) get().submit(shown);
     },
 
-    submit: (text) => {
-      const state = get();
-      const query = (text ?? state.draft).trim();
-      if (!state.active || query === "") return;
-      const request = state.request + 1;
-      set({ request, phase: "searching", error: null });
-      // A new search over shown results starts their selection afresh.
-      if (resultsShown(state)) {
-        useUIStore.setState({ selectedPaths: [], anchorPath: null, focusedPath: null });
-      }
-      searchPhotos(request, query, state.folder, SEARCH_MAX_RESULTS).then(
-        (results) => {
-          if (get().request !== request || !get().active) return;
-          if (results.coverage.kind === "none") {
-            // Not searchable: the folder's grid stays, and the field says so.
-            const saved = get().saved;
-            set({ phase: "done", results, error: null, outdated: false, saved: null });
-            if (saved) useUIStore.setState({ ...saved, viewerPath: null, restoreScroll: true });
-            return;
-          }
-          set({ phase: "done", results, error: null, outdated: false });
-          keepBrowseAside();
-        },
-        (error: unknown) => {
-          if (get().request !== request || !get().active) return;
-          const apiError = toApiError(error);
-          // Superseded on the Rust side by a newer request: that one answers.
-          if (apiError.code === "cancelled") return;
-          set({ phase: "error", error: apiError });
-        },
-      );
-    },
+    submit: (text) => run(text ?? get().draft, true),
 
     markOutdated: () => {
-      if (get().results && !get().outdated) set({ outdated: true });
+      if (get().answer && !get().outdated) set({ outdated: true });
     },
 
     removePaths: (paths) => {
-      const results = get().results;
-      if (!results || paths.length === 0) return;
+      const answer = get().answer;
+      if (!answer || paths.length === 0) return;
       const gone = new Set(paths);
-      const hits = results.hits.filter((hit) => !gone.has(hit.path));
-      if (hits.length === results.hits.length) return;
-      set({ results: { ...results, hits }, outdated: true });
+      let changed = false;
+      const next = mapFiles(answer, (files) => {
+        const kept = files.filter((file) => !gone.has(file.path));
+        if (kept.length !== files.length) changed = true;
+        return kept;
+      });
+      if (changed) set({ answer: next, outdated: true });
     },
 
     touchPaths: (paths) => {
-      const results = get().results;
-      if (!results || paths.length === 0) return;
+      const answer = get().answer;
+      if (!answer || paths.length === 0) return;
       const touched = new Set(paths);
       const now = Date.now();
       let changed = false;
-      const hits = results.hits.map((hit) => {
-        if (!touched.has(hit.path)) return hit;
-        changed = true;
-        return { ...hit, modifiedAtMs: Math.max(now, hit.modifiedAtMs + 1) };
-      });
-      if (changed) set({ results: { ...results, hits }, outdated: true });
+      const next = mapFiles(answer, (files) =>
+        files.map((file) => {
+          if (!touched.has(file.path)) return file;
+          changed = true;
+          return { ...file, modifiedAtMs: Math.max(now, file.modifiedAtMs + 1) };
+        }),
+      );
+      if (changed) set({ answer: next, outdated: true });
     },
 
     setSetupOpen: (setupOpen) => set({ setupOpen }),

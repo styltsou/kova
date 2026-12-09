@@ -30,8 +30,7 @@ import { THUMBNAIL_RETRY_DELAYS_MS } from "@/features/grid/ImageTile";
 import type { GalleryItem } from "@/features/grid/items";
 import { commandGroups, type Command, type CommandGroup } from "@/features/palette/commands";
 import { usePaletteStore } from "@/features/palette/palette-store";
-import { usePaletteNames } from "@/features/palette/use-palette-names";
-import { usePalettePhotos } from "@/features/palette/use-palette-photos";
+import { rankAnswer, useSearch, type Ranked } from "@/features/search/scoped-search";
 import { useSearchStore } from "@/features/search/search-store";
 import { isSearchReady, useSearchStatus } from "@/features/search/use-search-status";
 import { basename, formatCount, parentPath } from "@/lib/format";
@@ -43,7 +42,7 @@ import { BUCKET_SMALL, thumbnailUrl } from "@/lib/urls";
 import { cn } from "@/lib/utils";
 import { useUIStore } from "@/stores/ui-store";
 import { isVideoKind, type FileEntry, type SpecialDirs, type ThemeMode } from "@/types/gallery";
-import type { NameFileHit, NameFolderHit, SearchHit } from "@/types/search";
+import type { NameFolderHit } from "@/types/search";
 
 type Mode = "search" | "actions";
 /** A choice that opens beside its row instead of acting at once. */
@@ -74,6 +73,9 @@ const MAX_FOLDERS = COLUMNS;
 const MAX_PHOTOS = COLUMNS * 3;
 /** Photos found by name, per strength (strong, then the rest). */
 const MAX_NAME_PHOTOS = COLUMNS * 2;
+/** Asked of each search: enough to fill the rows above once some are left out. */
+const PALETTE_NAME_LIMIT = 24;
+const PALETTE_PHOTO_LIMIT = MAX_PHOTOS;
 
 /** The two cards (search field, results) are the same raised surface with a glass edge. */
 const CARD =
@@ -179,8 +181,14 @@ function PaletteBody({
   const searchStatus = useSearchStatus().data;
   const showVideos = useUIStore((state) => state.showVideos);
   const ready = isSearchReady(searchStatus);
-  const photos = usePalettePhotos(query, mode === "search" && ready);
-  const names = usePaletteNames(query, mode === "search");
+  // Across every searchable folder; the model only once photo search is set up.
+  const answer = useSearch(query, mode === "search", {
+    scope: null,
+    nameLimit: PALETTE_NAME_LIMIT,
+    photoLimit: PALETTE_PHOTO_LIMIT,
+    meaning: ready,
+    minMeaningChars: 2,
+  });
 
   const changeMode = (next: Mode) => {
     setMode(next);
@@ -249,28 +257,31 @@ function PaletteBody({
   /** Recent photos whose file is gone (deleted or moved outside Kova): left out. */
   const [missing, setMissing] = useState<ReadonlySet<string>>(() => new Set());
   const typed = query.trim() !== "";
+  const visible = (photo: FileEntry) =>
+    (showVideos || !isVideoKind(photo.kind)) && !missing.has(photo.path);
+  const ranked = answer
+    ? rankAnswer(answer, { names: MAX_NAME_PHOTOS, close: MAX_PHOTOS, loose: COLUMNS }, visible)
+    : null;
+  const searching = answer === null ? typed && mode === "search" : answer.searching;
   const folders =
     mode === "search"
       ? mergeFolders(
           paletteFolders(query, subfolders, dirs, MAX_FOLDERS),
-          typed ? (names.results?.folders ?? []) : [],
+          typed ? (ranked?.folders ?? []) : [],
         )
       : [];
-  const visible = (photo: FileEntry) =>
-    (showVideos || !isVideoKind(photo.kind)) && !missing.has(photo.path);
   const sections =
     mode === "search"
       ? photoSections({
           typed,
           recent: recentPhotos.filter(visible),
-          named: (names.results?.files ?? []).filter(visible),
-          found: (photos.results?.hits ?? []).filter(visible),
-          waiting: photos.results?.coverage.waiting ?? 0,
+          ranked,
+          waiting: answer?.photos?.coverage.waiting ?? 0,
         })
       : [];
   const tiles = sections.flatMap((section) => section.photos);
   // Holds the grid's shape while the first answer is on its way.
-  const loading = typed && (photos.searching || names.pending) && tiles.length === 0;
+  const loading = typed && searching && tiles.length === 0;
   const needsSetup = mode === "search" && searchStatus !== undefined && !ready;
   const groups =
     mode === "actions"
@@ -449,8 +460,7 @@ function PaletteBody({
   };
 
   const text = MODE_TEXT[mode];
-  const nothing =
-    rows.length === 0 && !photos.searching && !names.pending && !photos.error && !names.error;
+  const nothing = rows.length === 0 && !searching && !answer?.error;
 
   return (
     <>
@@ -482,7 +492,7 @@ function PaletteBody({
           <div className={cn(CARD, "flex h-14 items-center gap-2.5 bg-background px-4")}>
             {mode === "search" ? (
               // The spinner takes the icon's place while photos are being searched.
-              photos.searching ? (
+              typed && searching ? (
                 <Loader2
                   aria-label="Searching photos"
                   className="size-5 shrink-0 animate-spin text-foreground"
@@ -610,15 +620,9 @@ function PaletteBody({
                   </Cmdk.Group>
                 ) : null}
 
-                {names.error && typed ? (
+                {answer?.error && typed ? (
                   <p className="px-3 py-3 text-[13px] text-destructive">
-                    Name search didn't work: {names.error}
-                  </p>
-                ) : null}
-
-                {photos.error ? (
-                  <p className="px-3 py-3 text-[13px] text-destructive">
-                    Photo search didn't work: {photos.error}
+                    Search didn't work: {answer.error.message}
                   </p>
                 ) : null}
 
@@ -866,22 +870,18 @@ interface PhotoSection {
 }
 
 /**
- * The Search tab's photos (decided 2026-12-08). With nothing typed: recent photos. Typed: names
- * that match strongly (the whole name, its start or a word in it), then photos close in meaning
- * (above the model's floor), then names that only contain the text. When none of those turn up,
- * the few best meaning results are shown as loose matches, so a vague query is not left empty.
+ * The Search tab's photos. With nothing typed: recent photos. Typed: the shared ranking (see
+ * `rankAnswer`) as one list, and its loose matches labelled as such.
  */
 function photoSections({
   typed,
   recent,
-  named,
-  found,
+  ranked,
   waiting,
 }: {
   typed: boolean;
   recent: FileEntry[];
-  named: NameFileHit[];
-  found: SearchHit[];
+  ranked: Ranked | null;
   waiting: number;
 }): PhotoSection[] {
   if (!typed) {
@@ -889,29 +889,22 @@ function photoSections({
       ? [{ id: "recent", heading: "Recent photos", photos: recent.slice(0, MAX_PHOTOS) }]
       : [];
   }
-  const strong = named.filter((hit) => hit.strong).slice(0, MAX_NAME_PHOTOS);
-  const weak = named.filter((hit) => !hit.strong).slice(0, MAX_NAME_PHOTOS);
-  const byName = new Set([...strong, ...weak].map((hit) => hit.path));
-  const close = found.filter((hit) => hit.close && !byName.has(hit.path)).slice(0, MAX_PHOTOS);
-  const loose = strong.length + weak.length + close.length === 0 ? found.slice(0, COLUMNS) : [];
   const preparing = waiting > 0 ? `${formatCount(waiting, "photo")} still being prepared` : "";
-  // One list in that order (decided 2026-12-09); only loose matches are labelled as such.
+  // One list (decided 2026-12-09); only loose matches are labelled as such.
   return [
     // No heading for the one list; only a note while photos are still being prepared.
-    { id: "photos", heading: preparing, photos: [...strong, ...close, ...weak] },
+    { id: "photos", heading: preparing, photos: ranked?.photos ?? [] },
     {
       id: "loose",
       heading: preparing ? `Loose matches · ${preparing}` : "Loose matches",
-      photos: loose,
+      photos: ranked?.loose ?? [],
     },
   ].filter((section) => section.photos.length > 0);
 }
 
 /** Known folders that match first, then folders found by name across searchable folders. */
 function mergeFolders(known: string[], named: NameFolderHit[]): string[] {
-  const strong = named.filter((hit) => hit.strong).map((hit) => hit.path);
-  const weak = named.filter((hit) => !hit.strong).map((hit) => hit.path);
-  return [...new Set([...known, ...strong, ...weak])].slice(0, MAX_FOLDERS);
+  return [...new Set([...known, ...named.map((hit) => hit.path)])].slice(0, MAX_FOLDERS);
 }
 
 /** The home folder is "Home", as in the sidebar, not the user's name. */

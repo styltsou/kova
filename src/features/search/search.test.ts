@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { coverageNotes, searchItems } from "@/features/search/SearchView";
+import { coverageNotes, searchMatches } from "@/features/search/SearchView";
 import { activityText } from "@/features/search/SearchSettings";
 import type { Coverage, SearchActivity } from "@/types/search";
 
@@ -84,10 +84,23 @@ describe("search wording", () => {
         close: true,
       },
     ];
-    expect(searchItems(hits, true).map((item) => item.kind === "image" && item.folder)).toEqual([
-      "Trips",
-      "p",
-    ]);
-    expect(searchItems(hits, false)).toHaveLength(1);
+    const answer = (photoHits: typeof hits) => ({
+      query: "x",
+      names: { folders: [], files: [] },
+      photos: {
+        request: 1,
+        query: "x",
+        generation: 1,
+        hits: photoHits,
+        staleSkipped: 0,
+        validationExhausted: false,
+        coverage: { kind: "full" as const, searched: 2, waiting: 0, unusable: 0, folders: [] },
+      },
+      error: null,
+      searching: false,
+    });
+    const items = (shown: boolean) => searchMatches(answer(hits), shown).items;
+    expect(items(true).map((item) => item.kind === "image" && item.folder)).toEqual(["Trips", "p"]);
+    expect(items(false)).toHaveLength(1);
   });
 });

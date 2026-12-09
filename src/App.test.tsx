@@ -2883,6 +2883,7 @@ describe("photo search (docs/interaction.md)", () => {
     vi.mocked(searchPhotos).mockImplementation(async (request: number, query: string) =>
       searchData.results(request, query),
     );
+    vi.mocked(searchNames).mockImplementation(async () => ({ folders: [], files: [] }));
   });
 
   async function openSearchView() {
@@ -3033,20 +3034,69 @@ describe("photo search (docs/interaction.md)", () => {
     await waitFor(() => expect(screen.queryByText("1 item selected")).not.toBeInTheDocument());
   });
 
-  it("searches on Enter only, in this folder by default, and shows ranked results with their folder", async () => {
+  it("searches this folder as you type: names at once, meaning after a pause", async () => {
     const { user } = await openSearchView();
     await user.type(screen.getByRole("searchbox"), "sunny beach");
+    expect(searchNames).toHaveBeenLastCalledWith("sunny beach", data.pictures, 100);
     expect(searchPhotos).not.toHaveBeenCalled();
-    await user.keyboard("{Enter}");
 
     await screen.findByText("3 matches");
-    expect(searchPhotos).toHaveBeenCalledWith(1, "sunny beach", data.pictures, 100);
+    expect(searchPhotos).toHaveBeenCalledTimes(1);
+    expect(searchPhotos).toHaveBeenCalledWith(
+      expect.any(Number),
+      "sunny beach",
+      data.pictures,
+      100,
+    );
     const tiles = screen
       .getAllByRole("button")
       .filter((button) =>
         /^(beach\.jpg|shot\.png|IMG_10\.jpg)/.test(button.getAttribute("aria-label") ?? ""),
       );
     expect(tiles.map((tile) => tile.getAttribute("aria-label")?.split(",")[0])).toEqual([
+      "beach.jpg",
+      "shot.png",
+      "IMG_10.jpg",
+    ]);
+  });
+
+  it("ranks like the palette: matching folders, strong names, close meaning, then weak names", async () => {
+    vi.mocked(searchNames).mockImplementation(async () => ({
+      folders: [{ path: data.screenshots, name: "Screenshots", strong: true }],
+      files: [
+        {
+          path: img10,
+          name: "IMG_10.jpg",
+          size: 100,
+          modifiedAtMs: 1_000,
+          kind: "jpeg",
+          strong: false,
+        },
+        {
+          path: `${data.pictures}/IMG_2.jpg`,
+          name: "IMG_2.jpg",
+          size: 100,
+          modifiedAtMs: 1_000,
+          kind: "jpeg",
+          strong: true,
+        },
+      ],
+    }));
+    const { user } = await openSearchView();
+    // Names show before the model answers, in the folder's grid's place.
+    await user.type(screen.getByRole("searchbox"), "s");
+    await screen.findByText("3 matches");
+    await user.keyboard("{Enter}");
+    await screen.findByText("5 matches");
+    const labels = screen
+      .getAllByRole("button")
+      .map((button) => button.getAttribute("aria-label")?.split(",")[0] ?? "")
+      .filter((label) =>
+        /^(Folder Screenshots|beach\.jpg|shot\.png|IMG_10\.jpg|IMG_2\.jpg)$/.test(label),
+      );
+    expect(labels).toEqual([
+      "Folder Screenshots",
+      "IMG_2.jpg",
       "beach.jpg",
       "shot.png",
       "IMG_10.jpg",
@@ -3073,7 +3123,7 @@ describe("photo search (docs/interaction.md)", () => {
     await screen.findByText("1 match");
     await act(async () => answerFirst(searchData.results(1, "first")));
     expect(screen.getByText("1 match")).toBeInTheDocument();
-    expect(useSearchStore.getState().results?.query).toBe("second");
+    expect(useSearchStore.getState().answer?.query).toBe("second");
   });
 
   it("Escape clears the text and its results first, restoring the folder's selection, then closes the field", async () => {
@@ -3297,7 +3347,7 @@ describe("command palette (docs/interaction.md)", () => {
     await user.keyboard("zzzz");
     await within(dialog).findByRole("option", { name: "beach.jpg" });
     expect(searchPhotos).toHaveBeenCalledTimes(1);
-    expect(searchPhotos).toHaveBeenCalledWith(1, "zzzz", null, 12);
+    expect(searchPhotos).toHaveBeenCalledWith(expect.any(Number), "zzzz", null, 12);
     await user.keyboard("{Enter}");
     await screen.findByRole("dialog", { name: "Viewing beach.jpg" });
   });
@@ -3389,7 +3439,7 @@ describe("command palette (docs/interaction.md)", () => {
       .map((option) => option.getAttribute("aria-label"));
     // IMG_10.jpg also came back by meaning; it is listed once, first, for its name.
     expect(options).toEqual(["IMG_10.jpg", "beach.jpg", "shot.png"]);
-    expect(searchNames).toHaveBeenCalledWith("img", 24);
+    expect(searchNames).toHaveBeenCalledWith("img", null, 24);
   });
 
   it("shows only loose matches when nothing matches by name or closely by meaning", async () => {

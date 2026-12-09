@@ -195,9 +195,13 @@ export function searchPhotos(
   return invoke<SearchResults>("search_photos", { request, query, folder, limit });
 }
 
-/** Photos and folders by name across every searchable folder, best match first. No model. */
-export function searchNames(query: string, limit: number): Promise<NameResults> {
-  return invoke<NameResults>("search_names", { query, limit });
+/** Photos and folders by name in `folder` and its subfolders (or, without one, every searchable folder), best match first. No model. */
+export function searchNames(
+  query: string,
+  folder: string | null,
+  limit: number,
+): Promise<NameResults> {
+  return invoke<NameResults>("search_names", { query, folder, limit });
 }
 
 /** Withdraw search `request` and every older one. */

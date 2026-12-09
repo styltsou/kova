@@ -334,10 +334,19 @@ impl SearchService {
     /// Photos and folders whose name matches `text`, across every searchable folder (see
     /// [`super::names`]). Needs no model, so it works before setup finishes and answers at once.
     /// With no searchable folder there is nothing to search, and nothing is found.
-    pub fn find_names(&self, text: &str, limit: usize) -> CoreResult<NameResults> {
+    pub fn find_names(
+        &self,
+        text: &str,
+        folder: Option<&Path>,
+        limit: usize,
+    ) -> CoreResult<NameResults> {
+        if text.trim().is_empty() {
+            return Ok(NameResults::default());
+        }
+        let scope = resolve_scope(folder)?;
         let folders = SearchFolders::load(&self.shared.config.folders)?;
-        let (prefixes, _, _) = plan_scope(&Scope::All, &folders);
-        if prefixes.is_empty() || text.trim().is_empty() {
+        let (prefixes, _, _) = plan_scope(&scope, &folders);
+        if prefixes.is_empty() {
             return Ok(NameResults::default());
         }
         let mut reader = self
@@ -362,7 +371,19 @@ impl SearchService {
         })();
         reader.catalog = Some(catalog);
         drop(reader);
-        Ok(names?.find(text, &prefixes, limit))
+        let names = names?;
+        Ok(match &scope {
+            Scope::All => names.find(text, &prefixes, limit),
+            // A searchable folder's own name may match, but searching inside a folder never
+            // offers that folder back: one extra is asked for in its place.
+            Scope::Folder(root) => {
+                let mut found = names.find(text, &prefixes, limit.saturating_add(1));
+                found.folders.retain(|hit| hit.path != *root);
+                found.folders.truncate(limit);
+                found.files.truncate(limit);
+                found
+            }
+        })
     }
 
     /// Withdraw request `request` and every older one: a query still waiting for the model is

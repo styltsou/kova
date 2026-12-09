@@ -133,14 +133,20 @@ Searching everything (global search) will get its own design later.
   results may exist, and errors. A clear button and a spinner sit at the field's end.
 - **The grid stays.** Opening the field changes nothing below it: the folder's tiles, selection,
   scroll and sort stay as they were while the field is empty or a search is running.
-- **Searching:** Enter sends the query; nothing runs while typing. A new submission replaces the
-  previous one, and an older answer never overwrites a newer one. Results are capped at 100
-  ("Top 100 matches"); scores are never shown.
+- **Searching** (decided 2026-12-09): the same search as the command palette's Search tab, scoped
+  to this folder; both run through one entrypoint (`startSearch` and `rankAnswer` in
+  `src/features/search/scoped-search.ts`). Names search as you type; photos close in meaning
+  follow after a 300 ms pause, or at once on Enter. A new search replaces the previous one, and an
+  older answer never overwrites a newer one. Results are capped at 100 ("Top 100 matches"); scores
+  are never shown.
 - **Scope** is always the folder the field was opened over and its subfolders. There is no scope
   switch. A folder no searchable folder covers says so beside the field ("This folder isn't
   searchable yet") with **Add this folder to search**, and its grid stays.
-- **Results** replace the folder's grid in place: ordinary tiles in rank order, captioned with
-  their folder's name like All photos without grouping, without folder cards. Sort gives way to a
+- **Results** replace the folder's grid in place, in the palette's order: subfolders whose name
+  matches, as folder cards; then photos whose names match strongly (the whole name, its start, or a
+  word in it), photos close in meaning, and names that contain the text anywhere else; each photo
+  once, captioned with its folder's name like All photos without grouping. When none of those turn
+  up, the nearest meaning results show, counted as "loose matches". Sort gives way to a
   static **Relevance** label while results show (results are ranked, not sorted). Results are a
   snapshot: indexing never reshuffles them. **Refresh results** (or F5) runs the query again when
   indexing has progressed or files changed.

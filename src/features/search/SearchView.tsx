@@ -7,6 +7,7 @@ import { GalleryView } from "@/features/grid/GalleryView";
 import type { GalleryItem } from "@/features/grid/items";
 import { GRID_PADDING } from "@/features/grid/layout";
 import type { MetadataMap } from "@/hooks/use-metadata";
+import { rankAnswer, type SearchAnswer } from "@/features/search/scoped-search";
 import { resultsShown, useSearchStore } from "@/features/search/search-store";
 import { refreshSearchStatus, useSearchStatus } from "@/features/search/use-search-status";
 import { useToastStore } from "@/features/trash/toast-store";
@@ -16,28 +17,39 @@ import { EASE_OUT } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { useUIStore } from "@/stores/ui-store";
 import { isVideoKind } from "@/types/gallery";
-import {
-  SEARCH_MAX_QUERY_CHARS,
-  SEARCH_MAX_RESULTS,
-  type Coverage,
-  type SearchHit,
-} from "@/types/search";
+import { SEARCH_MAX_QUERY_CHARS, SEARCH_MAX_RESULTS, type Coverage } from "@/types/search";
 
-/** Search results as grid items, in rank order, captioned with their folder's name. */
-export function searchItems(hits: readonly SearchHit[], showVideos: boolean): GalleryItem[] {
-  return hits
-    .filter((hit) => showVideos || !isVideoKind(hit.kind))
-    .map((hit): GalleryItem => ({
-      kind: "image",
-      entry: {
-        path: hit.path,
-        name: hit.name,
-        size: hit.size,
-        modifiedAtMs: hit.modifiedAtMs,
-        kind: hit.kind,
-      },
-      folder: basename(parentPath(hit.path) ?? hit.path),
-    }));
+/** The field's share of the shared ranking: whole pages of each kind, and a few loose matches. */
+const FIELD_LIMITS = { names: SEARCH_MAX_RESULTS, close: SEARCH_MAX_RESULTS, loose: 24 };
+
+export interface SearchMatches {
+  /** Matching folders first, then photos in rank order, captioned with their folder's name. */
+  items: GalleryItem[];
+  /** Nothing matched closely: the items are the nearest meaning results. */
+  loose: boolean;
+}
+
+/** The field's results as grid items, from the same ranking as the command palette. */
+export function searchMatches(answer: SearchAnswer | null, showVideos: boolean): SearchMatches {
+  if (!answer) return { items: [], loose: false };
+  const ranked = rankAnswer(answer, FIELD_LIMITS, (file) => showVideos || !isVideoKind(file.kind));
+  const loose = ranked.photos.length === 0 && ranked.loose.length > 0;
+  const folders = ranked.folders.map((hit): GalleryItem => ({
+    kind: "folder",
+    entry: { path: hit.path, name: hit.name, imageCount: null },
+  }));
+  const photos = (loose ? ranked.loose : ranked.photos).map((file): GalleryItem => ({
+    kind: "image",
+    entry: {
+      path: file.path,
+      name: file.name,
+      size: file.size,
+      modifiedAtMs: file.modifiedAtMs,
+      kind: file.kind,
+    },
+    folder: basename(parentPath(file.path) ?? file.path),
+  }));
+  return { items: [...folders, ...photos].slice(0, SEARCH_MAX_RESULTS), loose };
 }
 
 /** What the results cover, in one short line. Never implies more was searched than was. */
@@ -62,8 +74,9 @@ export function coverageNotes(coverage: Coverage): string[] {
 }
 
 /** The field opening, and closing (quicker: the system answering, not the user deciding). */
-const ENTER_S = 0.15;
-const EXIT_S = 0.1;
+// Ctrl+F is a keyboard action used often, so both stay short (decided 2026-12-09).
+const ENTER_S = 0.1;
+const EXIT_S = 0.08;
 
 /** The end slot swapping between the spinner and Clear: a short fade with a hint of scale. */
 const SLOT_MOTION = {
@@ -82,11 +95,10 @@ export function SearchBar({ firstPath }: { firstPath: string | null }) {
   const submit = useSearchStore((state) => state.submit);
   const leave = useSearchStore((state) => state.leave);
   const folder = useSearchStore((state) => state.folder);
-  const phase = useSearchStore((state) => state.phase);
-  const results = useSearchStore((state) => state.results);
-  const error = useSearchStore((state) => state.error);
+  const searching = useSearchStore((state) => state.searching);
+  const answer = useSearchStore((state) => state.answer);
   const outdated = useSearchStore((state) => state.outdated);
-  const request = useSearchStore((state) => state.request);
+  const showVideos = useUIStore((state) => state.showVideos);
   const focusField = useSearchStore((state) => state.focusField);
   const inputRef = useRef<HTMLInputElement | null>(null);
 
@@ -96,8 +108,9 @@ export function SearchBar({ firstPath }: { firstPath: string | null }) {
     (status !== undefined &&
       folder !== null &&
       !listed.some((root) => isPathInside(folder, root) || isPathInside(root, folder))) ||
-    results?.coverage.kind === "none";
-  const shown = resultsShown({ results });
+    answer?.photos?.coverage.kind === "none";
+  const shown = resultsShown({ answer });
+  const error = answer?.error ?? null;
 
   useEffect(() => {
     const input = inputRef.current;
@@ -137,17 +150,20 @@ export function SearchBar({ firstPath }: { firstPath: string | null }) {
     if (!document.hasFocus()) return;
     if (event.currentTarget.value.trim() !== "") return;
     const state = useSearchStore.getState();
-    if (state.results !== null || state.phase === "searching") return;
+    if (state.answer !== null || state.searching) return;
     leave();
   };
 
-  const summary =
-    shown && results
-      ? results.hits.length >= SEARCH_MAX_RESULTS
+  const matches = useMemo(() => searchMatches(answer, showVideos), [answer, showVideos]);
+  const count = matches.items.length;
+  const summary = !shown
+    ? null
+    : matches.loose
+      ? formatCount(count, "loose match", "loose matches")
+      : count >= SEARCH_MAX_RESULTS
         ? `Top ${SEARCH_MAX_RESULTS} matches`
-        : formatCount(results.hits.length, "match", "matches")
-      : null;
-  const notes = shown && results ? coverageNotes(results.coverage) : [];
+        : formatCount(count, "match", "matches");
+  const notes = shown && answer?.photos ? coverageNotes(answer.photos.coverage) : [];
 
   return (
     // The row opens downwards and eases the grid down with it; its content slides and fades in on
@@ -162,7 +178,7 @@ export function SearchBar({ firstPath }: { firstPath: string | null }) {
       <m.div
         role="search"
         aria-label="Photo search"
-        aria-busy={phase === "searching"}
+        aria-busy={searching}
         initial={{ opacity: 0, y: -6, filter: "blur(3px)" }}
         animate={{
           opacity: 1,
@@ -171,7 +187,7 @@ export function SearchBar({ firstPath }: { firstPath: string | null }) {
           transition: {
             y: { duration: ENTER_S, ease: EASE_OUT },
             filter: { duration: ENTER_S, ease: EASE_OUT },
-            opacity: { duration: ENTER_S - 0.03, delay: 0.03, ease: EASE_OUT },
+            opacity: { duration: ENTER_S - 0.02, delay: 0.02, ease: EASE_OUT },
           },
         }}
         exit={{
@@ -181,7 +197,7 @@ export function SearchBar({ firstPath }: { firstPath: string | null }) {
           transition: {
             y: { duration: EXIT_S, ease: EASE_OUT },
             filter: { duration: EXIT_S, ease: EASE_OUT },
-            opacity: { duration: EXIT_S - 0.04, ease: EASE_OUT },
+            opacity: { duration: EXIT_S - 0.03, ease: EASE_OUT },
           },
         }}
         className="flex h-[52px] items-center gap-3 pt-3.5 pb-1.5"
@@ -207,7 +223,7 @@ export function SearchBar({ firstPath }: { firstPath: string | null }) {
           onBlur={handleBlur}
           placeholder={folder ? `Search ${basename(folder)}` : "Search this folder"}
           aria-label="Search photos"
-          aria-description="Describe a photo, then press Enter. Searches this folder and its subfolders."
+          aria-description="Type a name, or describe a photo. Searches this folder and its subfolders."
           enterKeyHint="search"
           spellCheck={false}
           className={cn(
@@ -218,7 +234,7 @@ export function SearchBar({ firstPath }: { firstPath: string | null }) {
         />
 
         <div className="flex min-w-0 shrink items-center gap-x-3 overflow-hidden text-xs whitespace-nowrap text-muted-foreground">
-          {phase === "error" && error ? (
+          {error ? (
             <span className="flex items-center gap-1.5 text-destructive">
               <SearchX className="size-3.5" aria-hidden="true" />
               Search didn't work: {error.message}
@@ -243,7 +259,7 @@ export function SearchBar({ firstPath }: { firstPath: string | null }) {
         {/* The far right: a spinner while searching, else Clear once there is text. */}
         <span className="relative flex size-7 shrink-0 items-center justify-center">
           <AnimatePresence initial={false}>
-            {phase === "searching" ? (
+            {searching ? (
               <m.span
                 key="spinner"
                 {...SLOT_MOTION}
@@ -276,12 +292,8 @@ export function SearchBar({ firstPath }: { firstPath: string | null }) {
         </span>
 
         <span className="sr-only" role="status">
-          {phase === "done" && shown && results
-            ? `${formatCount(results.hits.length, "match", "matches")} for ${results.query}`
-            : ""}
+          {!searching && shown && answer ? `${summary ?? ""} for ${answer.query}` : ""}
         </span>
-        {/* Keeps request numbers visible to tests and debugging without showing them. */}
-        <span hidden data-search-request={request} />
       </m.div>
     </m.div>
   );
@@ -335,11 +347,11 @@ export function SearchResultsView({
   onOpenFolderDialog,
   onVisiblePathsChange,
 }: SearchResultsProps) {
-  const results = useSearchStore((state) => state.results);
-  if (!results) return null;
+  const answer = useSearchStore((state) => state.answer);
+  if (!answer) return null;
 
   if (items.length === 0) {
-    const waiting = results.coverage.waiting;
+    const waiting = answer.photos?.coverage.waiting ?? 0;
     return (
       <div className="flex flex-1 flex-col items-center justify-center px-6 pb-16 text-center">
         <h2 className="text-sm font-medium">No results available</h2>
@@ -354,7 +366,7 @@ export function SearchResultsView({
 
   return (
     <GalleryView
-      folderPath={String(results.request)}
+      folderPath={answer.query}
       items={items}
       metadata={metadata}
       isLoading={false}

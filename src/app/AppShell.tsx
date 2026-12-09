@@ -25,7 +25,7 @@ import { TrashConfirmDialog } from "@/features/trash/TrashConfirmDialog";
 import { WindowResizeHandles } from "@/components/shared/window-resize-handles";
 import { GalleryView } from "@/features/grid/GalleryView";
 import { CommandPalette } from "@/features/palette/CommandPalette";
-import { SearchBar, SearchResultsView, searchItems } from "@/features/search/SearchView";
+import { SearchBar, SearchResultsView, searchMatches } from "@/features/search/SearchView";
 import { SetupDialog } from "@/features/search/SetupDialog";
 import { resultsShown, useSearchStore } from "@/features/search/search-store";
 import { useSearchEvents, useSearchWork } from "@/features/search/use-search-status";
@@ -167,14 +167,19 @@ export function AppShell() {
   }, [allPhotos, searching, viewerPath, visiblePaths]);
   const treeMetadata = useVisibleMetadata(wantedPaths, treeVersions);
 
-  const searchResults = useSearchStore((state) => state.results);
+  const searchAnswer = useSearchStore((state) => state.answer);
   const searchGalleryItems = useMemo(
-    () => searchItems(searchResults?.hits ?? [], showVideos),
-    [searchResults, showVideos],
+    () => searchMatches(searchAnswer, showVideos).items,
+    [searchAnswer, showVideos],
   );
   const searchVersions = useMemo(
-    () => new Map((searchResults?.hits ?? []).map((hit) => [hit.path, hit.modifiedAtMs])),
-    [searchResults],
+    () =>
+      new Map(
+        searchGalleryItems.flatMap((item) =>
+          item.kind === "image" ? [[item.entry.path, item.entry.modifiedAtMs] as const] : [],
+        ),
+      ),
+    [searchGalleryItems],
   );
   const searchWanted = useMemo(() => {
     if (!searching) return [];
@@ -199,7 +204,7 @@ export function AppShell() {
   const searchPaths = useMemo(() => imagePaths(searchGalleryItems), [searchGalleryItems]);
   const searchAspects = useAspectRatios(
     searching && masonry,
-    `search:${searchResults?.request ?? 0}`,
+    `search:${searchAnswer?.query ?? ""}`,
     searchPaths,
     searchVersions,
   );

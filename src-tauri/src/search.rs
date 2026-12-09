@@ -550,15 +550,22 @@ pub async fn search_photos(
     .await
 }
 
-/// Photos and folders by name across every searchable folder. Needs no model; answers at once.
+/// Photos and folders by name, in `folder` and its subfolders or (without one) across every
+/// searchable folder. Needs no model; answers at once.
 #[tauri::command]
 pub async fn search_names(
     state: State<'_, SearchState>,
     query: String,
+    folder: Option<String>,
     limit: usize,
 ) -> ApiResult<NameResultsDto> {
     let service = state.require()?;
-    blocking(move || service.find_names(&query, limit).map(NameResultsDto::from)).await
+    blocking(move || {
+        service
+            .find_names(&query, folder.as_deref().map(Path::new), limit)
+            .map(NameResultsDto::from)
+    })
+    .await
 }
 
 /// Withdraw a search (and every older one) the page no longer wants.
