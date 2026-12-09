@@ -4,22 +4,17 @@ use crate::state::AppState;
 use std::path::PathBuf;
 use tauri::{AppHandle, State};
 
+use super::common::internal;
+
 #[tauri::command]
 pub async fn copy_media_file(app: AppHandle, path: String) -> Result<(), ApiError> {
     let path = tauri::async_runtime::spawn_blocking(move || {
         gallery_core::trash::validate_media(&PathBuf::from(path))
     })
     .await
-    .map_err(|_| error("Could not check the file."))?
+    .map_err(|_| internal("Could not check the file."))?
     .map_err(ApiError::from)?;
     copy_file(app, path).await
-}
-
-fn error(message: &str) -> ApiError {
-    ApiError {
-        code: "internal".into(),
-        message: message.into(),
-    }
 }
 
 /// The photos and videos on the clipboard as files (what another app's or Kova's Copy leaves
@@ -76,7 +71,7 @@ async fn supported(files: Vec<PathBuf>) -> Result<(Vec<PathBuf>, usize), ApiErro
         (media, skipped)
     })
     .await
-    .map_err(|_| error("Could not check the clipboard."))
+    .map_err(|_| internal("Could not check the clipboard."))
 }
 
 async fn copy_all(
@@ -114,7 +109,7 @@ async fn copy_all(
         (outcome, changed)
     })
     .await
-    .map_err(|_| error("The copy task failed."))?;
+    .map_err(|_| internal("The copy task failed."))?;
     search.files_changed(changed);
     Ok(outcome)
 }
@@ -147,11 +142,11 @@ async fn copy_file(app: AppHandle, path: PathBuf) -> Result<(), ApiError> {
         });
         let _ = send.send(ok);
     })
-    .map_err(|_| error("Could not access the clipboard."))?;
+    .map_err(|_| internal("Could not access the clipboard."))?;
     if receive.await.unwrap_or(false) {
         Ok(())
     } else {
-        Err(error("Could not copy the file to the clipboard."))
+        Err(internal("Could not copy the file to the clipboard."))
     }
 }
 
@@ -180,12 +175,12 @@ async fn read_clipboard_files(app: &AppHandle) -> Result<Vec<PathBuf>, ApiError>
             let _ = send.send(files);
         });
     })
-    .map_err(|_| error("Could not access the clipboard."))?;
+    .map_err(|_| internal("Could not access the clipboard."))?;
     // The app that owns the clipboard may be slow, or gone: do not wait for it forever.
     tokio::time::timeout(std::time::Duration::from_secs(3), receive)
         .await
-        .map_err(|_| error("The clipboard did not answer."))?
-        .map_err(|_| error("Could not read the clipboard."))
+        .map_err(|_| internal("The clipboard did not answer."))?
+        .map_err(|_| internal("Could not read the clipboard."))
 }
 
 #[cfg(not(target_os = "linux"))]

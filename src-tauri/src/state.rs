@@ -100,23 +100,13 @@ impl AppState {
 
             let sort = active_sort.lock().map(|sort| *sort).unwrap_or_default();
 
-            match scan_folder(&watched_path, sort) {
-                Ok(listing) => match FolderListingDto::from_core(listing) {
-                    Ok(listing) => events::folder_changed(&app, listing),
-                    Err(error) => {
-                        events::folder_error(
-                            &app,
-                            watched_path.to_string_lossy().into_owned(),
-                            ApiError::from(error),
-                        );
-                    }
-                },
+            let result = scan_folder(&watched_path, sort)
+                .map_err(ApiError::from)
+                .and_then(|listing| FolderListingDto::from_core(listing).map_err(ApiError::from));
+            match result {
+                Ok(listing) => events::folder_changed(&app, listing),
                 Err(error) => {
-                    events::folder_error(
-                        &app,
-                        watched_path.to_string_lossy().into_owned(),
-                        ApiError::from(error),
-                    );
+                    events::folder_error(&app, watched_path.to_string_lossy().into_owned(), error)
                 }
             }
         });

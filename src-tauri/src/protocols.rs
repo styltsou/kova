@@ -65,28 +65,24 @@ fn parse_request_path(path: &str) -> Option<(u32, String)> {
     Some((bucket, key))
 }
 
-fn not_found() -> Response<Vec<u8>> {
+fn empty(status: StatusCode) -> Response<Vec<u8>> {
     Response::builder()
-        .status(StatusCode::NOT_FOUND)
+        .status(status)
         .header(header::CACHE_CONTROL, "no-store")
         .body(Vec::new())
         .expect("static response")
+}
+
+fn not_found() -> Response<Vec<u8>> {
+    empty(StatusCode::NOT_FOUND)
 }
 
 fn cancelled() -> Response<Vec<u8>> {
-    Response::builder()
-        .status(StatusCode::SERVICE_UNAVAILABLE)
-        .header(header::CACHE_CONTROL, "no-store")
-        .body(Vec::new())
-        .expect("static response")
+    empty(StatusCode::SERVICE_UNAVAILABLE)
 }
 
 fn internal_error() -> Response<Vec<u8>> {
-    Response::builder()
-        .status(StatusCode::INTERNAL_SERVER_ERROR)
-        .header(header::CACHE_CONTROL, "no-store")
-        .body(Vec::new())
-        .expect("static response")
+    empty(StatusCode::INTERNAL_SERVER_ERROR)
 }
 
 /// Serve `media://localhost/{urlsafe-base64-path}?v={mtime}`.
@@ -136,9 +132,5 @@ pub fn media<R: Runtime>(
 }
 
 fn forbidden() -> Response<Vec<u8>> {
-    Response::builder()
-        .status(StatusCode::FORBIDDEN)
-        .header(header::CACHE_CONTROL, "no-store")
-        .body(Vec::new())
-        .expect("static response")
+    empty(StatusCode::FORBIDDEN)
 }

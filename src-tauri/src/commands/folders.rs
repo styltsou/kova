@@ -8,11 +8,10 @@ use crate::dto::{ApiError, FlattenPlanDto, FolderActionDto, PathChangeDto};
 use crate::search::SearchState;
 use crate::state::AppState;
 
+use super::common::internal;
+
 fn task_failed() -> ApiError {
-    ApiError {
-        code: "internal".into(),
-        message: "The folder operation could not finish.".into(),
-    }
+    internal("The folder operation could not finish.")
 }
 
 fn recorded(change: folders::FolderChange, ledger: &RecoveryLedger) -> FolderActionDto {
