@@ -37,8 +37,11 @@ function isViewerBackdrop(value: unknown): value is ViewerBackdrop {
 
 export interface UIState {
   sidebarCollapsed: boolean;
+  /** A collapsed sidebar is previewed open under the pointer. Transient: never persisted. */
+  sidebarPeek: boolean;
   sidebarWidth: number;
   setSidebarWidth: (width: number) => void;
+  setSidebarPeek: (peek: boolean) => void;
   theme: ThemeMode;
   thumbnailSize: number;
   sortKey: SortKey;
@@ -150,6 +153,7 @@ export interface UIState {
 
 export const INITIAL_UI_STATE = {
   sidebarCollapsed: false,
+  sidebarPeek: false,
   sidebarWidth: DEFAULT_SIDEBAR_WIDTH,
   theme: "system" as ThemeMode,
   thumbnailSize: DEFAULT_THUMBNAIL_SIZE,
@@ -209,7 +213,9 @@ export const useUIStore = create<UIState>()(
       setVideoMuted: (videoMuted) => set({ videoMuted }),
       setVideoResume: (videoResume) => set({ videoResume }),
       setSidebarWidth: (width) => set({ sidebarWidth: clampSidebarWidth(width) }),
-      toggleSidebar: () => set((state) => ({ sidebarCollapsed: !state.sidebarCollapsed })),
+      toggleSidebar: () =>
+        set((state) => ({ sidebarCollapsed: !state.sidebarCollapsed, sidebarPeek: false })),
+      setSidebarPeek: (sidebarPeek) => set({ sidebarPeek }),
       setTheme: (theme) => set({ theme }),
       setSettingsOpen: (settingsOpen) => set({ settingsOpen }),
       setAboutOpen: (aboutOpen) => set({ aboutOpen }),

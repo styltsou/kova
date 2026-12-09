@@ -251,7 +251,16 @@ body[data-photo-drag] [data-radix-popper-content-wrapper] {
 .app-sidebar {
   width: var(--sidebar-width);
   padding-top: calc(var(--titlebar-height) + var(--sidebar-content-gap));
-  transform: translateX(-100%);
+  transform: translate3d(-100%, 0, 0);
+  transition:
+    transform var(--dur-sidebar) var(--ease-drawer),
+    box-shadow var(--dur-sidebar) var(--ease-out);
+}
+
+/* The peeked panel is shifted below the title bar; its content moves back up by the same
+   amount, so the navigation stays put while the panel itself clears the breadcrumb. */
+.app-sidebar-content {
+  transform: translateY(0);
   transition: transform var(--dur-sidebar) var(--ease-drawer);
 }
 
@@ -287,7 +296,19 @@ body[data-photo-drag] [data-radix-popper-content-wrapper] {
 }
 
 [data-sidebar-open="true"] .app-sidebar {
-  transform: translateX(0);
+  transform: translate3d(0, 0, 0);
+}
+
+/* The hover preview floats over the gallery below the title bar, so long breadcrumbs never
+   overlap it. The content counter-translates to keep the rows at the same height while the
+   panel slides in; pinning the panel moves both transforms to zero together. */
+[data-sidebar-peek="true"] .app-sidebar {
+  transform: translate3d(0, var(--titlebar-height), 0);
+  box-shadow: 16px 0 40px -18px rgb(0 0 0 / 0.45);
+}
+
+[data-sidebar-peek="true"] .app-sidebar-content {
+  transform: translateY(calc(-1 * var(--titlebar-height)));
 }
 
 [data-gallery-sidebar-open="true"] .app-gallery {
