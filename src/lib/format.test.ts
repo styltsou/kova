@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { toastName } from "@/lib/format";
+import { formatDate, formatSince, toastName } from "@/lib/format";
 
 describe("toast names", () => {
   it("keeps short names and shortens long names with their ending", () => {
@@ -63,5 +63,17 @@ describe("formatDuration", () => {
     expect(formatDuration(-5000)).toBe("0:00");
     expect(formatDuration(Number.NaN)).toBe("0:00");
     expect(formatDuration(Number.POSITIVE_INFINITY)).toBe("0:00");
+  });
+});
+
+describe("time since", () => {
+  it("counts minutes in the last hour, then names the day", () => {
+    const now = new Date(2026, 11, 10, 15, 30).getTime();
+    expect(formatSince(now - 20_000, now)).toBe("just now");
+    expect(formatSince(now - 5 * 60_000, now)).toBe("5 min ago");
+    expect(formatSince(new Date(2026, 11, 10, 9, 5).getTime(), now)).toMatch(/^today at /);
+    expect(formatSince(new Date(2026, 11, 9, 22, 0).getTime(), now)).toMatch(/^yesterday at /);
+    const older = new Date(2026, 11, 1, 12, 0).getTime();
+    expect(formatSince(older, now)).toBe(formatDate(older));
   });
 });

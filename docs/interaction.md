@@ -626,13 +626,21 @@ is not verified to cover native pinch on those platforms.
 - Layout (2026-12-10, decided by the human): a wide dialog (up to 54rem by 40rem) with a sidebar
   on the left: the title **Settings**, then the sections **General**, **Viewer**, **Videos**,
   **AI Search** (sparkles icon) and **Cloud accounts**, each with an icon. Only the chosen section
-  shows, on the right under its name as a heading; below the heading that side scrolls on its own.
+  shows, on the right under its name as a heading (20px, semibold); below the heading that side
+  scrolls on its own. The heading, the card titles and descriptions, and the cards share one left
+  edge.
   The sidebar title, the section title and the close button sit on one line (48px header rows). The sidebar is a vertical
-  tab list: Up/Down move between sections. Settings opens on General the first time and keeps the
+  tab list: Up/Down move between sections. The sidebar uses the main window's sidebar colour
+  (`bg-sidebar`) and a hairline border: no glass, and the section area has square corners
+  (2026-12-10, decided by the human). Settings opens on General the first time and keeps the
   last section while the app runs.
 - Options are grouped in outlined cards: each row has a label (14px), an optional one-line
   description (13px, muted) and its control on the right. Choices are dropdowns (selects); on/off
-  options are switches. Everything applies immediately and is persisted.
+  options are switches. Everything applies immediately and is persisted. A note about a whole
+  card is a description (13px, muted) right under the card's title, never a footnote below the
+  card (2026-12-10, decided by the human). Searchable folders: "Kova indexes the photos in these
+  folders. Removing a folder deletes its index. Your photos are never changed." Cloud accounts:
+  "Kova only reads from your cloud storage. It never changes your files."
 - The modal sits on a dim scrim (`black` at 20% in light, 50% in dark) with a 12px
   `backdrop-filter` blur. The dialog is nested *inside* the filtered overlay: WebKitGTK samples
   later siblings into the backdrop, so a sibling dialog's white surface was blurred outward into
@@ -644,22 +652,45 @@ is not verified to cover native pinch on those platforms.
 - **Videos**: **Show videos** (default on; off hides videos in both views) and **Play videos on
   hover** (default on).
 - **AI Search** (the photo search of `docs/proposals/local-retrieval/`): before setup, a short
-  explanation and **Set up AI Search…**. After it,
-  three cards:
+  explanation and **Set up AI Search…**. After it, two cards:
   - **Search model**: its size and state; Download / Resume download / Cancel / **Remove model…**,
     which asks once and says photos and folder choices are kept. A download shows a progress bar.
-  - **Preparing photos**: what the background work is doing, the counts (ready, waiting, couldn't
-    be prepared), **Check for changes** and **Pause/Resume** (a pause frees the model's memory,
-    lasts across restarts and leaves searching available; confirming the setup dialog ends it).
-    While a pass runs, a bar shows it: filled by ready of total while photos are prepared, a
-    pulsing bar while the folders are being checked.
-  - **Searchable folders**, with **Add folder…** beside the title. Each folder shows its name, its
-    full path and **Remove from AI Search** (a red folder-minus button: the photos are never
-    touched, so it is not a trash can). Folders have no pause of their own (removed 2026-12-10):
-    the one Pause above covers all of them. A folder with photos still waiting shows a bar and
-    "x of y ready" (Preparing / Paused / waiting); otherwise its state: unavailable, its photo
-    count and last check, or not checked yet. Counts refresh at most every 2 seconds while a pass
-    runs.
+  - **Searchable folders** (the separate Indexing card was merged into it on 2026-12-10, decided by
+    the human). Each fact shows in one place: a folder's state lives in its row, and the title row
+    carries only what belongs to no single folder. On the right of the title, two icon buttons
+    with tooltips:
+    - **Update index** (refresh icon; "Check for changes" before 2026-12-10): looks through every folder for photos added, changed
+      or removed outside Kova (nothing watches the folders yet). It spins while that check runs,
+      and is greyed out while a check or indexing runs, while paused ("Resume indexing to update the
+      index") and without a model.
+    - **Pause indexing / Resume indexing** (pause and play icons): stops all background indexing,
+      frees the model's memory and lasts across restarts; search keeps working on what is indexed.
+      Confirming the setup dialog ends it. The icon itself shows the paused state: no banner.
+    There is no overall progress bar and no "Up to date" line: rows show progress and state.
+    An error that belongs to no folder (the last pass failed, the pause could not be saved) shows
+    as one red line under the description, only while it lasts.
+    The list: a row per folder, no icon (2026-12-10), and a last row **+ Add folder…**
+    (quiet muted text that darkens on hover; with no folders it is the only row). First line: the name with a status dot right after it (no word; the word is its
+    tooltip and accessible name), and **Remove from AI Search** at the far right (a red
+    folder-minus button: the photos are never touched, so it is not a trash can). Then the full
+    path, small and muted; a bar while indexing or paused; and a detail line with the photo count
+    or state on the left and "Updated 5 min ago" on the right. Folders have no pause of their own
+    (removed 2026-12-10): the one Pause in the title row covers all
+    of them. Statuses, most important first:
+    - **Unavailable** (red): Kova can't find the folder, perhaps on a drive that isn't connected.
+      Search skips its photos until it is back.
+    - **Indexing** (accent, pulsing) or **Paused** (grey) while photos are waiting: a bar and
+      "x of y photos indexed".
+    - **Out of date** (amber): photos are waiting but nothing is indexing; "n new or changed photos
+      waiting".
+    - **Incomplete** (amber): the last check couldn't read some subfolders, or the folder has more
+      photos than Kova indexes.
+    - **Not indexed yet** (grey) before the first check, or **Indexing** with "Looking for
+      photos…" while it runs.
+    - **Up to date** (green): "n photos" (Updated: just now, minutes ago, today or yesterday at a
+      time, then the date).
+    Photos that couldn't be indexed are added to the detail ("· 2 couldn't be indexed"). Counts
+    refresh at most every 2 seconds while a pass runs.
 - **Cloud accounts**: one card per provider (Dropbox today): not connected with **Connect…**, or
   each account's name, email, whether it is still signed in, **Reconnect…** when it is not, and
   **Disconnect…**, which asks once.

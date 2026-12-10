@@ -13,6 +13,10 @@ export const settingsDangerButton = cn(
   "border-destructive/40 text-destructive hover:bg-destructive/10",
 );
 
+/** A square icon button for a group's title row (refresh, pause). Pair it with a `Tip`. */
+export const settingsIconButton =
+  "inline-flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-foreground/[0.07] hover:text-foreground aria-disabled:pointer-events-none aria-disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 [&_svg]:size-[18px]";
+
 /** A square icon button that removes something from a list. */
 export const settingsDangerIconButton =
   "inline-flex size-9 shrink-0 items-center justify-center rounded-md text-destructive/80 transition-colors hover:bg-destructive/10 hover:text-destructive [&_svg]:size-[18px]";
@@ -29,24 +33,37 @@ interface SettingsGroupProps {
   action?: ReactNode;
   children: ReactNode;
   className?: string;
-  /** A note under the card. */
-  footer?: ReactNode;
+  /** One or two sentences under the title that explain the group. */
+  description?: ReactNode;
 }
 
-/** A titled card; its direct rows are separated by hairlines. */
-export function SettingsGroup({ title, action, children, className, footer }: SettingsGroupProps) {
+/**
+ * A titled card; its direct rows are separated by hairlines. A note about the whole group goes in
+ * `description`, under the title, never below the card.
+ */
+export function SettingsGroup({
+  title,
+  action,
+  children,
+  className,
+  description,
+}: SettingsGroupProps) {
   return (
-    <section className={cn("flex flex-col gap-2.5", className)}>
-      {title || action ? (
-        <div className="flex min-h-9 items-center justify-between gap-3 px-1">
-          {title ? <h3 className="text-sm font-semibold">{title}</h3> : <span />}
-          {action}
+    <section className={cn("flex flex-col gap-3", className)}>
+      {title || action || description ? (
+        <div>
+          {title || action ? (
+            <div className="flex min-h-7 items-center justify-between gap-3">
+              {title ? <h3 className="text-sm font-semibold">{title}</h3> : <span />}
+              {action}
+            </div>
+          ) : null}
+          {description ? <p className={cn(settingsHint, "mt-0.5")}>{description}</p> : null}
         </div>
       ) : null}
       <div className="divide-y divide-border/70 rounded-lg border border-border/80 bg-foreground/[0.015]">
         {children}
       </div>
-      {footer ? <p className={cn(settingsHint, "px-1")}>{footer}</p> : null}
     </section>
   );
 }

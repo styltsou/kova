@@ -112,6 +112,26 @@ export function formatDateTime(timestampMs: number): string {
   }).format(new Date(timestampMs));
 }
 
+/**
+ * How long ago something happened, for status lines: "just now", "5 min ago", "today at 10:41",
+ * "yesterday at 10:41", then the date alone.
+ */
+export function formatSince(timestampMs: number, nowMs: number = Date.now()): string {
+  const minutes = Math.floor((nowMs - timestampMs) / 60_000);
+  if (minutes < 1) return "just now";
+  if (minutes < 60) return `${minutes} min ago`;
+  const then = new Date(timestampMs);
+  const time = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" }).format(
+    then,
+  );
+  const startOfToday = new Date(nowMs);
+  startOfToday.setHours(0, 0, 0, 0);
+  const day = 24 * 60 * 60 * 1000;
+  if (timestampMs >= startOfToday.getTime()) return `today at ${time}`;
+  if (timestampMs >= startOfToday.getTime() - day) return `yesterday at ${time}`;
+  return formatDate(timestampMs);
+}
+
 /** `1.4` -> `ƒ/1.4`, `8` -> `ƒ/8`. */
 export function formatAperture(aperture: number): string {
   return `ƒ/${Number.isInteger(aperture) ? aperture : Number(aperture.toFixed(1))}`;

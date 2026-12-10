@@ -80,7 +80,7 @@ export function CloudSettings() {
           <SettingsGroup
             key={provider.kind}
             title={name}
-            footer="Kova only reads from your cloud storage; it never changes your files."
+            description="Kova only reads from your cloud storage. It never changes your files."
           >
             {accounts.map((account) => (
               <AccountRow

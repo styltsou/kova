@@ -28,6 +28,7 @@ import {
   searchPhotos,
   searchNames,
   searchSetPaused,
+  searchCheckNow,
   searchStatus,
   specialDirs,
   trashImages,
@@ -3732,10 +3733,18 @@ describe("photo search (docs/interaction.md)", () => {
     expect(within(dialog).getByRole("heading", { name: "AI Search" })).toBeInTheDocument();
     const folders = await within(dialog).findByRole("list", { name: "Searchable folders" });
     expect(within(folders).getByText(data.pictures)).toBeInTheDocument();
-    expect(within(folders).getByText(/4 photos · checked/)).toBeInTheDocument();
+    expect(within(folders).getByText("4 photos")).toBeInTheDocument();
+    expect(within(folders).getByText(/^Updated /)).toBeInTheDocument();
+    expect(within(folders).getByRole("img", { name: "Pictures: Up to date" })).toBeInTheDocument();
     expect(within(folders).queryByRole("progressbar")).not.toBeInTheDocument();
-    expect(within(dialog).getByRole("button", { name: "Pause" })).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "Pause indexing" })).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: "Update index" }));
+    await waitFor(() => expect(searchCheckNow).toHaveBeenCalled());
     expect(within(dialog).getByRole("button", { name: "Remove model…" })).toBeInTheDocument();
+
+    vi.mocked(chooseFolder).mockResolvedValueOnce("/home/user/Albums");
+    await user.click(within(dialog).getByRole("button", { name: "Add folder…" }));
+    await waitFor(() => expect(searchAddFolder).toHaveBeenCalledWith("/home/user/Albums"));
   });
 
   it("shows each searchable folder's progress while photos are prepared", async () => {
@@ -3757,10 +3766,13 @@ describe("photo search (docs/interaction.md)", () => {
     await user.click(within(dialog).getByRole("tab", { name: "AI Search" }));
     const folders = await within(dialog).findByRole("list", { name: "Searchable folders" });
     expect(within(folders).getByRole("progressbar")).toHaveAttribute("aria-valuenow", "40");
-    expect(within(folders).getByText("Preparing · 4 of 10 ready")).toBeInTheDocument();
-    expect(within(dialog).getByRole("progressbar", { name: "Preparing photos" })).toHaveAttribute(
-      "aria-valuenow",
-      "40",
+    expect(within(folders).getByText("4 of 10 photos indexed")).toBeInTheDocument();
+    expect(within(folders).getByRole("img", { name: "Pictures: Indexing" })).toBeInTheDocument();
+    // One bar per folder and no overall bar: the rows carry the progress.
+    expect(within(dialog).getAllByRole("progressbar")).toHaveLength(1);
+    expect(within(dialog).getByRole("button", { name: "Indexing…" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
     );
   });
 });

@@ -130,7 +130,7 @@ function ViewerSettings() {
       <SettingsRow
         label="Viewer background"
         htmlFor="setting-backdrop"
-        description="Blurred photo fills the space around a photo with a soft copy of it."
+        description="Blurred photo fills the space around a photo with a blurred copy of it."
       >
         <OptionSelect
           id="setting-backdrop"
@@ -160,7 +160,7 @@ function VideoSettings() {
       <SettingsRow
         label="Play videos on hover"
         htmlFor="setting-play-on-hover"
-        description="A video tile plays silently while the pointer rests on it."
+        description="A video tile plays without sound while the pointer stays on it."
       >
         <Switch
           id="setting-play-on-hover"
@@ -203,7 +203,7 @@ export function SettingsDialog() {
         >
           {/* Both header rows are 48px tall, so the sidebar title, the section title and the
               close button (centred 24px from the top) share one line. */}
-          <div className="flex w-56 shrink-0 flex-col border-r border-border/70 bg-foreground/[0.025] px-3 pb-3">
+          <div className="flex w-56 shrink-0 flex-col border-r border-sidebar-border/80 bg-sidebar text-sidebar-foreground px-3 pb-3">
             <div className="flex h-12 shrink-0 items-center px-3">
               <DialogTitle className="text-[15px] leading-6">Settings</DialogTitle>
             </div>
@@ -227,7 +227,7 @@ export function SettingsDialog() {
               className="flex min-w-0 flex-1 flex-col outline-none"
             >
               <div className="flex h-12 shrink-0 items-center pr-14 pl-8">
-                <h2 className="text-[15px] leading-6 font-semibold">{label}</h2>
+                <h2 className="text-xl leading-7 font-semibold tracking-tight">{label}</h2>
               </div>
               <div className="min-h-0 flex-1 overflow-y-auto px-8 pt-3 pb-8">{PANES[value]()}</div>
             </Tabs.Content>

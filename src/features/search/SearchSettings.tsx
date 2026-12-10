@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Folder, FolderMinus, FolderPlus } from "lucide-react";
+import { FolderMinus, Pause, Play, Plus, RefreshCw } from "lucide-react";
 import { Progress } from "@/components/ui/progress";
 import { Tip } from "@/components/ui/tooltip";
 import {
@@ -11,6 +11,7 @@ import {
   settingsError,
   settingsDangerIconButton,
   settingsHint,
+  settingsIconButton,
 } from "@/app/settings-ui";
 import { chooseFolder } from "@/lib/dialog";
 import {
@@ -21,7 +22,7 @@ import {
   searchRemoveModel,
   searchSetPaused,
 } from "@/lib/bindings";
-import { basename, formatBytes, formatCount, formatDateTime } from "@/lib/format";
+import { basename, formatBytes, formatCount, formatSince } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { cancelModelInstall, installSearchModel } from "@/features/search/install";
 import { useSearchStore } from "@/features/search/search-store";
@@ -32,13 +33,7 @@ import {
 } from "@/features/search/use-search-status";
 import { useToastStore } from "@/features/trash/toast-store";
 import { useUIStore } from "@/stores/ui-store";
-import type {
-  FolderCoverage,
-  InstallProgress,
-  SearchActivity,
-  SearchFolder,
-  SearchStatus,
-} from "@/types/search";
+import type { FolderCoverage, InstallProgress, SearchFolder, SearchStatus } from "@/types/search";
 
 async function act(work: () => Promise<unknown>): Promise<void> {
   try {
@@ -48,20 +43,6 @@ async function act(work: () => Promise<unknown>): Promise<void> {
   } finally {
     refreshSearchStatus();
   }
-}
-
-/** What the worker is doing, in words (local-retrieval.md §6). */
-export function activityText(activity: SearchActivity, installing: boolean): string {
-  if (installing) return "Downloading the search model";
-  if (activity.runtime === "failed") return "The search model couldn't be loaded";
-  if (activity.paused) return "Paused";
-  const progress = activity.progress;
-  if (!progress) return "Up to date";
-  if (progress.stage === "checking") return "Checking for changes…";
-  if (progress.stage === "identifying") return "Looking at new and changed photos…";
-  return progress.total !== null
-    ? `Preparing photos: ${progress.ready.toLocaleString()} of ${progress.total.toLocaleString()} ready`
-    : `Preparing photos: ${progress.ready.toLocaleString()} ready`;
 }
 
 function modelText(status: SearchStatus, install: InstallProgress | null): string {
@@ -133,10 +114,16 @@ export function SearchSettings() {
 
   const progress = activity.progress;
   const working = progress !== null && !activity.paused && install === null;
-  const overall =
-    progress?.stage === "embedding" && progress.total !== null
-      ? percent(progress.ready, progress.total)
-      : null;
+  // The scan before indexing: nothing is known per folder yet, so only the refresh icon shows it.
+  const checking = working && progress.stage !== "embedding";
+  const canCheck = model.state === "installed" && !activity.paused && !working;
+  const checkLabel = checking
+    ? "Updating index…"
+    : activity.paused
+      ? "Resume indexing to update the index"
+      : working
+        ? "Indexing…"
+        : "Update index";
 
   return (
     <div className="flex flex-col gap-6">
@@ -214,86 +201,73 @@ export function SearchSettings() {
         ) : null}
       </SettingsGroup>
 
-      <SettingsGroup title="Preparing photos">
-        <SettingsRow
-          label={<span role="status">{activityText(activity, install !== null)}</span>}
-          description={
-            <>
-              {formatCount(coverage.searched, "photo")} ready to search
-              {coverage.waiting > 0 ? ` · ${coverage.waiting.toLocaleString()} waiting` : ""}
-              {coverage.unusable > 0
-                ? ` · ${coverage.unusable.toLocaleString()} couldn't be prepared`
-                : ""}
-            </>
-          }
-        >
-          <span className="flex items-center gap-2">
-            <button
-              type="button"
-              className={settingsButton}
-              disabled={model.state !== "installed"}
-              onClick={() => void act(searchCheckNow)}
-            >
-              Check for changes
-            </button>
-            <button
-              type="button"
-              className={settingsButton}
-              onClick={() => void act(() => searchSetPaused(!activity.paused))}
-            >
-              {activity.paused ? "Resume" : "Pause"}
-            </button>
-          </span>
-        </SettingsRow>
-        {working ? (
-          <SettingsBlock className="pt-0">
-            <Progress aria-label="Preparing photos" value={overall} />
-          </SettingsBlock>
-        ) : null}
-        {activity.lastError ? (
-          <SettingsBlock>
-            <p role="alert" className={settingsError}>
-              {activity.lastError}
-            </p>
-          </SettingsBlock>
-        ) : null}
-      </SettingsGroup>
-
       <SettingsGroup
         title="Searchable folders"
         action={
-          <button
-            type="button"
-            className={settingsButton}
-            onClick={() =>
-              void act(async () => {
-                const path = await chooseFolder();
-                if (path) await searchAddFolder(path);
-              })
-            }
-          >
-            <FolderPlus aria-hidden="true" />
-            Add folder…
-          </button>
+          <span className="flex items-center gap-0.5">
+            <Tip label={checkLabel}>
+              <button
+                type="button"
+                aria-label={checkLabel}
+                aria-disabled={!canCheck}
+                className={settingsIconButton}
+                onClick={() => {
+                  if (canCheck) void act(searchCheckNow);
+                }}
+              >
+                <RefreshCw className={cn(checking && "animate-spin")} />
+              </button>
+            </Tip>
+            <Tip label={activity.paused ? "Resume indexing" : "Pause indexing"}>
+              <button
+                type="button"
+                aria-label={activity.paused ? "Resume indexing" : "Pause indexing"}
+                className={settingsIconButton}
+                onClick={() => void act(() => searchSetPaused(!activity.paused))}
+              >
+                {activity.paused ? <Play /> : <Pause />}
+              </button>
+            </Tip>
+          </span>
         }
-        footer="Removing a folder forgets what was prepared for it. Your photos are never changed."
+        description={
+          <>
+            Kova indexes the photos in these folders. Removing a folder deletes its index. Your
+            photos are never changed.
+            {activity.lastError ? (
+              <span role="alert" className={cn(settingsError, "mt-1 block")}>
+                {activity.lastError}
+              </span>
+            ) : null}
+          </>
+        }
       >
-        <ul aria-label="Searchable folders" className="divide-y divide-border/70">
-          {status.folders.length === 0 ? (
-            <li className={cn(settingsHint, "px-5 py-4")}>
-              No folders yet. Add one to search its photos.
-            </li>
-          ) : null}
-          {status.folders.map((folder) => (
-            <FolderRow
-              key={folder.path}
-              folder={folder}
-              info={coverage.folders.find((entry) => entry.path === folder.path)}
-              working={working}
-              paused={activity.paused}
-            />
-          ))}
-        </ul>
+        {status.folders.length > 0 ? (
+          <ul aria-label="Searchable folders" className="divide-y divide-border/70">
+            {status.folders.map((folder) => (
+              <FolderRow
+                key={folder.path}
+                folder={folder}
+                info={coverage.folders.find((entry) => entry.path === folder.path)}
+                working={working}
+                paused={activity.paused}
+              />
+            ))}
+          </ul>
+        ) : null}
+        <button
+          type="button"
+          className="flex w-full items-center gap-2 rounded-b-lg px-5 py-3 text-left text-sm text-muted-foreground transition-colors outline-none first:rounded-t-lg hover:bg-foreground/[0.04] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-inset [&_svg]:size-4"
+          onClick={() =>
+            void act(async () => {
+              const path = await chooseFolder();
+              if (path) await searchAddFolder(path);
+            })
+          }
+        >
+          <Plus aria-hidden="true" />
+          Add folder…
+        </button>
       </SettingsGroup>
     </div>
   );
@@ -308,67 +282,124 @@ interface FolderRowProps {
   paused: boolean;
 }
 
-function FolderRow({ folder, info, working, paused }: FolderRowProps) {
-  const unavailable = info?.state === "unavailable";
-  const photos = info?.photos ?? 0;
-  const done = (info?.ready ?? 0) + (info?.unusable ?? 0);
-  const waiting = Math.max(0, photos - done);
-  const showBar = !unavailable && waiting > 0;
+type FolderStatusKind =
+  "ready" | "indexing" | "paused" | "outdated" | "incomplete" | "unavailable" | "new";
 
-  let state: string;
-  if (unavailable) {
-    state = "Unavailable: it may be on a drive that isn't connected";
-  } else if (showBar) {
-    const count = `${(info?.ready ?? 0).toLocaleString()} of ${photos.toLocaleString()} ready`;
-    state = paused
-      ? `Paused · ${count}`
-      : working
-        ? `Preparing · ${count}`
-        : `${count} · ${waiting.toLocaleString()} waiting`;
-  } else if (info?.lastCompleteCheckMs) {
-    state = `${formatCount(photos, "photo")} · checked ${formatDateTime(info.lastCompleteCheckMs)}${
-      info.lastCheckIncomplete ? ", the latest check didn't finish" : ""
-    }`;
-  } else {
-    state = "Not checked yet";
+const STATUS_LOOK: Record<FolderStatusKind, { label: string; dot: string }> = {
+  ready: { label: "Up to date", dot: "bg-emerald-500" },
+  indexing: { label: "Indexing", dot: "bg-kova-accent animate-pulse" },
+  paused: { label: "Paused", dot: "bg-muted-foreground/60" },
+  outdated: { label: "Out of date", dot: "bg-amber-500" },
+  incomplete: { label: "Incomplete", dot: "bg-amber-500" },
+  unavailable: { label: "Unavailable", dot: "bg-destructive" },
+  new: { label: "Not indexed yet", dot: "bg-muted-foreground/60" },
+};
+
+interface FolderStatus {
+  kind: FolderStatusKind;
+  /** The line under the path, on the left. */
+  detail: string;
+  /** When it was last fully updated, on the right of the detail line. */
+  updated: string | null;
+  /** Percent indexed, when a bar should show. */
+  progress: number | null;
+}
+
+/** What a searchable folder's row says, most important state first. */
+export function folderStatus(
+  info: FolderCoverage | undefined,
+  working: boolean,
+  paused: boolean,
+  nowMs: number = Date.now(),
+): FolderStatus {
+  const updated = info?.lastCompleteCheckMs
+    ? `Updated ${formatSince(info.lastCompleteCheckMs, nowMs)}`
+    : null;
+  if (info?.state === "unavailable") {
+    return {
+      kind: "unavailable",
+      detail:
+        "Kova can't find this folder. It may be on a drive that isn't connected. Search skips its photos until it's back.",
+      updated: null,
+      progress: null,
+    };
   }
+  const photos = info?.photos ?? 0;
+  const ready = info?.ready ?? 0;
+  const unusable = info?.unusable ?? 0;
+  const waiting = Math.max(0, photos - ready - unusable);
+  const failedNote = unusable > 0 ? ` · ${unusable.toLocaleString()} couldn't be indexed` : "";
+  if (waiting > 0) {
+    const counted = `${ready.toLocaleString()} of ${photos.toLocaleString()} photos indexed${failedNote}`;
+    const progress = percent(ready, photos);
+    if (paused) return { kind: "paused", detail: counted, updated, progress };
+    if (working) return { kind: "indexing", detail: counted, updated, progress };
+    return {
+      kind: "outdated",
+      detail: `${formatCount(waiting, "new or changed photo")} waiting${failedNote}`,
+      updated,
+      progress: null,
+    };
+  }
+  if (info?.lastCheckIncomplete) {
+    return {
+      kind: "incomplete",
+      detail: "Kova couldn't read some subfolders, or the folder has more photos than Kova indexes",
+      updated,
+      progress: null,
+    };
+  }
+  if (!info?.lastCompleteCheckMs) {
+    return working
+      ? { kind: "indexing", detail: "Looking for photos…", updated: null, progress: null }
+      : { kind: "new", detail: "Not checked yet", updated: null, progress: null };
+  }
+  return {
+    kind: "ready",
+    detail: `${formatCount(photos, "photo")}${failedNote}`,
+    updated,
+    progress: null,
+  };
+}
+
+function FolderRow({ folder, info, working, paused }: FolderRowProps) {
+  const status = folderStatus(info, working, paused);
+  const look = STATUS_LOOK[status.kind];
+  const name = basename(folder.path);
 
   return (
-    <li className="flex items-start gap-3.5 px-5 py-4">
-      <Folder
-        aria-hidden="true"
-        className={cn(
-          "mt-0.5 size-5 shrink-0",
-          unavailable ? "text-muted-foreground/60" : "text-muted-foreground",
-        )}
-      />
-      <div className="min-w-0 flex-1">
-        <div className="truncate text-sm leading-6 font-medium">{basename(folder.path)}</div>
-        <div className={cn(settingsHint, "truncate")} title={folder.path}>
-          {folder.path}
+    <li className="px-5 py-3.5">
+      <div className="flex items-center gap-3">
+        <div className="flex min-w-0 flex-1 items-center gap-2">
+          <span className="truncate text-sm leading-6 font-medium">{name}</span>
+          <Tip label={look.label}>
+            <span
+              role="img"
+              aria-label={`${name}: ${look.label}`}
+              className={cn("size-2 shrink-0 rounded-full", look.dot)}
+            />
+          </Tip>
         </div>
-        {showBar ? (
-          <Progress
-            aria-label={`${basename(folder.path)} progress`}
-            className="mt-2"
-            value={percent(info?.ready ?? 0, photos)}
-          />
-        ) : null}
-        <div className={cn(settingsHint, "mt-1")} role={showBar ? "status" : undefined}>
-          {state}
-        </div>
-      </div>
-      <div className="flex shrink-0 items-center gap-0.5">
         <Tip label="Remove from AI Search">
           <button
             type="button"
             aria-label={`Remove ${folder.path} from AI Search`}
-            className={settingsDangerIconButton}
+            className={cn(settingsDangerIconButton, "-my-1.5 -mr-2")}
             onClick={() => void act(() => searchRemoveFolder(folder.path))}
           >
             <FolderMinus />
           </button>
         </Tip>
+      </div>
+      <div className="truncate text-xs leading-5 text-muted-foreground" title={folder.path}>
+        {folder.path}
+      </div>
+      {status.progress !== null ? (
+        <Progress aria-label={`${name} progress`} className="mt-2.5" value={status.progress} />
+      ) : null}
+      <div className={cn(settingsHint, "mt-1.5 flex items-baseline justify-between gap-4")}>
+        <span className="min-w-0">{status.detail}</span>
+        {status.updated ? <span className="shrink-0">{status.updated}</span> : null}
       </div>
     </li>
   );

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { coverageNotes, searchMatches } from "@/features/search/SearchView";
-import { activityText } from "@/features/search/SearchSettings";
-import type { Coverage, SearchActivity } from "@/types/search";
+import { folderStatus } from "@/features/search/SearchSettings";
+import type { Coverage, FolderCoverage } from "@/types/search";
 
 const coverage = (overrides: Partial<Coverage>): Coverage => ({
   kind: "full",
@@ -9,15 +9,6 @@ const coverage = (overrides: Partial<Coverage>): Coverage => ({
   waiting: 0,
   unusable: 0,
   folders: [],
-  ...overrides,
-});
-
-const activity = (overrides: Partial<SearchActivity>): SearchActivity => ({
-  runtime: "ready",
-  runtimeError: null,
-  paused: false,
-  progress: null,
-  lastError: null,
   ...overrides,
 });
 
@@ -52,18 +43,6 @@ describe("search wording", () => {
       "Photos is unavailable",
       "1 photo couldn't be prepared",
     ]);
-  });
-
-  it("describes background work the way the PRD does", () => {
-    expect(activityText(activity({}), false)).toBe("Up to date");
-    expect(activityText(activity({}), true)).toBe("Downloading the search model");
-    expect(activityText(activity({ paused: true }), false)).toBe("Paused");
-    expect(
-      activityText(activity({ progress: { stage: "checking", ready: 0, total: null } }), false),
-    ).toBe("Checking for changes…");
-    expect(
-      activityText(activity({ progress: { stage: "embedding", ready: 1200, total: 3000 } }), false),
-    ).toBe("Preparing photos: 1,200 of 3,000 ready");
   });
 
   it("captions results with their folder and can leave videos out", () => {
@@ -105,5 +84,65 @@ describe("search wording", () => {
     const items = (shown: boolean) => searchMatches(answer(hits), shown).items;
     expect(items(true).map((item) => item.kind === "image" && item.folder)).toEqual(["Trips", "p"]);
     expect(items(false)).toHaveLength(1);
+  });
+});
+
+describe("searchable folder status", () => {
+  const now = new Date(2026, 11, 10, 15, 30).getTime();
+  const folder = (overrides: Partial<FolderCoverage>): FolderCoverage => ({
+    path: "/home/user/Pictures",
+    state: "ready",
+    lastCompleteCheckMs: now - 5 * 60_000,
+    lastCheckIncomplete: false,
+    photos: 10,
+    ready: 10,
+    unusable: 0,
+    ...overrides,
+  });
+
+  it("says a fully indexed folder is up to date, with its count and when it was updated", () => {
+    expect(folderStatus(folder({}), false, false, now)).toEqual({
+      kind: "ready",
+      detail: "10 photos",
+      updated: "Updated 5 min ago",
+      progress: null,
+    });
+    expect(folderStatus(folder({ ready: 8, unusable: 2 }), false, false, now).detail).toBe(
+      "10 photos · 2 couldn't be indexed",
+    );
+  });
+
+  it("shows progress while indexing or paused, and says when photos are waiting otherwise", () => {
+    const waiting = folder({ ready: 4 });
+    expect(folderStatus(waiting, true, false, now)).toEqual({
+      kind: "indexing",
+      detail: "4 of 10 photos indexed",
+      updated: "Updated 5 min ago",
+      progress: 40,
+    });
+    expect(folderStatus(waiting, true, true, now).kind).toBe("paused");
+    expect(folderStatus(waiting, false, false, now)).toEqual({
+      kind: "outdated",
+      detail: "6 new or changed photos waiting",
+      updated: "Updated 5 min ago",
+      progress: null,
+    });
+  });
+
+  it("flags unavailable folders and checks that could not finish", () => {
+    expect(folderStatus(folder({ state: "unavailable" }), true, false, now).kind).toBe(
+      "unavailable",
+    );
+    expect(folderStatus(folder({ lastCheckIncomplete: true }), false, false, now)).toMatchObject({
+      kind: "incomplete",
+      detail: expect.stringMatching(/couldn't read some subfolders/),
+      updated: "Updated 5 min ago",
+    });
+  });
+
+  it("tells a new folder apart from one being looked through", () => {
+    const fresh = folder({ lastCompleteCheckMs: null, photos: 0, ready: 0 });
+    expect(folderStatus(fresh, false, false, now).kind).toBe("new");
+    expect(folderStatus(fresh, true, false, now).kind).toBe("indexing");
   });
 });
