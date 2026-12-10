@@ -131,10 +131,12 @@ On first use:
 4. Download and indexing progress are nonmodal and cancellable/pausable as applicable. Browsing remains
    usable throughout. Search becomes useful as eligible embeddings are committed.
 
-Settings gains a proposed **Photo search** section with the search model (current choice, size, and
-switching per §2.2), storage used, searchable
+Settings gains a proposed **Photo search** section (named **AI Search** since 2026-12-10) with the
+search model (current choice, size, and switching per §2.2), storage used, searchable
 folders, availability, last completed check, preparation counts, and controls to pause/resume, check
-for changes, verify contents thoroughly, rebuild the index, and stop indexing a folder.
+for changes, verify contents thoroughly, rebuild the index, and stop indexing a folder. Pause and
+resume apply to all preparation at once; per-folder pausing was built in T6 and removed on
+2026-12-10 (`docs/decisions.md`).
 
 Overlapping enabled roots do not duplicate results or model work. Removing one root retains coverage
 provided by another. A descendant still covered by an enabled parent must say so; removing the parent

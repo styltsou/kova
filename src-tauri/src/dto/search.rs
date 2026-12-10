@@ -89,17 +89,20 @@ pub struct SearchModelDto {
 #[serde(rename_all = "camelCase")]
 pub struct SearchFolderDto {
     pub path: String,
-    pub paused: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FolderCoverageDto {
     pub path: String,
-    /// ready | paused | unavailable
+    /// ready | unavailable
     pub state: &'static str,
     pub last_complete_check_ms: Option<i64>,
     pub last_check_incomplete: bool,
+    /// Photos found in the folder, those ready to search, and those that could not be prepared.
+    pub photos: u64,
+    pub ready: u64,
+    pub unusable: u64,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -135,11 +138,13 @@ impl From<Coverage> for CoverageDto {
                         path: folder.path.to_str()?.to_owned(),
                         state: match folder.state {
                             FolderState::Ready => "ready",
-                            FolderState::Paused => "paused",
                             FolderState::Unavailable => "unavailable",
                         },
                         last_complete_check_ms: folder.last_complete_check_ms,
                         last_check_incomplete: folder.last_check_incomplete,
+                        photos: folder.photos,
+                        ready: folder.ready,
+                        unusable: folder.unusable,
                     })
                 })
                 .collect(),

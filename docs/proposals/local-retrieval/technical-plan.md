@@ -36,7 +36,7 @@ The logical records are:
 
 | Record            | Essential fields / contract                                                                                                                                                                                                                            |
 | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Enabled root      | Opaque ID; native canonical location; optional volume/identity hints; policy revision; enabled/paused; availability; scan generation and last successful check                                                                                         |
+| Enabled root      | Opaque ID; native canonical location; optional volume/identity hints; policy revision; enabled (per-root pause removed 2026-12-10); availability; scan generation and last successful check                                                                                         |
 | File location     | Opaque ID; native path representation; metadata observation; optional native file ID; current content hash; readiness/freshness state                                                                                                                  |
 | Root membership   | Root ID + location ID; last-seen scan generation; unique membership; supports overlapping roots                                                                                                                                                        |
 | Content           | Full-byte cryptographic digest + byte length; independent of location                                                                                                                                                                                  |
@@ -61,7 +61,7 @@ a later headless indexer can write while the app reads and queries (system overv
 disposable database so clearing/evicting it cannot erase consent settings. Do not hold a database lock
 while downloading, hashing, decoding or running inference.
 
-Enabled-root consent and pause preferences are authoritative outside the index; any root rows in
+Enabled-root consent preferences are authoritative outside the index; any root rows in
 SQLite mirror them for joins and scan bookkeeping. Reconstruct those rows after a rebuild. A leftover
 catalog row must never re-enable a root the user removed from preferences.
 
@@ -227,7 +227,7 @@ These are semantic operations; finalize exact DTOs and Rust signatures after the
 | Read retrieval status       | Model state, root states, storage, coverage, active profile; no vectors          |
 | Enable/disable root         | User-selected path or opaque root ID; validate in Rust; report overlap coverage  |
 | Install/cancel/remove model | Approved manifest ID / operation ID; typed progress and cancellation             |
-| Pause/resume root work      | Root ID; completed results retained                                              |
+| Pause/resume all work       | Global (per-root pause removed 2026-12-10); completed results retained          |
 | Check/verify/rebuild        | Root or all-enabled scope; explicit fast/thorough/rebuild modes and operation ID |
 | Submit/cancel search        | Query, explicit scope, bounded limit, request ID; snapshot results + coverage    |
 | Clear search data           | Explicit index/model/preferences selection; coordinated app-owned cleanup only   |

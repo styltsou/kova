@@ -102,7 +102,6 @@ pub fn run() {
             commands::search::cancel_search,
             commands::search::search_add_folder,
             commands::search::search_remove_folder,
-            commands::search::search_set_folder_paused,
             commands::search::search_set_paused,
             commands::search::search_check_now,
             commands::search::search_install_model,

@@ -1,6 +1,17 @@
-import { useState, type ReactNode } from "react";
-import { FolderPlus, Pause, Play, Trash2 } from "lucide-react";
+import { useState } from "react";
+import { Folder, FolderMinus, FolderPlus } from "lucide-react";
+import { Progress } from "@/components/ui/progress";
 import { Tip } from "@/components/ui/tooltip";
+import {
+  SettingsBlock,
+  SettingsGroup,
+  SettingsRow,
+  settingsButton,
+  settingsDangerButton,
+  settingsError,
+  settingsDangerIconButton,
+  settingsHint,
+} from "@/app/settings-ui";
 import { chooseFolder } from "@/lib/dialog";
 import {
   errorMessage,
@@ -8,10 +19,9 @@ import {
   searchCheckNow,
   searchRemoveFolder,
   searchRemoveModel,
-  searchSetFolderPaused,
   searchSetPaused,
 } from "@/lib/bindings";
-import { formatBytes, formatCount, formatDateTime } from "@/lib/format";
+import { basename, formatBytes, formatCount, formatDateTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { cancelModelInstall, installSearchModel } from "@/features/search/install";
 import { useSearchStore } from "@/features/search/search-store";
@@ -22,14 +32,13 @@ import {
 } from "@/features/search/use-search-status";
 import { useToastStore } from "@/features/trash/toast-store";
 import { useUIStore } from "@/stores/ui-store";
-import type { InstallProgress, SearchActivity, SearchStatus } from "@/types/search";
-
-const smallButton = cn(
-  "inline-flex h-7 items-center gap-1.5 rounded-md border border-border px-2.5 text-xs font-medium transition-colors hover:bg-foreground/[0.06]",
-  "disabled:pointer-events-none disabled:opacity-50",
-);
-const rowIconButton =
-  "inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-foreground/[0.07] hover:text-foreground [&_svg]:size-3.5";
+import type {
+  FolderCoverage,
+  InstallProgress,
+  SearchActivity,
+  SearchFolder,
+  SearchStatus,
+} from "@/types/search";
 
 async function act(work: () => Promise<unknown>): Promise<void> {
   try {
@@ -76,6 +85,10 @@ function modelText(status: SearchStatus, install: InstallProgress | null): strin
   }
 }
 
+function percent(done: number, total: number): number {
+  return total > 0 ? Math.round((done / total) * 100) : 0;
+}
+
 /** Settings → Photo search. */
 export function SearchSettings() {
   const statusQuery = useSearchStatus();
@@ -85,18 +98,10 @@ export function SearchSettings() {
   const [confirmRemove, setConfirmRemove] = useState(false);
 
   if (statusQuery.isError) {
-    return (
-      <Section>
-        <p className="text-xs text-muted-foreground">{errorMessage(statusQuery.error)}</p>
-      </Section>
-    );
+    return <p className={settingsHint}>{errorMessage(statusQuery.error)}</p>;
   }
   if (!status) {
-    return (
-      <Section>
-        <p className="text-xs text-muted-foreground">Loading…</p>
-      </Section>
-    );
+    return <p className={settingsHint}>Loading…</p>;
   }
 
   const model = status.model;
@@ -106,179 +111,160 @@ export function SearchSettings() {
 
   if (notSetUp) {
     return (
-      <Section>
-        <p className="text-xs leading-5 text-muted-foreground">
-          Find photos by describing them. Search runs on this computer and is off until you set it
-          up.
-        </p>
-        <button
-          type="button"
-          className={cn(smallButton, "mt-2")}
-          onClick={() => {
-            useUIStore.getState().setSettingsOpen(false);
-            useSearchStore.getState().setSetupOpen(true);
-          }}
+      <SettingsGroup>
+        <SettingsRow
+          label="Find photos by describing them"
+          description="Search runs on this computer and is off until you set it up."
         >
-          Set up photo search…
-        </button>
-      </Section>
+          <button
+            type="button"
+            className={settingsButton}
+            onClick={() => {
+              useUIStore.getState().setSettingsOpen(false);
+              useSearchStore.getState().setSetupOpen(true);
+            }}
+          >
+            Set up AI Search…
+          </button>
+        </SettingsRow>
+      </SettingsGroup>
     );
   }
 
-  return (
-    <Section>
-      <div className="flex flex-col gap-3">
-        <div>
-          <div className="flex items-center justify-between gap-3">
-            <span className="text-xs">{model.label}</span>
-            {install ? (
-              <button type="button" className={smallButton} onClick={cancelModelInstall}>
-                Cancel
-              </button>
-            ) : model.state !== "installed" ? (
-              <button
-                type="button"
-                className={smallButton}
-                onClick={() => void installSearchModel()}
-              >
-                {model.state === "partial" ? "Resume download" : "Download"}
-              </button>
-            ) : confirmRemove ? (
-              <span className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  className={cn(smallButton, "border-destructive/40 text-destructive")}
-                  onClick={() => {
-                    setConfirmRemove(false);
-                    useSearchStore.getState().leave(false);
-                    void act(searchRemoveModel);
-                  }}
-                >
-                  Remove
-                </button>
-                <button
-                  type="button"
-                  className={smallButton}
-                  onClick={() => setConfirmRemove(false)}
-                >
-                  Keep
-                </button>
-              </span>
-            ) : (
-              <button type="button" className={smallButton} onClick={() => setConfirmRemove(true)}>
-                Remove model…
-              </button>
-            )}
-          </div>
-          <p className="mt-0.5 text-[11px] leading-4 text-muted-foreground" role="status">
-            {modelText(status, install)}
-          </p>
-          {confirmRemove ? (
-            <p className="mt-1 text-[11px] leading-4 text-muted-foreground">
-              Removes the model and everything prepared for search. Your photos and folder choices
-              are kept; search needs the model again before it works.
-            </p>
-          ) : null}
-          {installError ? (
-            <p role="alert" className="mt-1 text-[11px] leading-4 text-destructive">
-              {installError}
-            </p>
-          ) : null}
-          {activity.runtimeError ? (
-            <p role="alert" className="mt-1 text-[11px] leading-4 text-destructive">
-              {activity.runtimeError}
-            </p>
-          ) : null}
-        </div>
+  const progress = activity.progress;
+  const working = progress !== null && !activity.paused && install === null;
+  const overall =
+    progress?.stage === "embedding" && progress.total !== null
+      ? percent(progress.ready, progress.total)
+      : null;
 
-        <div>
-          <div className="flex items-center justify-between gap-3">
-            <span className="text-xs" role="status">
-              {activityText(activity, install !== null)}
-            </span>
-            <span className="flex items-center gap-1.5">
+  return (
+    <div className="flex flex-col gap-6">
+      <SettingsGroup title="Search model">
+        <SettingsRow
+          label={model.label}
+          description={<span role="status">{modelText(status, install)}</span>}
+        >
+          {install ? (
+            <button type="button" className={settingsButton} onClick={cancelModelInstall}>
+              Cancel
+            </button>
+          ) : model.state !== "installed" ? (
+            <button
+              type="button"
+              className={settingsButton}
+              onClick={() => void installSearchModel()}
+            >
+              {model.state === "partial" ? "Resume download" : "Download"}
+            </button>
+          ) : confirmRemove ? (
+            <span className="flex items-center gap-2">
               <button
                 type="button"
-                className={smallButton}
-                disabled={model.state !== "installed"}
-                onClick={() => void act(searchCheckNow)}
+                className={settingsDangerButton}
+                onClick={() => {
+                  setConfirmRemove(false);
+                  useSearchStore.getState().leave(false);
+                  void act(searchRemoveModel);
+                }}
               >
-                Check for changes
+                Remove
               </button>
               <button
                 type="button"
-                className={smallButton}
-                onClick={() => void act(() => searchSetPaused(!activity.paused))}
+                className={settingsButton}
+                onClick={() => setConfirmRemove(false)}
               >
-                {activity.paused ? "Resume" : "Pause"}
+                Keep
               </button>
             </span>
-          </div>
-          <p className="mt-0.5 text-[11px] leading-4 text-muted-foreground">
-            {formatCount(coverage.searched, "photo")} ready to search
-            {coverage.waiting > 0 ? ` · ${coverage.waiting.toLocaleString()} waiting` : ""}
-            {coverage.unusable > 0
-              ? ` · ${coverage.unusable.toLocaleString()} couldn't be prepared`
-              : ""}
-          </p>
-          {activity.lastError ? (
-            <p role="alert" className="mt-1 text-[11px] leading-4 text-destructive">
+          ) : (
+            <button type="button" className={settingsButton} onClick={() => setConfirmRemove(true)}>
+              Remove model…
+            </button>
+          )}
+        </SettingsRow>
+        {install && install.totalBytes > 0 ? (
+          <SettingsBlock className="pt-0">
+            <Progress
+              aria-label="Model download"
+              value={percent(install.doneBytes, install.totalBytes)}
+            />
+          </SettingsBlock>
+        ) : null}
+        {confirmRemove || installError || activity.runtimeError ? (
+          <SettingsBlock className="flex flex-col gap-1">
+            {confirmRemove ? (
+              <p className={settingsHint}>
+                Removes the model and everything prepared for search. Your photos and folder choices
+                are kept; search needs the model again before it works.
+              </p>
+            ) : null}
+            {installError ? (
+              <p role="alert" className={settingsError}>
+                {installError}
+              </p>
+            ) : null}
+            {activity.runtimeError ? (
+              <p role="alert" className={settingsError}>
+                {activity.runtimeError}
+              </p>
+            ) : null}
+          </SettingsBlock>
+        ) : null}
+      </SettingsGroup>
+
+      <SettingsGroup title="Preparing photos">
+        <SettingsRow
+          label={<span role="status">{activityText(activity, install !== null)}</span>}
+          description={
+            <>
+              {formatCount(coverage.searched, "photo")} ready to search
+              {coverage.waiting > 0 ? ` · ${coverage.waiting.toLocaleString()} waiting` : ""}
+              {coverage.unusable > 0
+                ? ` · ${coverage.unusable.toLocaleString()} couldn't be prepared`
+                : ""}
+            </>
+          }
+        >
+          <span className="flex items-center gap-2">
+            <button
+              type="button"
+              className={settingsButton}
+              disabled={model.state !== "installed"}
+              onClick={() => void act(searchCheckNow)}
+            >
+              Check for changes
+            </button>
+            <button
+              type="button"
+              className={settingsButton}
+              onClick={() => void act(() => searchSetPaused(!activity.paused))}
+            >
+              {activity.paused ? "Resume" : "Pause"}
+            </button>
+          </span>
+        </SettingsRow>
+        {working ? (
+          <SettingsBlock className="pt-0">
+            <Progress aria-label="Preparing photos" value={overall} />
+          </SettingsBlock>
+        ) : null}
+        {activity.lastError ? (
+          <SettingsBlock>
+            <p role="alert" className={settingsError}>
               {activity.lastError}
             </p>
-          ) : null}
-        </div>
+          </SettingsBlock>
+        ) : null}
+      </SettingsGroup>
 
-        <div>
-          <h4 className="text-xs">Searchable folders</h4>
-          <ul className="mt-1 flex flex-col" aria-label="Searchable folders">
-            {status.folders.map((folder) => {
-              const info = coverage.folders.find((entry) => entry.path === folder.path);
-              const unavailable = info?.state === "unavailable";
-              return (
-                <li key={folder.path} className="flex items-center gap-2 py-1">
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-xs" title={folder.path}>
-                      {folder.path}
-                    </span>
-                    <span className="block text-[11px] leading-4 text-muted-foreground">
-                      {unavailable
-                        ? "Unavailable: it may be on a drive that isn't connected"
-                        : folder.paused
-                          ? "Paused: searchable as it is, new photos wait"
-                          : info?.lastCompleteCheckMs
-                            ? `Last checked ${formatDateTime(info.lastCompleteCheckMs)}${info.lastCheckIncomplete ? ", the latest check didn't finish" : ""}`
-                            : "Not checked yet"}
-                    </span>
-                  </span>
-                  <Tip label={folder.paused ? "Resume this folder" : "Pause this folder"}>
-                    <button
-                      type="button"
-                      aria-label={`${folder.paused ? "Resume" : "Pause"} ${folder.path}`}
-                      className={rowIconButton}
-                      onClick={() =>
-                        void act(() => searchSetFolderPaused(folder.path, !folder.paused))
-                      }
-                    >
-                      {folder.paused ? <Play /> : <Pause />}
-                    </button>
-                  </Tip>
-                  <Tip label="Stop searching this folder">
-                    <button
-                      type="button"
-                      aria-label={`Stop searching ${folder.path}`}
-                      className={rowIconButton}
-                      onClick={() => void act(() => searchRemoveFolder(folder.path))}
-                    >
-                      <Trash2 />
-                    </button>
-                  </Tip>
-                </li>
-              );
-            })}
-          </ul>
+      <SettingsGroup
+        title="Searchable folders"
+        action={
           <button
             type="button"
-            className="mt-1 inline-flex h-7 items-center gap-1.5 rounded-md px-1.5 text-xs text-muted-foreground transition-colors hover:bg-foreground/[0.07] hover:text-foreground"
+            className={settingsButton}
             onClick={() =>
               void act(async () => {
                 const path = await chooseFolder();
@@ -286,25 +272,104 @@ export function SearchSettings() {
               })
             }
           >
-            <FolderPlus className="size-3.5" aria-hidden="true" />
+            <FolderPlus aria-hidden="true" />
             Add folder…
           </button>
-          <p className="mt-1 text-[11px] leading-4 text-muted-foreground">
-            Stopping a folder forgets what was prepared for it. Your photos are never changed.
-          </p>
-        </div>
-      </div>
-    </Section>
+        }
+        footer="Removing a folder forgets what was prepared for it. Your photos are never changed."
+      >
+        <ul aria-label="Searchable folders" className="divide-y divide-border/70">
+          {status.folders.length === 0 ? (
+            <li className={cn(settingsHint, "px-5 py-4")}>
+              No folders yet. Add one to search its photos.
+            </li>
+          ) : null}
+          {status.folders.map((folder) => (
+            <FolderRow
+              key={folder.path}
+              folder={folder}
+              info={coverage.folders.find((entry) => entry.path === folder.path)}
+              working={working}
+              paused={activity.paused}
+            />
+          ))}
+        </ul>
+      </SettingsGroup>
+    </div>
   );
 }
 
-function Section({ children }: { children: ReactNode }) {
+interface FolderRowProps {
+  folder: SearchFolder;
+  info: FolderCoverage | undefined;
+  /** A preparation pass is running. */
+  working: boolean;
+  /** All preparation is paused. */
+  paused: boolean;
+}
+
+function FolderRow({ folder, info, working, paused }: FolderRowProps) {
+  const unavailable = info?.state === "unavailable";
+  const photos = info?.photos ?? 0;
+  const done = (info?.ready ?? 0) + (info?.unusable ?? 0);
+  const waiting = Math.max(0, photos - done);
+  const showBar = !unavailable && waiting > 0;
+
+  let state: string;
+  if (unavailable) {
+    state = "Unavailable: it may be on a drive that isn't connected";
+  } else if (showBar) {
+    const count = `${(info?.ready ?? 0).toLocaleString()} of ${photos.toLocaleString()} ready`;
+    state = paused
+      ? `Paused · ${count}`
+      : working
+        ? `Preparing · ${count}`
+        : `${count} · ${waiting.toLocaleString()} waiting`;
+  } else if (info?.lastCompleteCheckMs) {
+    state = `${formatCount(photos, "photo")} · checked ${formatDateTime(info.lastCompleteCheckMs)}${
+      info.lastCheckIncomplete ? ", the latest check didn't finish" : ""
+    }`;
+  } else {
+    state = "Not checked yet";
+  }
+
   return (
-    <div className="border-t border-border/60 p-4">
-      <h3 className="mb-2 text-[11px] font-medium tracking-wide text-muted-foreground">
-        Photo search
-      </h3>
-      {children}
-    </div>
+    <li className="flex items-start gap-3.5 px-5 py-4">
+      <Folder
+        aria-hidden="true"
+        className={cn(
+          "mt-0.5 size-5 shrink-0",
+          unavailable ? "text-muted-foreground/60" : "text-muted-foreground",
+        )}
+      />
+      <div className="min-w-0 flex-1">
+        <div className="truncate text-sm leading-6 font-medium">{basename(folder.path)}</div>
+        <div className={cn(settingsHint, "truncate")} title={folder.path}>
+          {folder.path}
+        </div>
+        {showBar ? (
+          <Progress
+            aria-label={`${basename(folder.path)} progress`}
+            className="mt-2"
+            value={percent(info?.ready ?? 0, photos)}
+          />
+        ) : null}
+        <div className={cn(settingsHint, "mt-1")} role={showBar ? "status" : undefined}>
+          {state}
+        </div>
+      </div>
+      <div className="flex shrink-0 items-center gap-0.5">
+        <Tip label="Remove from AI Search">
+          <button
+            type="button"
+            aria-label={`Remove ${folder.path} from AI Search`}
+            className={settingsDangerIconButton}
+            onClick={() => void act(() => searchRemoveFolder(folder.path))}
+          >
+            <FolderMinus />
+          </button>
+        </Tip>
+      </div>
+    </li>
   );
 }

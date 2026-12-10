@@ -41,16 +41,21 @@ export interface SearchModel {
 
 export interface SearchFolder {
   path: string;
-  paused: boolean;
 }
 
-export type FolderCoverageState = "ready" | "paused" | "unavailable";
+export type FolderCoverageState = "ready" | "unavailable";
 
 export interface FolderCoverage {
   path: string;
   state: FolderCoverageState;
   lastCompleteCheckMs: number | null;
   lastCheckIncomplete: boolean;
+  /** Photos found in the folder, nested searchable folders included. */
+  photos: number;
+  /** Of those, photos ready to search. */
+  ready: number;
+  /** Of those, photos that could not be prepared. */
+  unusable: number;
 }
 
 export type CoverageKind = "full" | "partial" | "none";

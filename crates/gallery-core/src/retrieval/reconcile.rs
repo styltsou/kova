@@ -47,7 +47,7 @@ struct Row {
 }
 
 /// Walk every active searchable folder and reconcile it, sharing one image limit, then forget rows
-/// no listed folder covers any more. Paused folders keep their rows untouched.
+/// no listed folder covers any more.
 ///
 /// Rows a walk did not see are removed only after every folder has been reconciled, so a photo
 /// moved from one searchable folder to another keeps its row, content and vectors whichever

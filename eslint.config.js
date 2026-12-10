@@ -13,6 +13,8 @@ export default tseslint.config(
       "src-tauri/target",
       "src-tauri/gen",
       ".agents",
+      // Other checkouts (git worktrees) live here; each is linted from its own folder.
+      ".claude",
     ],
   },
   {

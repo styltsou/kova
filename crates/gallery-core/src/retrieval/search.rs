@@ -171,7 +171,6 @@ pub enum CoverageKind {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FolderState {
     Ready,
-    Paused,
     /// Missing, unmounted or unreadable: left out of this search, its index kept.
     Unavailable,
 }
@@ -184,6 +183,12 @@ pub struct FolderCoverage {
     pub last_complete_check_ms: Option<i64>,
     /// The most recent check was incomplete, so changes may be missing.
     pub last_check_incomplete: bool,
+    /// Photos found in this folder (its whole subtree, nested searchable folders included).
+    pub photos: u64,
+    /// Of those, photos ready to search.
+    pub ready: u64,
+    /// Of those, photos that could not be prepared.
+    pub unusable: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -278,15 +283,16 @@ pub fn plan_scope(
         let available = folder.path.is_dir();
         involved.push(FolderCoverage {
             path: folder.path.clone(),
-            state: if !available {
-                FolderState::Unavailable
-            } else if folder.paused {
-                FolderState::Paused
-            } else {
+            state: if available {
                 FolderState::Ready
+            } else {
+                FolderState::Unavailable
             },
             last_complete_check_ms: None,
             last_check_incomplete: false,
+            photos: 0,
+            ready: 0,
+            unusable: 0,
         });
         if !available {
             continue;
@@ -368,14 +374,30 @@ pub fn coverage(
     kind: CoverageKind,
     mut folders: Vec<FolderCoverage>,
 ) -> CoreResult<Coverage> {
+    // Each range is counted once: a folder's own range is usually one of the scope's prefixes.
+    let mut counted: HashMap<Vec<u8>, (u64, u64, u64)> = HashMap::new();
+    let mut counts = |prefix: &[u8]| -> CoreResult<(u64, u64, u64)> {
+        if let Some(found) = counted.get(prefix) {
+            return Ok(*found);
+        }
+        let found = catalog.range_counts(prefix, profile)?;
+        counted.insert(prefix.to_vec(), found);
+        Ok(found)
+    };
     let (mut files, mut searched, mut unusable) = (0, 0, 0);
     for prefix in prefixes {
-        let (f, r, u) = catalog.range_counts(prefix, profile)?;
+        let (f, r, u) = counts(prefix)?;
         files += f;
         searched += r;
         unusable += u;
     }
     for folder in &mut folders {
+        if let Some(root_key) = pathkey::key(&folder.path) {
+            let (f, r, u) = counts(&pathkey::dir_prefix(&root_key))?;
+            folder.photos = f;
+            folder.ready = r;
+            folder.unusable = u;
+        }
         if let Some((last, complete)) = catalog.root_checks(&folder.path)? {
             folder.last_complete_check_ms = complete;
             folder.last_check_incomplete = last.is_some() && last != complete;

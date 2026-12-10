@@ -13,6 +13,24 @@ Last updated: 2026-12-08
 list what is still unverified. **Do not begin M4 (polish) without approval.** The human is
 collecting UI/UX issues from a hands-on review.
 
+## Settings redesign (2026-12-10, requested by the human)
+
+- [x] Settings is a wide dialog with a sidebar (General, Viewer, Videos, AI Search, Cloud accounts),
+      larger text, dropdowns instead of segmented controls, and one header line for the sidebar
+      title, the section title and the close button (`docs/interaction.md`, Settings).
+- [x] AI Search shows a progress bar for each searchable folder ("x of y ready"), an overall bar
+      while a pass runs, and a bar for the model download. Search coverage now counts photos per
+      folder in `gallery-core` (`FolderCoverage::photos/ready/unusable`, Rust test in `t5_tests`).
+- [x] Per-folder pause removed end to end; one global Pause remains (`docs/decisions.md`). Old
+      folder lists that mark a folder paused load it as active (Rust test in `folders.rs`).
+- [x] Removing a folder is a red folder-minus button, not a trash can: the photos are never touched.
+- [x] vitest and eslint skip `.claude/`, where other git worktrees live.
+- [x] Required checks pass (2026-12-10).
+- [ ] Linux: the human looks at Settings in the native window: sizes, alignment with the close
+      button, dropdowns opening above the dialog, and the folder bars moving during a real pass.
+- [ ] Rename the rest of "photo search" in the UI (setup dialog title, command palette entry,
+      search view label) to AI Search if wanted; only Settings says AI Search so far.
+
 ## Palette name search and match floor (2026-12-09, approved by the human)
 
 Step 1 of 3: name search and ranking. Step 2 calibrates the floor on a real library (a read-only

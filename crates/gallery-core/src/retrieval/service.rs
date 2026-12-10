@@ -238,15 +238,6 @@ impl SearchService {
         Ok(removed)
     }
 
-    /// Pause or resume preparing one folder. A paused folder stays searchable as it is.
-    pub fn set_folder_paused(&self, dir: &Path, paused: bool) -> CoreResult<bool> {
-        let changed = self.change_folders(|folders| folders.set_paused(dir, paused))?;
-        if changed {
-            self.request_pass();
-        }
-        Ok(changed)
-    }
-
     fn change_folders<T>(
         &self,
         change: impl FnOnce(&mut SearchFolders) -> CoreResult<T>,

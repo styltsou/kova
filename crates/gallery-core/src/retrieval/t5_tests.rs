@@ -290,6 +290,14 @@ fn removing_a_folder_hides_its_photos_at_once() {
         s.last_pass.as_ref().is_some_and(|r| r.embedded == 3)
     });
     assert_eq!(search(&service, 1, "rgb 0 0 0").unwrap().hits.len(), 3);
+    let folders = service.coverage().unwrap().folders;
+    let counts: Vec<(u64, u64, u64)> = folders
+        .iter()
+        .map(|f| (f.photos, f.ready, f.unusable))
+        .collect();
+    assert_eq!(folders.len(), 2);
+    assert!(counts.contains(&(2, 2, 0)), "{counts:?}");
+    assert!(counts.contains(&(1, 1, 0)), "{counts:?}");
 
     service.pause();
     assert!(
@@ -302,17 +310,6 @@ fn removing_a_folder_hides_its_photos_at_once() {
     assert!(names(&result).iter().all(|n| n.starts_with('p')));
     assert_eq!(service.coverage().unwrap().searched, 2);
     assert_eq!(service.folders().unwrap().len(), 1);
-    service.shutdown();
-}
-
-#[test]
-fn a_paused_folder_stays_searchable() {
-    let (w, service) = indexed(2);
-    assert!(service.set_folder_paused(&w.photos, true).unwrap());
-    let result = search(&service, 1, "rgb 0 50 90").unwrap();
-    assert_eq!(result.hits.len(), 2);
-    assert_eq!(result.coverage.folders[0].state, FolderState::Paused);
-    assert!(service.folders().unwrap()[0].paused);
     service.shutdown();
 }
 

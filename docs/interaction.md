@@ -603,30 +603,51 @@ is not verified to cover native pinch on those platforms.
 
 ## Settings
 
-- The header is the title alone: no description and no divider under it.
 - A modal opened from **Settings…** in the main menu or **Ctrl+,**. It layers above the grid, the
   viewer and edit mode; Escape or the close button dismisses it, and the viewer/edit key handlers
   ignore keys while it is open.
-- **Appearance** (System / Light / Dark) is a full-width segmented control and applies
-  immediately; the choice is persisted. The title bar no longer carries a theme button.
+- Layout (2026-12-10, decided by the human): a wide dialog (up to 54rem by 40rem) with a sidebar
+  on the left: the title **Settings**, then the sections **General**, **Viewer**, **Videos**,
+  **AI Search** (sparkles icon) and **Cloud accounts**, each with an icon. Only the chosen section
+  shows, on the right under its name as a heading; below the heading that side scrolls on its own.
+  The sidebar title, the section title and the close button sit on one line (48px header rows). The sidebar is a vertical
+  tab list: Up/Down move between sections. Settings opens on General the first time and keeps the
+  last section while the app runs.
+- Options are grouped in outlined cards: each row has a label (14px), an optional one-line
+  description (13px, muted) and its control on the right. Choices are dropdowns (selects); on/off
+  options are switches. Everything applies immediately and is persisted.
 - The modal sits on a dim scrim (`black` at 20% in light, 50% in dark) with a 12px
   `backdrop-filter` blur. The dialog is nested *inside* the filtered overlay: WebKitGTK samples
   later siblings into the backdrop, so a sibling dialog's white surface was blurred outward into
   a glow. The dialog surface itself is `background` — the app canvas — lifted by the scrim, a
   hairline ring and a soft shadow, rather than by a lighter `popover` fill.
+- **General**: **Appearance** (System / Light / Dark; the title bar carries no theme button) and
+  **When saving edits with Ctrl+S** (Ask, the default / Replace / Save as copy).
+- **Viewer**: **Viewer background**, Plain (default) / Blurred photo (see Viewer).
 - **Videos**: **Show videos** (default on; off hides videos in both views) and **Play videos on
-  hover** (default on) are switches that apply immediately and are persisted.
-- **Viewer background**: Plain (default) / Blurred photo, a full-width segmented control that
-  applies immediately and is persisted (see Viewer).
-- **When saving edits with Ctrl+S**: Ask (default) / Replace / Save as copy, persisted.
-- **Photo search**: before setup, a short explanation and **Set up photo search…**. After it: the
-  model (size and state; Download / Resume download / Cancel / **Remove model…**, which asks once
-  and says photos and folder choices are kept), what the background work is doing with **Check for
-  changes** and **Pause/Resume** (a pause frees the model's memory, lasts across restarts and
-  leaves searching available; confirming the setup dialog ends it), counts (ready, waiting, couldn't be prepared), and the searchable
-  folders, each with its state or last check, a pause toggle and **Stop searching this folder**,
-  plus **Add folder…**. The dialog scrolls when it is taller than the window.
-- Settings is the home for app-wide options: add them here, not as title-bar controls.
+  hover** (default on).
+- **AI Search** (the photo search of `docs/proposals/local-retrieval/`): before setup, a short
+  explanation and **Set up AI Search…**. After it,
+  three cards:
+  - **Search model**: its size and state; Download / Resume download / Cancel / **Remove model…**,
+    which asks once and says photos and folder choices are kept. A download shows a progress bar.
+  - **Preparing photos**: what the background work is doing, the counts (ready, waiting, couldn't
+    be prepared), **Check for changes** and **Pause/Resume** (a pause frees the model's memory,
+    lasts across restarts and leaves searching available; confirming the setup dialog ends it).
+    While a pass runs, a bar shows it: filled by ready of total while photos are prepared, a
+    pulsing bar while the folders are being checked.
+  - **Searchable folders**, with **Add folder…** beside the title. Each folder shows its name, its
+    full path and **Remove from AI Search** (a red folder-minus button: the photos are never
+    touched, so it is not a trash can). Folders have no pause of their own (removed 2026-12-10):
+    the one Pause above covers all of them. A folder with photos still waiting shows a bar and
+    "x of y ready" (Preparing / Paused / waiting); otherwise its state: unavailable, its photo
+    count and last check, or not checked yet. Counts refresh at most every 2 seconds while a pass
+    runs.
+- **Cloud accounts**: one card per provider (Dropbox today): not connected with **Connect…**, or
+  each account's name, email, whether it is still signed in, **Reconnect…** when it is not, and
+  **Disconnect…**, which asks once.
+- Settings is the home for app-wide options: add them to a section here, not as title-bar
+  controls.
 
 ## About Kova
 

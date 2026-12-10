@@ -55,7 +55,6 @@ pub async fn search_status(state: State<'_, SearchState>) -> ApiResult<SearchSta
                 .into_iter()
                 .map(|folder| SearchFolderDto {
                     path: folder.path.to_string_lossy().into_owned(),
-                    paused: folder.paused,
                 })
                 .collect(),
             coverage: service.coverage()?.into(),
@@ -129,17 +128,6 @@ pub async fn search_add_folder(
 pub async fn search_remove_folder(state: State<'_, SearchState>, path: String) -> ApiResult<bool> {
     let service = state.require()?;
     blocking(move || service.remove_folder(Path::new(&path))).await
-}
-
-/// Pause or resume preparing one folder; it stays searchable as it is.
-#[tauri::command]
-pub async fn search_set_folder_paused(
-    state: State<'_, SearchState>,
-    path: String,
-    paused: bool,
-) -> ApiResult<bool> {
-    let service = state.require()?;
-    blocking(move || service.set_folder_paused(Path::new(&path), paused)).await
 }
 
 /// Pause or resume all background preparation. Searching keeps working while paused.

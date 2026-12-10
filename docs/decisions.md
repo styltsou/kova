@@ -1192,3 +1192,26 @@ selection (the menu and Ctrl+C would still disagree for several items).
 so the next plain click toggles instead of opening, until Esc. Showing several items in the file
 manager uses `org.freedesktop.FileManager1.ShowItems` on Linux; Windows and macOS go through the
 opener plugin's own multi-item reveal (not yet checked there).
+
+## 2026-12-10 — One pause for AI Search; Settings gets a sidebar
+
+**Decision:** Searchable folders can no longer be paused one by one. The single **Pause/Resume**
+in Settings → AI Search stops all background preparation, as before. `SearchFolders::set_paused`,
+`SearchService::set_folder_paused`, the `search_set_folder_paused` command, `FolderState::Paused`
+and the `paused` field on folders are gone. The folder list file keeps its format: new lists write
+only `E` records, and an old `P` (paused) record loads as an active folder, so no folder is left
+stuck. In the same change Settings became a sidebar dialog with dropdowns, the section was renamed
+**AI Search**, and each folder shows its own preparation progress (`docs/interaction.md`).
+
+**Context:** Requested by the human on 2026-12-10 while reviewing the Settings layout: a pause on
+every folder next to the global Pause was confusing ("pause what?"). Code indexers such as
+Cursor's show one index with one progress bar, a re-sync and a delete, and no per-folder pause.
+Per-folder pause had been approved with T6; the human approved removing it.
+
+**Alternatives considered:** Keep both and explain them in text (still two pauses that look alike);
+hide the per-folder pause behind a menu (keeps code for a rare case: a folder on a slow drive,
+which removing and adding later, or the global pause, also handles).
+
+**Consequences:** A folder that was paused before resumes preparing after the update. Per-folder
+counts cost one more range count per searchable folder when status is read (cached when a folder's
+range is also a search prefix); status is read at most every 2 s during a pass.

@@ -242,7 +242,7 @@ fn embed_one(
     let Some(root) = roots.iter().find(|root| {
         pathkey::key(root).is_some_and(|r| pathkey::is_under(&pathkey::dir_prefix(&r), &key))
     }) else {
-        // Its folder is paused: leave it for later.
+        // No searchable folder covers it any more: leave it.
         report.deferred += 1;
         return Ok(());
     };

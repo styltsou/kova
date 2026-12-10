@@ -205,7 +205,7 @@ fn main() -> CoreResult<()> {
         Some("status") => {
             println!("model: {:?}", install::state(&config.models, &SIGLIP2_BASE));
             for folder in SearchFolders::load(&config.folders)?.list() {
-                println!("folder: paused={} {}", folder.paused, folder.path.display());
+                println!("folder: {}", folder.path.display());
             }
             let catalog = Catalog::open(&config.catalog)?;
             println!("{:?}", catalog.counts()?);

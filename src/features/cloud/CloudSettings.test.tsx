@@ -74,7 +74,7 @@ describe("CloudSettings", () => {
     expect(cloudCancelConnect).toHaveBeenCalled();
 
     finish(ann);
-    expect(await screen.findByText("Dropbox: Ann")).toBeInTheDocument();
+    expect(await screen.findByText("Ann")).toBeInTheDocument();
     expect(await screen.findByText("Connected")).toBeInTheDocument();
   });
 

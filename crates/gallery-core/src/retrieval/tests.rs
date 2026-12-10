@@ -441,25 +441,6 @@ fn an_unavailable_folder_keeps_everything() {
 }
 
 #[test]
-fn a_paused_folder_is_neither_walked_nor_hashed_but_keeps_its_work() {
-    let mut f = fixture();
-    f.write("a.jpg", b"a");
-    f.index();
-    f.write("b.jpg", b"b");
-    f.check();
-    f.folders.set_paused(&f.root.clone(), true).unwrap();
-    fs::remove_file(f.path("a.jpg")).unwrap();
-    assert!(f.check_with(Limits::default()).is_empty());
-    assert_eq!(
-        f.identify().skipped,
-        1,
-        "no active folder covers it: not hashed"
-    );
-    let counts = f.counts();
-    assert_eq!((counts.files, counts.pending, counts.embeddings), (2, 1, 1));
-}
-
-#[test]
 fn removing_a_folder_keeps_what_another_folder_covers() {
     let mut f = fixture();
     f.write("a.jpg", b"a");

@@ -254,10 +254,6 @@ export function searchRemoveFolder(path: string): Promise<boolean> {
   return invoke<boolean>("search_remove_folder", { path });
 }
 
-export function searchSetFolderPaused(path: string, paused: boolean): Promise<boolean> {
-  return invoke<boolean>("search_set_folder_paused", { path, paused });
-}
-
 /** Pause or resume all background preparation; searching keeps working. */
 export function searchSetPaused(paused: boolean): Promise<void> {
   return invoke("search_set_paused", { paused });

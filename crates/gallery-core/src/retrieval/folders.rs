@@ -5,8 +5,11 @@
 //!
 //! ```text
 //! kova-search-folders 1\n
-//! <flag><path bytes>\0      flag: b'E' enabled, b'P' paused
+//! <flag><path bytes>\0      flag: b'E'
 //! ```
+//!
+//! Folders could once be paused one by one (flag b'P'). That was dropped on 2026-12-10 in favour of
+//! the single pause for all preparation; an old `P` record loads as an active folder.
 //!
 //! Folders may nest. A folder inside another one is recorded, and reported as already covered, so
 //! removing the outer folder keeps the inner one searchable (local-retrieval.md §4).
@@ -22,7 +25,6 @@ const HEADER: &[u8] = b"kova-search-folders 1\n";
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SearchFolder {
     pub path: PathBuf,
-    pub paused: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -97,10 +99,7 @@ impl SearchFolders {
                 covers,
             }
         };
-        self.folders.push(SearchFolder {
-            path,
-            paused: false,
-        });
+        self.folders.push(SearchFolder { path });
         self.save()?;
         Ok(outcome)
     }
@@ -117,38 +116,26 @@ impl SearchFolders {
         Ok(true)
     }
 
-    pub fn set_paused(&mut self, dir: &Path, paused: bool) -> CoreResult<bool> {
-        let Some(folder) = self.folders.iter_mut().find(|f| f.path == dir) else {
-            return Ok(false);
-        };
-        if folder.paused != paused {
-            folder.paused = paused;
-            self.save()?;
-        }
-        Ok(true)
-    }
-
-    /// The folders to walk: enabled ones not inside another enabled one, so overlapping folders
-    /// are scanned once.
+    /// The folders to walk: those not inside another listed one, so overlapping folders are
+    /// scanned once.
     pub fn active_roots(&self) -> Vec<PathBuf> {
         self.folders
             .iter()
-            .filter(|f| !f.paused && self.enabled_cover(&f.path).is_none())
+            .filter(|f| self.enabled_cover(&f.path).is_none())
             .map(|f| f.path.clone())
             .collect()
     }
 
-    /// Every listed folder's path, paused or not: what keeps catalog rows alive.
+    /// Every listed folder's path: what keeps catalog rows alive.
     pub fn all_paths(&self) -> Vec<PathBuf> {
         self.folders.iter().map(|f| f.path.clone()).collect()
     }
 
-    /// The enabled folder strictly containing `path`, if any (the outermost one).
+    /// The listed folder strictly containing `path`, if any (the outermost one).
     pub fn enabled_cover(&self, path: &Path) -> Option<&Path> {
         let key = pathkey::key(path)?;
         self.folders
             .iter()
-            .filter(|f| !f.paused)
             .filter(|f| key_of(&f.path).is_ok_and(|k| is_inside(&k, &key)))
             .min_by_key(|f| f.path.as_os_str().len())
             .map(|f| f.path.as_path())
@@ -157,7 +144,7 @@ impl SearchFolders {
     fn save(&self) -> CoreResult<()> {
         let mut bytes = HEADER.to_vec();
         for folder in &self.folders {
-            bytes.push(if folder.paused { b'P' } else { b'E' });
+            bytes.push(b'E');
             bytes.extend_from_slice(&key_of(&folder.path)?);
             bytes.push(0);
         }
@@ -193,17 +180,15 @@ fn parse(bytes: &[u8]) -> CoreResult<Vec<SearchFolder>> {
     let body = body.strip_suffix(&[0]).ok_or_else(damaged)?;
     for record in body.split(|&b| b == 0) {
         let (&flag, path) = record.split_first().ok_or_else(damaged)?;
-        let paused = match flag {
-            b'E' => false,
-            b'P' => true,
-            _ => return Err(damaged()),
-        };
+        // `P` is a folder paused before per-folder pausing was dropped: it is active now.
+        if flag != b'E' && flag != b'P' {
+            return Err(damaged());
+        }
         if path.is_empty() {
             return Err(damaged());
         }
         folders.push(SearchFolder {
             path: pathkey::path(path),
-            paused,
         });
     }
     Ok(folders)
@@ -271,9 +256,6 @@ mod tests {
             vec![pictures.clone(), sibling.clone()]
         );
 
-        // Pausing the parent hands the walk to the child; nothing is forgotten.
-        folders.set_paused(&pictures, true).unwrap();
-        assert_eq!(folders.active_roots(), vec![trips.clone(), sibling.clone()]);
         assert_eq!(folders.all_paths().len(), 3);
 
         // Survives a reload exactly.
@@ -312,6 +294,22 @@ mod tests {
         assert!(folders.add(&home.path().join("photo.jpg")).is_err());
         std::fs::write(&file, b"something else").unwrap();
         assert!(SearchFolders::load(&file).is_err());
+    }
+
+    #[test]
+    fn a_folder_paused_by_an_older_version_loads_as_active() {
+        let home = tempfile::tempdir().unwrap();
+        let photos = home.path().join("Photos");
+        std::fs::create_dir(&photos).unwrap();
+        let photos = photos.canonicalize().unwrap();
+        let file = home.path().join("prefs");
+        let mut bytes = HEADER.to_vec();
+        bytes.push(b'P');
+        bytes.extend_from_slice(&key_of(&photos).unwrap());
+        bytes.push(0);
+        std::fs::write(&file, bytes).unwrap();
+        let folders = SearchFolders::load(&file).unwrap();
+        assert_eq!(folders.active_roots(), vec![photos]);
     }
 
     #[cfg(unix)]

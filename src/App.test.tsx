@@ -176,6 +176,9 @@ const searchData = vi.hoisted(() => {
               state: "ready" as const,
               lastCompleteCheckMs: 1_000,
               lastCheckIncomplete: false,
+              photos: 4 + waiting,
+              ready: 4,
+              unusable: 0,
             },
           ],
   });
@@ -207,7 +210,7 @@ const searchData = vi.hoisted(() => {
         progress: null,
         lastError: null,
       },
-      folders: ready ? [{ path: pictures, paused: false }] : [],
+      folders: ready ? [{ path: pictures }] : [],
       coverage: coverage(ready ? "full" : "none"),
       installing: false,
     }),
@@ -364,7 +367,6 @@ vi.mock("@/lib/bindings", async (importOriginal) => {
     cancelSearch: vi.fn(async () => undefined),
     searchAddFolder: vi.fn(async (path: string) => ({ kind: "added", path, covers: [] })),
     searchRemoveFolder: vi.fn(async () => true),
-    searchSetFolderPaused: vi.fn(async () => true),
     searchSetPaused: vi.fn(async () => undefined),
     searchCheckNow: vi.fn(async () => undefined),
     searchInstallModel: vi.fn(async () => undefined),
@@ -849,14 +851,16 @@ describe("application shell", () => {
     await user.click(await screen.findByRole("menuitem", { name: /Settings/ }));
 
     const dialog = await screen.findByRole("dialog", { name: "Settings" });
-    await user.click(within(dialog).getByRole("button", { name: "Dark" }));
+    await user.click(within(dialog).getByRole("combobox", { name: "Appearance" }));
+    await user.click(await screen.findByRole("option", { name: "Dark" }));
 
     await waitFor(() => {
       expect(document.documentElement).toHaveClass("dark");
     });
     expect(useUIStore.getState().theme).toBe("dark");
 
-    await user.click(within(dialog).getByRole("button", { name: "Light" }));
+    await user.click(within(dialog).getByRole("combobox", { name: "Appearance" }));
+    await user.click(await screen.findByRole("option", { name: "Light" }));
 
     await waitFor(() => {
       expect(document.documentElement).not.toHaveClass("dark");
@@ -3249,6 +3253,7 @@ describe("videos in the grid", () => {
 
     await user.keyboard("{Control>},{/Control}");
     const dialog = await screen.findByRole("dialog", { name: "Settings" });
+    await user.click(within(dialog).getByRole("tab", { name: "Videos" }));
     await user.click(within(dialog).getByRole("switch", { name: "Show videos" }));
     expect(useUIStore.getState().showVideos).toBe(false);
     await user.keyboard("{Escape}");
@@ -3275,6 +3280,7 @@ describe("videos in the grid", () => {
     await findHeading("Pictures");
     await user.keyboard("{Control>},{/Control}");
     const dialog = await screen.findByRole("dialog", { name: "Settings" });
+    await user.click(within(dialog).getByRole("tab", { name: "Videos" }));
     const toggle = within(dialog).getByRole("switch", { name: "Play videos on hover" });
     expect(toggle).toBeChecked();
     await user.click(toggle);
@@ -3286,12 +3292,11 @@ describe("videos in the grid", () => {
     await findHeading("Pictures");
     await user.keyboard("{Control>},{/Control}");
     const dialog = await screen.findByRole("dialog", { name: "Settings" });
-    const group = within(dialog).getByRole("group", { name: "Viewer background" });
-    expect(within(group).getByRole("button", { name: "Plain" })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
-    await user.click(within(group).getByRole("button", { name: "Blurred photo" }));
+    await user.click(within(dialog).getByRole("tab", { name: "Viewer" }));
+    const select = within(dialog).getByRole("combobox", { name: "Viewer background" });
+    expect(select).toHaveTextContent("Plain");
+    await user.click(select);
+    await user.click(await screen.findByRole("option", { name: "Blurred photo" }));
     expect(useUIStore.getState().viewerBackdrop).toBe("blur");
   });
 
@@ -3675,7 +3680,7 @@ describe("photo search (docs/interaction.md)", () => {
   it("offers to add a folder no searchable folder covers", async () => {
     vi.mocked(searchStatus).mockImplementation(async () => ({
       ...searchData.status(true),
-      folders: [{ path: "/home/user/Albums", paused: false }],
+      folders: [{ path: "/home/user/Albums" }],
     }));
     await openSearchView();
     expect(await screen.findByText("This folder isn't searchable yet")).toBeInTheDocument();
@@ -3699,11 +3704,40 @@ describe("photo search (docs/interaction.md)", () => {
     await findHeading("Pictures");
     await user.keyboard("{Control>},{/Control}");
     const dialog = await screen.findByRole("dialog", { name: "Settings" });
-    expect(await within(dialog).findByText("Photo search")).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("tab", { name: "AI Search" }));
+    expect(within(dialog).getByRole("heading", { name: "AI Search" })).toBeInTheDocument();
     const folders = await within(dialog).findByRole("list", { name: "Searchable folders" });
     expect(within(folders).getByText(data.pictures)).toBeInTheDocument();
+    expect(within(folders).getByText(/4 photos · checked/)).toBeInTheDocument();
+    expect(within(folders).queryByRole("progressbar")).not.toBeInTheDocument();
     expect(within(dialog).getByRole("button", { name: "Pause" })).toBeInTheDocument();
     expect(within(dialog).getByRole("button", { name: "Remove model…" })).toBeInTheDocument();
+  });
+
+  it("shows each searchable folder's progress while photos are prepared", async () => {
+    vi.mocked(searchStatus).mockImplementation(async () => {
+      const status = searchData.status(true);
+      return {
+        ...status,
+        activity: {
+          ...status.activity,
+          progress: { stage: "embedding" as const, ready: 4, total: 10 },
+        },
+        coverage: searchData.coverage("full", 6),
+      };
+    });
+    const user = renderApp();
+    await findHeading("Pictures");
+    await user.keyboard("{Control>},{/Control}");
+    const dialog = await screen.findByRole("dialog", { name: "Settings" });
+    await user.click(within(dialog).getByRole("tab", { name: "AI Search" }));
+    const folders = await within(dialog).findByRole("list", { name: "Searchable folders" });
+    expect(within(folders).getByRole("progressbar")).toHaveAttribute("aria-valuenow", "40");
+    expect(within(folders).getByText("Preparing · 4 of 10 ready")).toBeInTheDocument();
+    expect(within(dialog).getByRole("progressbar", { name: "Preparing photos" })).toHaveAttribute(
+      "aria-valuenow",
+      "40",
+    );
   });
 });
 
