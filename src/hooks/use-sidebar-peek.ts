@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef } from "react";
 import { useUIStore } from "@/stores/ui-store";
+import { hoverAllowed, onHoverReset } from "@/lib/hover";
 
 /**
  * Intent delay before a hovered toggle reveals the panel. It keeps a pointer merely passing
@@ -35,12 +36,23 @@ export function useSidebarPeek(): (hovering: boolean) => void {
   }, []);
 
   useEffect(() => cancel, [cancel]);
+  useEffect(
+    () =>
+      onHoverReset(() => {
+        cancel();
+        useUIStore.getState().setSidebarPeek(false);
+      }),
+    [cancel],
+  );
 
   return useCallback(
     (hovering: boolean) => {
+      // Fresh movement can restore hover after window blur without a new pointerenter.
+      if (hovering && openTimer.current !== null) return;
       cancel();
       const state = useUIStore.getState();
       if (hovering) {
+        if (!hoverAllowed()) return;
         if (!state.sidebarCollapsed || state.viewerPath !== null || state.sidebarPeek) return;
         openTimer.current = window.setTimeout(() => {
           openTimer.current = null;

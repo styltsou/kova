@@ -20,6 +20,7 @@ import { Tip } from "@/components/ui/tooltip";
 import { FLOATING_GLASS, GLASS } from "@/lib/glass";
 import { EASE_OUT } from "@/lib/motion";
 import { cn } from "@/lib/utils";
+import { hoverAllowed, onHoverReset } from "@/lib/hover";
 import { useUIStore } from "@/stores/ui-store";
 import { createVideoVisibilityPlayback } from "@/features/viewer/video-visibility";
 
@@ -106,6 +107,16 @@ export function VideoPlayer({ videoRef, controls, keysRef, children }: VideoPlay
   const [volumeOpen, setVolumeOpen] = useState(false);
   const [showRemaining, setShowRemaining] = useState(false);
   const [hover, setHover] = useState<{ seconds: number; percent: number } | null>(null);
+  useEffect(
+    () =>
+      onHoverReset(() => {
+        setHover(null);
+        setVolumeOpen(false);
+        window.clearTimeout(volumeTimer.current);
+        volumeTimer.current = undefined;
+      }),
+    [],
+  );
   const [seekFeedback, setSeekFeedback] = useState<{
     direction: "back" | "forward";
     seconds: number;
@@ -603,7 +614,7 @@ export function VideoPlayer({ videoRef, controls, keysRef, children }: VideoPlay
               if (event.button === 0) startScrub();
             }}
             onPointerMove={(event) => {
-              if (duration <= 0) return;
+              if (!hoverAllowed() || event.pointerType === "touch" || duration <= 0) return;
               const bounds = event.currentTarget.getBoundingClientRect();
               const percent = clamp(((event.clientX - bounds.left) / bounds.width) * 100, 0, 100);
               setHover({ seconds: (percent / 100) * duration, percent });
@@ -653,7 +664,12 @@ export function VideoPlayer({ videoRef, controls, keysRef, children }: VideoPlay
 
             <div
               className="group/volume flex items-center rounded-md transition-colors duration-150 ease-out focus-within:bg-foreground/10 hover:bg-foreground/10"
-              onPointerEnter={() => setVolumeOpen(true)}
+              onPointerEnter={(event) => {
+                if (hoverAllowed() && event.pointerType !== "touch") setVolumeOpen(true);
+              }}
+              onPointerMove={(event) => {
+                if (hoverAllowed() && event.pointerType !== "touch") setVolumeOpen(true);
+              }}
               onPointerLeave={() => {
                 if (volumeTimer.current === undefined) setVolumeOpen(false);
               }}

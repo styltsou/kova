@@ -13,6 +13,26 @@ Last updated: 2026-12-08
 list what is still unverified. **Do not begin M4 (polish) without approval.** The human is
 collecting UI/UX issues from a hands-on review.
 
+## Hover cleanup across the app (2026-12-10, requested by the human)
+
+- Shared document hover lifecycle clears pointer-owned state and timers on window exit, focus
+  loss, pointer cancellation and document hiding. Fresh mouse/pen input restores hover; focus
+  alone does not. Sidebar preference, selection, keyboard focus and viewer playback are retained.
+- Existing Tailwind transitions stay in place. A guarded `hover` variant also covers `group-hover`
+  and portals, while focus and selection styles remain independent. Tooltip, sidebar, grid video
+  and player hover state share the reset. No new animation library or dependency.
+- Linux: `src-tauri/src/hover.rs` forwards GTK pointer exits before WebKitGTK handles them, as a
+  fallback for missed DOM leave events. Focus uses Tauri's native window event on every platform.
+- [x] Validation: `bun install`, typecheck, lint, all 501 frontend tests
+      (`bun run test --maxWorkers=2`), production build, changed-source formatting and diff checks;
+      Cargo fmt, workspace clippy and workspace tests. Rust socket tests passed with loopback
+      access after the sandbox blocked their binds. The build retains its bundle-size warning.
+- [ ] Native Linux: rapidly leave each window edge after hovering the sidebar toggle, a photo,
+      a video, a tooltip and player controls; switch apps, minimize, and return. Confirm selected
+      and keyboard-focused tile captions/checks remain and previews restart on fresh movement.
+- [ ] Windows/macOS: verify shared DOM exit and native focus handling. Add equivalent native
+      pointer-exit routing if either webview drops DOM exits; the GTK bridge is Linux-only.
+
 ## Settings redesign (2026-12-10, requested by the human)
 
 - [x] Settings is a wide dialog with a sidebar (General, Viewer, Videos, AI Search, Cloud accounts),

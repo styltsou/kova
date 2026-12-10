@@ -8,6 +8,16 @@
 
 @custom-variant dark (&:is(.dark *));
 
+/* Applies to hover: and group-hover: everywhere, including portals. Focus and selection rules
+   stay independent, so keyboard-focused and selected tiles keep their captions. */
+@custom-variant hover {
+  @media (hover: hover) {
+    &:hover:where(:root:not([data-hover-suspended]) *) {
+      @slot;
+    }
+  }
+}
+
 @theme inline {
   --font-heading: var(--font-sans);
   --font-sans: "Geist Variable", sans-serif;
@@ -347,7 +357,9 @@ body[data-photo-drag] [data-radix-popper-content-wrapper] {
 }
 
 @media (hover: hover) and (pointer: fine) {
-  [data-sidebar-open]:has(> .app-sidebar-resize:hover) > .app-sidebar {
+  :root:not([data-hover-suspended])
+    [data-sidebar-open]:has(> .app-sidebar-resize:hover)
+    > .app-sidebar {
     border-right-color: var(--kova-accent);
   }
 }

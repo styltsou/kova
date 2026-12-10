@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { BUFFERING_SPINNER_DELAY_MS, VideoPlayer, formatTime } from "@/features/viewer/VideoPlayer";
 import type { VideoKeyHandler } from "@/features/viewer/VideoPlayer";
+import { installHoverLifecycle } from "@/lib/hover";
 
 const play = vi.fn(async () => undefined);
 const pause = vi.fn();
@@ -55,6 +56,28 @@ afterEach(() => {
 });
 
 describe("VideoPlayer", () => {
+  it.each(["blur", "kova:window-pointer-left"])(
+    "clears the scrubber time and volume hover on %s without pausing viewer playback",
+    (event) => {
+      const disposeHover = installHoverLifecycle();
+      try {
+        setup();
+        const progress = screen.getByRole("slider", { name: "Video progress" });
+        fireEvent.pointerMove(progress, { clientX: 20, pointerType: "mouse" });
+        const volume = screen.getByRole("button", { name: "Mute video" }).parentElement!;
+        fireEvent.pointerEnter(volume, { pointerType: "mouse" });
+        expect(screen.getByTestId("video-hover-time")).toBeInTheDocument();
+        expect(screen.getByTestId("video-volume-slider")).toHaveAttribute("data-open", "true");
+        act(() => window.dispatchEvent(new Event(event)));
+        expect(screen.queryByTestId("video-hover-time")).toBeNull();
+        expect(screen.getByTestId("video-volume-slider")).toHaveAttribute("data-open", "false");
+        expect(pause).not.toHaveBeenCalled();
+      } finally {
+        disposeHover();
+      }
+    },
+  );
+
   it("formats times", () => {
     expect(formatTime(42)).toBe("0:42");
     expect(formatTime(3_790)).toBe("1:03:10");

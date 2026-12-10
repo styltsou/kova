@@ -43,6 +43,7 @@ import { canPlayVideo } from "@/lib/video";
 import { thumbnailBucket, thumbnailUrl } from "@/lib/urls";
 import type { FileEntry, ImageMeta } from "@/types/gallery";
 import { useUIStore } from "@/stores/ui-store";
+import { hoverAllowed, onHoverReset } from "@/lib/hover";
 import type { ApiError } from "@/types/gallery";
 
 const SKELETON_TILES = 18;
@@ -222,6 +223,15 @@ export function GalleryView({
   const setPreviewReader = useCallback((reader: PreviewPositionReader | null) => {
     previewReader.current = reader;
   }, []);
+
+  useEffect(
+    () =>
+      onHoverReset(() => {
+        hover.current.pointer = null;
+        stopHover();
+      }),
+    [stopHover],
+  );
 
   // The setting, the viewer and Settings switch hover off; so does leaving the view.
   useEffect(() => {
@@ -503,7 +513,7 @@ export function GalleryView({
     state.pointer = { x: event.clientX, y: event.clientY };
 
     // A held button is a drag or a non-primary click, and touch has no hover.
-    if (!hoverEnabled || event.buttons !== 0 || event.pointerType === "touch") {
+    if (!hoverAllowed() || !hoverEnabled || event.buttons !== 0 || event.pointerType === "touch") {
       stopHover();
       return;
     }

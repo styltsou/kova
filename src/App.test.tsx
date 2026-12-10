@@ -1742,6 +1742,30 @@ describe("selection contract (docs/interaction.md)", () => {
     await user.keyboard("{/Control}");
   };
 
+  it.each(["blur", "kova:window-pointer-left"])(
+    "keeps selection, checks and keyboard focus when hover resets on %s",
+    async (event) => {
+      const { user, img2, beach } = await setup();
+      await ctrlClick(user, img2);
+      await user.keyboard("{ArrowRight}");
+      const selected = useUIStore.getState().selectedPaths;
+      const focused = useUIStore.getState().focusedPath;
+      const active = document.activeElement;
+      expect(focused).not.toBeNull();
+      expect(active).toHaveAttribute("data-gallery-index");
+
+      act(() => window.dispatchEvent(new Event(event)));
+
+      expect(document.documentElement).toHaveAttribute("data-hover-suspended");
+      expect(useUIStore.getState().selectedPaths).toEqual(selected);
+      expect(useUIStore.getState().focusedPath).toBe(focused);
+      expect(document.activeElement).toBe(active);
+      expect(checkState(img2)).toBe("checked");
+      expect(checkState(beach)).toBe("empty");
+      expect(img2).toHaveAttribute("aria-pressed", "true");
+    },
+  );
+
   it("shows no check at idle or on hover, and a plain click opens without checking", async () => {
     const { user, beach, img2 } = await setup();
 

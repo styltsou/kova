@@ -340,6 +340,9 @@ export function TitleBar({
             onPointerEnter={(event) => {
               if (event.pointerType !== "touch") onSidebarHoverChange(true);
             }}
+            onPointerMove={(event) => {
+              if (event.pointerType !== "touch") onSidebarHoverChange(true);
+            }}
             onPointerLeave={(event) => {
               if (event.pointerType === "touch") return;
               // Still on the menu or history over the preview: the group above keeps it open.

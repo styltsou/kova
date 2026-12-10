@@ -6,6 +6,23 @@ one does change, update this file and the tests listed beside it in the same cha
 
 Last updated: 2026-12-09 (folder card counts).
 
+## Hover and window focus (2026-12-10)
+
+- Leaving the app window, losing window focus or hiding the window clears pointer-owned UI:
+  the floating sidebar preview, pending preview timers, grid video playback, pointer tooltips,
+  the video scrubber's hover time and the volume hover expansion. Moving between controls inside
+  the app is not a window exit. The saved sidebar preference and viewer playback are unchanged.
+- Hover colours, tile captions and folder hover effects are suspended across the whole document,
+  including portals, until fresh mouse/pen input arrives inside the active window. Focus or
+  visibility returning alone never revives stale hover. Touch does not enable hover.
+- Selected tiles keep their captions and checks. Keyboard focus, focus rings, focus captions,
+  keyboard tooltips and focus-expanded video controls remain available independently of hover.
+- Tests: `src/lib/hover.test.ts`, `src/hooks/use-sidebar-peek.test.tsx`,
+  `src/components/ui/tooltip.test.tsx`, `src/features/grid/GalleryView.test.tsx` and
+  `src/features/viewer/VideoPlayer.test.tsx`; selection and focus retention in `src/App.test.tsx`.
+  Native Linux exit/focus behavior and the CSS rendering still require a native-window check;
+  Windows/macOS must verify their webviews separately.
+
 ## Opening and selecting (grid)
 
 The model is a *selection mode*, as in Google Photos or iOS Photos: nothing is checked until

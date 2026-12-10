@@ -50,6 +50,7 @@ import { parentPath } from "@/lib/format";
 import { chooseFolder } from "@/lib/dialog";
 import { sortGalleryItems } from "@/lib/sort";
 import { cn } from "@/lib/utils";
+import { installHoverLifecycle } from "@/lib/hover";
 import { useUIStore } from "@/stores/ui-store";
 import type { CSSProperties } from "react";
 import type { FileEntry, SortOptions } from "@/types/gallery";
@@ -67,6 +68,7 @@ const SettingsDialog = lazy(() =>
 
 export function AppShell() {
   useThemeSync();
+  useEffect(installHoverLifecycle, []);
   // Fetch the viewer right after the first screen, so opening a photo does not wait for it.
   useEffect(() => void loadViewer(), []);
   const windowState = useWindowState();

@@ -57,6 +57,8 @@ Object.defineProperty(Element.prototype, "scrollIntoView", {
 });
 
 beforeEach(async () => {
+  // Component tests represent an active app window; jsdom has no window manager.
+  vi.spyOn(document, "hasFocus").mockReturnValue(true);
   // Imported here, not at the top: these import the bindings, which a test file may mock, and
   // the mock only applies to modules loaded after it is registered.
   const { INITIAL_SEARCH_STATE, useSearchStore } = await import("@/features/search/search-store");

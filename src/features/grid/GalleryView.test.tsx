@@ -14,6 +14,7 @@ import { trashImages } from "@/lib/bindings";
 import { trashSelection } from "@/features/trash/actions";
 import { useTrashConfirmStore } from "@/features/trash/trash-confirm-store";
 import { resetUnplayablePreviews } from "@/features/grid/HoverPreview";
+import { installHoverLifecycle } from "@/lib/hover";
 import { INITIAL_UI_STATE, useUIStore } from "@/stores/ui-store";
 import type { ImageMeta } from "@/types/gallery";
 
@@ -615,10 +616,12 @@ describe("hover to play", () => {
   }
 
   let play: ReturnType<typeof vi.spyOn>;
+  let disposeHover: () => void;
 
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
     resetUnplayablePreviews();
+    disposeHover = installHoverLifecycle();
     useUIStore.setState({ ...INITIAL_UI_STATE });
     vi.stubGlobal("ResizeObserver", ControllableResizeObserver);
     stubSize("clientWidth", () => 1200);
@@ -631,6 +634,7 @@ describe("hover to play", () => {
   });
 
   afterEach(() => {
+    disposeHover();
     vi.useRealTimers();
     observers.clear();
     for (const undo of restore.splice(0)) undo();
@@ -681,6 +685,36 @@ describe("hover to play", () => {
     // The preview shows once its clock moves.
     fireEvent.timeUpdate(element);
   }
+
+  it.each(["blur", "kova:window-pointer-left"])(
+    "cancels pending video preload and playback on %s",
+    async (event) => {
+      const { container } = renderGrid();
+      move(tile(container, 0));
+      await wait(50);
+      act(() => window.dispatchEvent(new Event(event)));
+      await wait(HOVER_PLAY_DELAY_MS);
+      expect(previews(container)).toHaveLength(0);
+      expect(play).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(["blur", "kova:window-pointer-left"])(
+    "unloads a playing video preview on %s and restarts only after fresh movement",
+    async (event) => {
+      const { container } = renderGrid();
+      await startOn(container, 0);
+      expect(previews(container)).toHaveLength(1);
+      act(() => window.dispatchEvent(new Event(event)));
+      expect(previews(container)).toHaveLength(0);
+      act(() => window.dispatchEvent(new Event("focus")));
+      await wait(HOVER_PLAY_DELAY_MS);
+      expect(previews(container)).toHaveLength(0);
+      // Same coordinates as before leaving: resetting the pointer must allow a new preview.
+      await startOn(container, 0);
+      expect(previews(container)).toHaveLength(1);
+    },
+  );
 
   it("starts after 300 ms of the pointer resting on a video tile, and not before", async () => {
     expect(HOVER_PLAY_DELAY_MS).toBe(300);

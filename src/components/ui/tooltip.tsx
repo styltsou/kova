@@ -2,6 +2,7 @@ import * as React from "react";
 import { cn } from "cn";
 import { Shortcut } from "@/components/ui/kbd";
 import { GLASS } from "@/lib/glass";
+import { hoverAllowed, onHoverReset } from "@/lib/hover";
 import { Tooltip as TooltipPrimitive } from "radix-ui";
 
 function TooltipProvider({
@@ -68,10 +69,45 @@ function Tip({
   align?: React.ComponentProps<typeof TooltipPrimitive.Content>["align"];
   children: React.ReactElement;
 }) {
+  const [open, setOpen] = React.useState(false);
+  const trigger = React.useRef<HTMLButtonElement>(null);
+  const pointerInside = React.useRef(false);
+  const keyboardFocused = React.useCallback(
+    () =>
+      trigger.current === document.activeElement &&
+      Boolean(trigger.current?.matches(":focus-visible")),
+    [],
+  );
+  React.useEffect(
+    () =>
+      onHoverReset(() => {
+        pointerInside.current = false;
+        if (!keyboardFocused()) setOpen(false);
+      }),
+    [keyboardFocused],
+  );
   if (label == null || label === "") return children;
   return (
-    <Tooltip>
-      <TooltipTrigger asChild>{children}</TooltipTrigger>
+    <Tooltip
+      open={open}
+      onOpenChange={(next) => {
+        // A delayed Radix open may arrive after reset. Only a fresh hover or keyboard focus
+        // may show it; returning to some other control must not revive the old tooltip.
+        if (!next || (hoverAllowed() && pointerInside.current) || keyboardFocused()) setOpen(next);
+      }}
+    >
+      <TooltipTrigger
+        ref={trigger}
+        asChild
+        onPointerMove={(event) => {
+          if (event.pointerType !== "touch") pointerInside.current = hoverAllowed();
+        }}
+        onPointerLeave={() => {
+          pointerInside.current = false;
+        }}
+      >
+        {children}
+      </TooltipTrigger>
       <TooltipContent side={side} align={align}>
         {label}
         {shortcut ? <Shortcut keys={shortcut} className="-mr-1" /> : null}
