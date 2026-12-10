@@ -361,7 +361,7 @@ vi.mock("@/lib/bindings", async (importOriginal) => {
     openTree: vi.fn(),
     setTreeSort: vi.fn(async () => undefined),
     closeTree: vi.fn(async () => undefined),
-    // Photo search is not set up unless a test says otherwise.
+    // AI Search is not set up unless a test says otherwise.
     searchStatus: vi.fn(async () => searchData.status(false)),
     searchPhotos: vi.fn(async () => searchData.results(1, "beach")),
     searchNames: vi.fn(async () => ({ folders: [], files: [] })),
@@ -3355,7 +3355,7 @@ describe("videos in the grid", () => {
   });
 });
 
-describe("photo search (docs/interaction.md)", () => {
+describe("AI Search (docs/interaction.md)", () => {
   const beach = `${data.pictures}/beach.jpg`;
   const shot = `${data.screenshots}/shot.png`;
   const img10 = `${data.pictures}/IMG_10.jpg`;
@@ -3388,7 +3388,7 @@ describe("photo search (docs/interaction.md)", () => {
     await findHeading("Pictures");
     await user.keyboard("{Control>}f{/Control}");
 
-    const dialog = await screen.findByRole("dialog", { name: "Set up photo search" });
+    const dialog = await screen.findByRole("dialog", { name: "Set up AI Search" });
     // Pictures is offered and ticked; the open folder is Pictures, so it is not listed twice.
     const pictures = await within(dialog).findByRole("checkbox", {
       name: /\/home\/user\/Pictures/,
@@ -3412,7 +3412,7 @@ describe("photo search (docs/interaction.md)", () => {
     const user = renderApp();
     await findHeading("Pictures");
     await user.click(screen.getByRole("button", { name: "Find photos" }));
-    const dialog = await screen.findByRole("dialog", { name: "Set up photo search" });
+    const dialog = await screen.findByRole("dialog", { name: "Set up AI Search" });
     await within(dialog).findByRole("checkbox", { name: /Pictures/ });
 
     await user.click(within(dialog).getByRole("button", { name: /and set up/ }));
@@ -3709,7 +3709,9 @@ describe("photo search (docs/interaction.md)", () => {
     }));
     await openSearchView();
     expect(await screen.findByText("This folder isn't searchable yet")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Add this folder to search" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Add this folder to AI Search" }),
+    ).toBeInTheDocument();
   });
 
   it("says what is still being prepared instead of claiming nothing matches", async () => {
@@ -3724,7 +3726,7 @@ describe("photo search (docs/interaction.md)", () => {
     expect(screen.getByText(/120 photos are still being prepared/)).toBeInTheDocument();
   });
 
-  it("shows Photo search in Settings with its folders", async () => {
+  it("shows AI Search in Settings with its folders", async () => {
     const user = renderApp();
     await findHeading("Pictures");
     await user.keyboard("{Control>},{/Control}");

@@ -616,7 +616,7 @@ function PaletteBody({
                   <Cmdk.Group heading="Photos" className={groupClass}>
                     <Cmdk.Item value="setup" onSelect={select("setup")} className={itemClass}>
                       <Search aria-hidden="true" className={iconClass} />
-                      Set up photo search
+                      Set up AI Search
                       <OpenMark />
                     </Cmdk.Item>
                   </Cmdk.Group>

@@ -5,6 +5,11 @@ direction for identity, scope and background work decided on 2026-12-07 (§2.1).
 approved on 2026-12-07, task by task, starting with the T1 feasibility gate. T1 results:
 [t1-results.md](t1-results.md). T2 results: [t2-results.md](t2-results.md).
 
+Maintenance direction approved 2026-12-10: updates should be automatic, consent follows verified
+selected-folder moves, and disconnected drives are exempt from the 30-day missing-folder cleanup.
+See the [detailed maintenance plan](automatic-maintenance-plan.md) for scope amendments, conservative
+retention accounting, implementation tasks and gates. This is planning only; no AM task has started.
+
 Read in order:
 
 1. This document: the product, user journeys, and proposed interaction changes.

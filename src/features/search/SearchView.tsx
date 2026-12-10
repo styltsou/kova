@@ -177,7 +177,7 @@ export function SearchBar({ firstPath }: { firstPath: string | null }) {
     >
       <m.div
         role="search"
-        aria-label="Photo search"
+        aria-label="AI Search"
         aria-busy={searching}
         initial={{ opacity: 0, y: -6, filter: "blur(3px)" }}
         animate={{
@@ -325,7 +325,7 @@ function NotSearchable({ folder }: { folder: string | null }) {
         className="inline-flex h-6 items-center gap-1 rounded-md px-1.5 text-kova-accent-text transition-colors hover:bg-foreground/[0.07]"
       >
         <FolderPlus className="size-3" aria-hidden="true" />
-        Add this folder to search
+        Add this folder to AI Search
       </button>
     </span>
   );

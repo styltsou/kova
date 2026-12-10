@@ -71,7 +71,7 @@ impl SearchState {
     pub(crate) fn require(&self) -> Result<Arc<SearchService>, ApiError> {
         self.get().ok_or_else(|| {
             ApiError::from(CoreError::SearchUnavailable(
-                "Photo search could not start.".into(),
+                "AI Search could not start.".into(),
             ))
         })
     }

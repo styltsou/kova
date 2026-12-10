@@ -70,7 +70,7 @@ function percent(done: number, total: number): number {
   return total > 0 ? Math.round((done / total) * 100) : 0;
 }
 
-/** Settings → Photo search. */
+/** Settings → AI Search. */
 export function SearchSettings() {
   const statusQuery = useSearchStatus();
   const status = statusQuery.data;

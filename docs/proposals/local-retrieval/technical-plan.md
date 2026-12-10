@@ -6,6 +6,10 @@ Read the [UX/PRD](local-retrieval.md) and [system overview](system-overview.md) 
 This is an implementation starting point. Names below describe proposed domain concepts and API
 semantics; they are not existing Rust APIs, finalized SQL, or permission to add dependencies.
 
+The [automatic maintenance plan](automatic-maintenance-plan.md) (2026-12-10) refines root identity,
+consent following verified selected-folder moves, notification-driven updates, fallback scheduling,
+and protected 30-day cleanup. Its AM tasks are separate from T1–T9 and have not started.
+
 ## 1. Invariants
 
 1. Browsing, thumbnail/media protocols, edit/save, Trash and recovery work without a retrieval index.
@@ -129,9 +133,12 @@ move the catalog row and keep its content association without reading the file. 
 (inotify `IN_MOVED_FROM`/`IN_MOVED_TO` with a shared cookie) update the path directly while running.
 
 Same-volume native-ID matches are move candidates; unchanged bytes can retain their embedding. For a
-copy or cross-volume move, hashing the new location can discover an existing content vector. A move
-outside enabled roots cannot be followed without new permission. Missing or inaccessible roots stay
-retained and unavailable until reconnection/relinking; never delete all rows after a failed root stat.
+copy or cross-volume move, hashing the new location can discover an existing content vector. An
+individual file moved outside enabled roots cannot be followed without new permission. As approved
+2026-12-10, consent can follow a verified move of a selected root itself; see the
+[maintenance plan](automatic-maintenance-plan.md#5-verified-relocation-and-consent). Missing roots
+use its protected 30-day eligibility policy. Disconnected, inaccessible and identity-uncertain roots
+remain retained and unavailable; never delete all rows after a failed root stat.
 
 Metadata-equal observations use a fast path and can miss metadata-preserving edits. A thorough pass
 hashes all eligible files and updates actual content associations. Document this accuracy/cost tradeoff

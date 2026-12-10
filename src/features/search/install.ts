@@ -24,7 +24,7 @@ export async function installSearchModel(): Promise<boolean> {
     useInstallStore.getState().set({ progress: null, error: null });
     useToastStore.getState().show({
       kind: "info",
-      message: "Photo search is ready. Photos are prepared in the background.",
+      message: "AI Search is ready. Kova indexes your photos in the background.",
       actionLabel: "Search",
       action: () => void openSearch(),
     });

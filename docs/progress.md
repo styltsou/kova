@@ -33,6 +33,19 @@ collecting UI/UX issues from a hands-on review.
 - [ ] Windows/macOS: verify shared DOM exit and native focus handling. Add equivalent native
       pointer-exit routing if either webview drops DOM exits; the GTK bridge is Linux-only.
 
+## Automatic search maintenance plan (2026-12-10)
+
+- [x] Wrote the [detailed implementation plan](proposals/local-retrieval/automatic-maintenance-plan.md)
+      for automatic action/watcher updates, fallback checks, root identity/relocation, protected
+      retention, migrations, UI integration and native evidence (AM1–AM9).
+- Human decisions: consent follows verified selected-folder moves; disconnected drives must never
+  expire under the 30-day missing-folder cleanup. Manual checking is a recovery tool.
+- The plan proposes counting only verified eligible missing time, excluding disconnected, closed,
+  suspended and uncertain intervals; this can take longer than 30 calendar days. Engineering
+  defaults, native identity evidence and formats remain subject to the plan's review gates.
+- [ ] Review the plan, then explicitly authorize an AM task. No implementation started. Existing
+      search native-review and M4 gates remain in force.
+
 ## Settings redesign (2026-12-10, requested by the human)
 
 - [x] Settings is a wide dialog with a sidebar (General, Viewer, Videos, AI Search, Cloud accounts),

@@ -269,7 +269,7 @@ function folderGroup(folder: string, status: SearchStatus | undefined): CommandG
   if (status && !covered) {
     commands.push({
       id: "add-to-search",
-      label: "Add this folder to photo search",
+      label: "Add this folder to AI Search",
       icon: Search,
       run: () => void addToSearch(folder),
     });

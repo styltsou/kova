@@ -1215,3 +1215,27 @@ which removing and adding later, or the global pause, also handles).
 **Consequences:** A folder that was paused before resumes preparing after the update. Per-folder
 counts cost one more range count per searchable folder when status is read (cached when a folder's
 range is also a search prefix); status is read at most every 2 s during a pass.
+
+## 2026-12-10 — Automatic search maintenance; consent follows verified root moves
+
+**Decision:** Normal search maintenance should run automatically while Kova is open, using successful
+Kova actions, filesystem notifications and fallback reconciliation. Manual checking is a recovery
+tool. Consent follows a verified move of a selected searchable folder, including outside its previous
+path. This does not enable arbitrary individual files moved outside searchable folders. Derived data
+for missing selected folders may be reclaimed after a 30-day grace, but **disconnected drives are
+never eligible for that automatic expiry**. Unknown availability cannot prove deletion.
+
+**Context:** The human approved this direction and requested an implementation plan, with no code,
+on 2026-12-10. Currently an unavailable root retains its index indefinitely and its saved path does
+not automatically follow a move. Existing gallery watchers do not maintain all searchable folders.
+
+**Alternatives considered:** Expire every unavailable root after a calendar timeout (loses unplugged
+drive indexes); require manual checks for external changes (leaves routine maintenance to the user);
+follow matching names or search the whole computer (cannot safely establish identity or scope).
+
+**Consequences:** The [maintenance plan](proposals/local-retrieval/automatic-maintenance-plan.md)
+defines AM1–AM9, identity/source feasibility gates, preserving migrations, relocation replay,
+incremental updates and protected cleanup. It proposes conservative eligible-time accounting, so
+unknown time while closed or disconnected does not mature cleanup; exact engineering defaults and
+native evidence remain review-gated. These are approved product decisions and a planning artifact,
+not an implementation claim or authorization to begin AM tasks, T7, M4 or other-platform releases.

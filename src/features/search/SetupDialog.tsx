@@ -123,7 +123,7 @@ function SetupContent({ onDone }: { onDone: () => void }) {
   return (
     <DialogContent className="w-[min(92vw,30rem)]" closeLabel="Close">
       <header className="pt-3 pr-12 pl-4">
-        <DialogTitle>Set up photo search</DialogTitle>
+        <DialogTitle>Set up AI Search</DialogTitle>
         <DialogDescription className="mt-1 text-xs leading-5">
           Find photos by describing them, like “snowy mountains by a lake”. Search runs on this
           computer: your photos and searches are never uploaded.
@@ -248,7 +248,7 @@ function SetupContent({ onDone }: { onDone: () => void }) {
           {busy ? <Loader2 className="size-3.5 animate-spin" aria-hidden="true" /> : null}
           {needsModel && !installing
             ? `Download ${model ? formatBytes(remaining) : ""} and set up`
-            : "Set up search"}
+            : "Set up AI Search"}
         </button>
       </footer>
     </DialogContent>

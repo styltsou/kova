@@ -138,7 +138,7 @@ They only move grid *focus* to the photo being shown, so closing returns to that
 | Ctrl+2 | Toggle Layout: Grid / Masonry |
 | Ctrl+, | Open Settings (also **Settings…** in the main menu); Escape closes it |
 | Ctrl+K / Ctrl+P | Command palette (see Command palette) |
-| Ctrl+F | Find photos: opens the search field over the current folder, or its setup when search is not set up; with the field open it closes it (see Photo search) |
+| Ctrl+F | Find photos: opens the search field over the current folder, or its setup when search is not set up; with the field open it closes it (see AI Search) |
 | Ctrl+O, Ctrl+B | Open folder, toggle sidebar |
 | Ctrl+/ | Show the keyboard shortcuts (also **Keyboard shortcuts** in the main menu and the palette's Actions) |
 
@@ -156,9 +156,9 @@ re-register as the listing changes and their order is not stable.
   entrance zoom and fade other dialogs use, because it is reached from the keyboard and opened
   repeatedly (decided 2026-12-09).
 
-## Photo search
+## AI Search
 
-Decided 2026-12-07 (T6, `docs/proposals/local-retrieval/`); reworked 2026-12-08 after the T6
+Called photo search until 2026-12-10. Decided 2026-12-07 (T6, `docs/proposals/local-retrieval/`); reworked 2026-12-08 after the T6
 review. Folder search is a field over the grid, not a view of its own and not a third view mode.
 Searching everything (global search) will get its own design later.
 
@@ -180,7 +180,7 @@ Searching everything (global search) will get its own design later.
   are never shown.
 - **Scope** is always the folder the field was opened over and its subfolders. There is no scope
   switch. A folder no searchable folder covers says so beside the field ("This folder isn't
-  searchable yet") with **Add this folder to search**, and its grid stays.
+  searchable yet") with **Add this folder to AI Search**, and its grid stays.
 - **Results** replace the folder's grid in place, in the palette's order: subfolders whose name
   matches, as folder cards; then photos whose names match strongly (the whole name, its start, or a
   word in it), photos close in meaning, and names that contain the text anywhere else; each photo
@@ -215,8 +215,9 @@ Searching everything (global search) will get its own design later.
   licence and attribution; the folders to search (Pictures and the open folder, each with its
   full path; the open folder is not pre-ticked when it is Home or a filesystem root, and not
   listed when Pictures covers it; **Add another folder…**). Nothing is read until **Download …
-  and set up** / **Set up search**; **Not now** changes nothing. The download then runs in the
-  background (title bar activity, Settings), and a toast says when search is ready.
+  and set up** / **Set up AI Search** (the dialog is titled **Set up AI Search**); **Not now**
+  changes nothing. The download then runs in the background (title bar activity, Settings), and a
+  toast says "AI Search is ready. Kova indexes your photos in the background."
 - **Background work** shows only in the title bar's activity spinner and its tooltip
   ("Downloading the search model: 120 MB of 393 MB", "Preparing photos for search: 1,200 of 3,000").
 
@@ -253,7 +254,7 @@ search.
   the model's own close-match floor), then names that contain the text anywhere else. A photo is
   listed once. When none of these turn up, the four best meaning results show as **Loose matches**.
   Name search covers the searchable folders only, and not videos yet (the search catalog skips
-  them). The floor is provisional until calibrated on real libraries. Before photo search is set
+  them). The floor is provisional until calibrated on real libraries. Before AI Search is set
   up, one row offers to set it up.
 - **Keys:** Up and Down keep the column. Left and Right step through the grid while the text
   cursor is at the end of the field; Left on the first item moves the cursor. Enter opens a
@@ -272,7 +273,7 @@ search.
   of folders only gets just Move to Trash, and a mixed one gets rotate and Move to Trash), the current folder, navigation, and view
   settings. In the viewer only the photo's actions, appearance and Settings. Some commands appear
   only once something is typed (rename folder, zoom, videos). Actions that open a list or a
-  dialog (Sort by, Change theme, rename, new folder, open folder, photo search setup) have no "…"
+  dialog (Sort by, Change theme, rename, new folder, open folder, AI Search setup) have no "…"
   in their name; while highlighted they show a filled chevron button on the right, in place of any
   key chips. **Change theme** is also found by typing light, dark or system.
 - **Pickers** (decided 2026-12-09, after Claude's own palette): **Sort by** and **Change theme**
@@ -362,7 +363,7 @@ hides folders with no supported photos or videos anywhere in their tree, all the
 descendant. A tree containing only empty subfolders or unrelated files is empty too. Any photo or
 video below it keeps it visible. Unknown or unreadable folders
 stay visible until a successful recursive check confirms they are empty. Hidden cards leave the selection
-and keyboard order. Flat view and photo search have no folder cards, so their results are unchanged.
+and keyboard order. Flat view and AI Search have no folder cards, so their results are unchanged.
 Checking emptiness runs in Rust independently of the card's 256-folder preview limit, follows the
 Flat view skip rules, excluding hidden entries, and stops when it finds media. Checks run
 two at a time, with safety budgets of 50,000 folders, 1,000,000 entries and five seconds per tree;
@@ -651,7 +652,7 @@ is not verified to cover native pinch on those platforms.
 - **Viewer**: **Viewer background**, Plain (default) / Blurred photo (see Viewer).
 - **Videos**: **Show videos** (default on; off hides videos in both views) and **Play videos on
   hover** (default on).
-- **AI Search** (the photo search of `docs/proposals/local-retrieval/`): before setup, a short
+- **AI Search** (see AI Search above, `docs/proposals/local-retrieval/`): before setup, a short
   explanation and **Set up AI Search…**. After it, two cards:
   - **Search model**: its size and state; Download / Resume download / Cancel / **Remove model…**,
     which asks once and says photos and folder choices are kept. A download shows a progress bar.
@@ -1025,7 +1026,7 @@ Dragging a folder or photo from outside onto the window opens it (see Opening fr
 
 - `src/App.test.tsx` → `describe("selection contract (docs/interaction.md)")` and the `viewer`
   and `application shell` blocks.
-- `src/App.test.tsx` → `describe("photo search (docs/interaction.md)")`: entry and setup, the
+- `src/App.test.tsx` → `describe("AI Search (docs/interaction.md)")`: entry and setup, the
   grid staying under an empty field, closing on blur and by the button, results in place with
   Relevance, clearing back to the folder, Enter only, latest request wins, Escape order and
   restored selection, viewer order, Trash from
