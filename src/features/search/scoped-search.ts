@@ -178,13 +178,13 @@ export interface Ranked {
 
 /**
  * The line under "No results available". While photos are still being prepared, that a later
- * search may find more; otherwise an invitation to describe the photo, since a few descriptive
- * words match far better than one word (measured 2026-12-10, see docs/decisions.md).
+ * search may find more; otherwise the two ways to search again: a file name, or a description in
+ * a few words, which matches far better than one word (measured 2026-12-10, see docs/decisions.md).
  */
 export function noResultsNote(waiting: number): string {
   return waiting > 0
     ? `${formatCount(waiting, "photo")} ${waiting === 1 ? "is" : "are"} still being prepared, so a later search may find more.`
-    : "Try describing the photo in a few words, like “a dog on a beach”.";
+    : "Try part of a file name, or describe the photo in a few words.";
 }
 
 /**

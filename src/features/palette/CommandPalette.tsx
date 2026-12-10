@@ -30,12 +30,8 @@ import { THUMBNAIL_RETRY_DELAYS_MS } from "@/features/grid/ImageTile";
 import type { GalleryItem } from "@/features/grid/items";
 import { commandGroups, type Command, type CommandGroup } from "@/features/palette/commands";
 import { usePaletteStore } from "@/features/palette/palette-store";
-import {
-  noResultsNote,
-  rankAnswer,
-  useSearch,
-  type Ranked,
-} from "@/features/search/scoped-search";
+import { rankAnswer, useSearch, type Ranked } from "@/features/search/scoped-search";
+import { SearchEmptyState } from "@/features/search/SearchEmptyState";
 import { useSearchStore } from "@/features/search/search-store";
 import { isSearchReady, useSearchStatus } from "@/features/search/use-search-status";
 import { basename, formatCount, parentPath } from "@/lib/format";
@@ -676,17 +672,17 @@ function PaletteBody({
                   </div>
                 ))}
 
-                {nothing ? (
-                  <div className="px-3 py-10 text-center text-muted-foreground">
-                    <p className="text-[14px]">
-                      {mode === "search" ? "No results available." : "Nothing found."}
-                    </p>
-                    {mode === "search" && typed ? (
-                      <p className="mt-1 text-xs leading-5">
-                        {noResultsNote(answer?.photos?.coverage.waiting ?? 0)}
-                      </p>
-                    ) : null}
-                  </div>
+                {nothing && mode === "search" && typed ? (
+                  // The same empty state as the folder search (2026-12-10).
+                  <SearchEmptyState
+                    waiting={answer?.photos?.coverage.waiting ?? 0}
+                    titleAs="p"
+                    className="px-3 pt-9 pb-10"
+                  />
+                ) : nothing ? (
+                  <p className="px-3 py-10 text-center text-[14px] text-muted-foreground">
+                    {mode === "search" ? "No results available." : "Nothing found."}
+                  </p>
                 ) : null}
               </Cmdk.List>
             </div>

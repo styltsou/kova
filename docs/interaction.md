@@ -168,8 +168,13 @@ Searching everything (global search) will get its own design later.
   open. There is no menu entry. Ignored while the viewer, Settings or the setup dialog is open.
 - **The field** appears at the top left of the content area, above the grid: a search icon and a
   line of text, not a boxed input (no border or background; placeholder "Search <folder>"). Beside
-  it, in small muted text: the result count, coverage notes, **Refresh results** when newer
-  results may exist, and errors. A clear button and a spinner sit at the field's end.
+  it, in small muted text: the result count (none when nothing turned up, decided 2026-12-10: the
+  empty state says so), coverage notes, **Refresh results** when newer results may exist, and
+  errors. A clear button and a spinner sit at the field's end. Each end lines up with the title bar
+  (2026-12-10): the search icon centres under the main menu button, and the 32px clear slot sits
+  4px from the right edge, under the window's Close button. The row is 42px (10px above a 32px
+  field, decided 2026-12-10), so the text sits 20px under the title bar's rule and 20px above the
+  first tiles.
 - **The grid stays.** Opening the field changes nothing below it: the folder's tiles, selection,
   scroll and sort stay as they were while the field is empty or a search is running.
 - **Searching** (decided 2026-12-09): the same search as the command palette's Search tab, scoped
@@ -186,15 +191,21 @@ Searching everything (global search) will get its own design later.
   word in it), photos close in meaning, and names that contain the text anywhere else; each photo
   once, captioned with its folder's name like All photos without grouping. Photos below the
   model's close-match floor never show (decided 2026-12-10): when nothing reaches it, the grid area
-  says "No results available" and invites a better description. Sort gives way to a
+  shows the empty state below. Sort gives way to a
   static **Relevance** label while results show (results are ranked, not sorted). Results are a
   snapshot: indexing never reshuffles them. **Refresh results** (or F5) runs the query again when
   indexing has progressed or files changed.
 - **Coverage:** beside the field, it says when only part of the folder is searchable, how many
   photos are still being prepared, which folders are unavailable, and how many photos could not
-  be prepared. With no results the grid area says "No results available" and, while photos are
-  still being prepared, that a later search may find more; otherwise "Try describing the photo in
-  a few words, like “a dog on a beach”." It never says no photo matches.
+  be prepared. It never says no photo matches.
+- **Empty state** (decided 2026-12-10): with no results the grid area shows, centred, "No results
+  available" (16px) and one line (14px): "Try part of a file name, or describe the photo in a few
+  words.", or, while photos are still being prepared, that a later search may find more. Under
+  them, a still of the two ways search finds a photo: two small cards, one searching a file name
+  ("IMG_2034") and showing that file, one describing a scene ("sunset over the sea") and showing
+  three photos of it. The photos are gray art in the theme's own tones, and the still is
+  decorative (hidden from screen readers). The palette's Search tab shows the same empty state
+  (title, line and still) when a typed search finds nothing.
 - **Selection and opening** follow the grid contract unchanged. Results have their own selection;
   when they first replace the grid, the folder's selection and focus are kept aside, and they come
   back with its scroll when the results are cleared. The viewer steps through results in result
@@ -255,7 +266,8 @@ search.
   at once, no model needed), photos close in meaning (after a 300 ms pause, only those that reach
   the model's own close-match floor), then names that contain the text anywhere else. A photo is
   listed once. Photos below the floor never show (decided 2026-12-10; Loose matches removed): when
-  nothing turns up, "No results available." with the same line as the folder search beneath it.
+  nothing turns up, the folder search's empty state: "No results available", its line, and the
+  still of both ways to search (decided 2026-12-10).
   Name search covers the searchable folders only, and not videos yet (the search catalog skips
   them). The floor (0.08 for SigLIP 2) was first measured on a real library on 2026-12-10.
   Before AI Search is set up, one row offers to set it up.

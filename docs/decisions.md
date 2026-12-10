@@ -1246,9 +1246,8 @@ not an implementation claim or authorization to begin AM tasks, T7, M4 or other-
 **Decision:** Approved by the human. Search never shows photos below the model's close-match floor.
 The Loose matches fallback (the nearest meaning results, 24 in the folder search and 4 in the
 palette, when nothing else turned up) is removed. When nothing turns up, both say "No results
-available" and, unless photos are still being prepared, "Try describing the photo in a few words,
-like “a dog on a beach”." SigLIP 2's floor stays at 0.08, and no caption template is added to
-queries.
+available" and invite a better query (wording revised the same day: see "Search empty state"
+below). SigLIP 2's floor stays at 0.08, and no caption template is added to queries.
 
 **Context:** A folder search for "smoking" showed 23 loose matches in a folder of about 23 photos:
 the whole folder, sorted, of which one photo was relevant. Scores measured with `search-dev` on a
@@ -1280,3 +1279,41 @@ the line under "No results available" says how to search better, as the PRD asks
 refinement when results are weak"). The floor is measured on one small library and should be
 checked again on a larger one, and per model when a second model is added. Rust still returns
 hits below the floor with `close: false`; the frontend leaves them out.
+
+## 2026-12-10 — Search empty state: a still of both ways to search; no count at zero
+
+**Decision:** Requested by the human after using it. When the folder search finds nothing, the grid
+area shows "No results available" (16px) and a line naming both ways to search (14px): "Try part of
+a file name, or describe the photo in a few words." Under them (text first, at the human's request
+the same day), a still: two small cards, one typing a file name ("IMG_2034") and showing that file,
+one describing a scene ("sunset over the sea") and showing three photos of it. The field shows no count when nothing turned up ("0 matches" repeated the empty
+state); its live region says "No results for <query>". The clear button moves to a 32px slot 4px
+from the right edge, so it centres under the window's Close button as the search icon already
+centres under the main menu button. The row shrinks from 52px to 42px and the field from 36px to
+32px: measured in the preview, the text went from 24px under the title bar's rule and 26px above
+the first tiles to 20px and 20px. Matching the side inset exactly (the icon centred 22px below the
+rule, a 44px row) was considered and rejected: the text would sit 16px under the rule and 26px
+above the results, reading as part of the title bar. The field must fit the row's 32px: at 36px
+it overhung the clipped row, and focusing it scrolled the row up 2px.
+
+**Context:** The earlier line spoke only of describing a photo, though search also finds file
+names. The human asked for the still with the stageshow skill: in the app, still (not animated).
+The still is not gallery data (AGENTS.md: everything shown is read from the filesystem): its only
+words are two example queries and one file name, the photos are gray shapes in the theme's own
+tones (a sun over the sea, a sun over two ridges), and it is hidden from screen readers. The
+description example changed from "a dog on a beach" to "sunset over the sea" so the gray art can
+show what it says.
+
+**Alternatives considered:** The stageshow kit itself (its `Stage`, parts and `--ss-*` tokens):
+not copied in, because a second token system goes against keeping tokens in `theme.css`; the still
+follows the skill's framing and restraint rules with Kova's tokens, Tailwind and lucide icons. An
+animated version (typing the two queries once): declined by the human. A mockup to review first:
+declined in favour of building it in the app.
+
+**Consequences:** `SearchEmptyState` (`src/features/search/SearchEmptyState.tsx`) draws it; the
+art's tones are CSS variables with `dark:` overrides, so both themes keep a photo's light (sky mid,
+sun brightest, water and land darker). Checked in a browser preview of the app with mocked
+commands at 780, 900 (sidebar open) and 1260 wide, light and dark; not yet in the native window.
+The palette's Search tab uses the same component when a typed search finds nothing (asked by the
+human the same day; it had kept the older, smaller muted lines), with its title as a paragraph,
+since the palette's list is a listbox.

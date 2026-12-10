@@ -3722,8 +3722,12 @@ describe("AI Search (docs/interaction.md)", () => {
     const { user, field } = await openSearchView();
     await user.type(field, "smoking{Enter}");
     expect(await screen.findByText("No results available")).toBeInTheDocument();
-    expect(screen.getByText(/Try describing the photo in a few words/)).toBeInTheDocument();
-    expect(screen.getByText("0 matches")).toBeInTheDocument();
+    expect(screen.getByText(/Try part of a file name, or describe the photo/)).toBeInTheDocument();
+    // No count beside the field: the empty state already says nothing turned up.
+    expect(screen.queryByText("0 matches")).toBeNull();
+    expect(
+      within(screen.getByRole("search", { name: "AI Search" })).getByRole("status"),
+    ).toHaveTextContent("No results for smoking");
     expect(screen.queryByText(/loose match/)).toBeNull();
   });
 
@@ -3986,8 +3990,12 @@ describe("command palette (docs/interaction.md)", () => {
     });
     const { user, dialog } = await openPalette();
     await user.keyboard("zzzz");
-    expect(await within(dialog).findByText("No results available.")).toBeInTheDocument();
-    expect(within(dialog).getByText(/Try describing the photo in a few words/)).toBeInTheDocument();
+    // The same empty state as the folder search: its title, its line and the still.
+    expect(await within(dialog).findByText("No results available")).toBeInTheDocument();
+    expect(within(dialog).getByText("sunset over the sea")).toBeInTheDocument();
+    expect(
+      within(dialog).getByText(/Try part of a file name, or describe the photo/),
+    ).toBeInTheDocument();
     expect(within(dialog).queryByRole("option", { name: "beach.jpg" })).toBeNull();
     expect(within(dialog).queryByText(/Loose matches/)).toBeNull();
   });

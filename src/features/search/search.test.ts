@@ -90,9 +90,11 @@ describe("search wording", () => {
     expect(searchMatches(answer(far), true)).toEqual([]);
   });
 
-  it("invites a better description when nothing was found, unless photos are still waiting", () => {
-    expect(noResultsNote(0)).toBe("Try describing the photo in a few words, like “a dog on a beach”.");
-    expect(noResultsNote(1)).toBe("1 photo is still being prepared, so a later search may find more.");
+  it("names both ways to search again when nothing was found, unless photos are still waiting", () => {
+    expect(noResultsNote(0)).toBe("Try part of a file name, or describe the photo in a few words.");
+    expect(noResultsNote(1)).toBe(
+      "1 photo is still being prepared, so a later search may find more.",
+    );
     expect(noResultsNote(120)).toBe(
       "120 photos are still being prepared, so a later search may find more.",
     );

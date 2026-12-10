@@ -7,7 +7,8 @@ import { GalleryView } from "@/features/grid/GalleryView";
 import type { GalleryItem } from "@/features/grid/items";
 import { GRID_PADDING } from "@/features/grid/layout";
 import type { MetadataMap } from "@/hooks/use-metadata";
-import { noResultsNote, rankAnswer, type SearchAnswer } from "@/features/search/scoped-search";
+import { rankAnswer, type SearchAnswer } from "@/features/search/scoped-search";
+import { SearchEmptyState } from "@/features/search/SearchEmptyState";
 import { resultsShown, useSearchStore } from "@/features/search/search-store";
 import { refreshSearchStatus, useSearchStatus } from "@/features/search/use-search-status";
 import { useToastStore } from "@/features/trash/toast-store";
@@ -67,6 +68,9 @@ export function coverageNotes(coverage: Coverage): string[] {
   }
   return notes;
 }
+
+/** Clear's inset from the right edge: the title bar's own (`pr-1`), so it sits under Close. */
+const CLEAR_INSET = 4;
 
 /** The field opening, and closing (quicker: the system answering, not the user deciding). */
 // Ctrl+F is a keyboard action used often, so both stay short (decided 2026-12-09).
@@ -150,11 +154,13 @@ export function SearchBar({ firstPath }: { firstPath: string | null }) {
   };
 
   const count = useMemo(() => searchMatches(answer, showVideos).length, [answer, showVideos]);
-  const summary = !shown
-    ? null
-    : count >= SEARCH_MAX_RESULTS
-      ? `Top ${SEARCH_MAX_RESULTS} matches`
-      : formatCount(count, "match", "matches");
+  // Nothing found has no count: the empty state in the grid's place says so.
+  const summary =
+    !shown || count === 0
+      ? null
+      : count >= SEARCH_MAX_RESULTS
+        ? `Top ${SEARCH_MAX_RESULTS} matches`
+        : formatCount(count, "match", "matches");
   const notes = shown && answer?.photos ? coverageNotes(answer.photos.coverage) : [];
 
   return (
@@ -192,8 +198,14 @@ export function SearchBar({ firstPath }: { firstPath: string | null }) {
             opacity: { duration: EXIT_S - 0.03, ease: EASE_OUT },
           },
         }}
-        className="flex h-[52px] items-center gap-3 pt-3.5 pb-1.5"
-        style={{ paddingInline: GRID_PADDING + 2 }}
+        className="flex h-[42px] items-center gap-3 pt-2.5"
+        // Each end lines up with the title bar above it: the lens centres under the main menu
+        // button, and Clear (a 32px slot, 4px in) centres under the window's Close button.
+        // The text sits 20px under the title bar's rule and 20px above the first tiles (the
+        // grid's own 10px padding below the row), so it reads with its results. The input is
+        // exactly the 32px left under the padding: taller, it would overhang the clipped row and
+        // focusing it would scroll the row up.
+        style={{ paddingLeft: GRID_PADDING + 2, paddingRight: CLEAR_INSET }}
       >
         {/* The icon takes the text's colour: the placeholder's while empty, the text's once typed.
             It sits 1.5px low: the lens centres above the lowercase letters otherwise (measured
@@ -219,7 +231,7 @@ export function SearchBar({ firstPath }: { firstPath: string | null }) {
           enterKeyHint="search"
           spellCheck={false}
           className={cn(
-            "h-9 min-w-0 flex-1 bg-transparent text-[17px] font-medium tracking-[-0.01em] text-foreground outline-none",
+            "h-8 min-w-0 flex-1 bg-transparent text-[17px] font-medium tracking-[-0.01em] text-foreground outline-none",
             "placeholder:font-normal placeholder:text-muted-foreground/80",
             "[&::-webkit-search-cancel-button]:hidden",
           )}
@@ -249,7 +261,7 @@ export function SearchBar({ firstPath }: { firstPath: string | null }) {
         </div>
 
         {/* The far right: a spinner while searching, else Clear once there is text. */}
-        <span className="relative flex size-7 shrink-0 items-center justify-center">
+        <span className="relative flex size-8 shrink-0 items-center justify-center">
           <AnimatePresence initial={false}>
             {searching ? (
               <m.span
@@ -273,7 +285,7 @@ export function SearchBar({ firstPath }: { firstPath: string | null }) {
                       setDraft("");
                       inputRef.current?.focus();
                     }}
-                    className="inline-flex size-7 items-center justify-center rounded-full text-muted-foreground transition-[background-color,color,transform] duration-150 ease-out hover:bg-foreground/[0.08] hover:text-foreground active:scale-[0.94] [&_svg]:size-[18px]"
+                    className="inline-flex size-8 items-center justify-center rounded-full text-muted-foreground transition-[background-color,color,transform] duration-150 ease-out hover:bg-foreground/[0.08] hover:text-foreground active:scale-[0.94] [&_svg]:size-[18px]"
                   >
                     <X />
                   </button>
@@ -284,7 +296,7 @@ export function SearchBar({ firstPath }: { firstPath: string | null }) {
         </span>
 
         <span className="sr-only" role="status">
-          {!searching && shown && answer ? `${summary ?? ""} for ${answer.query}` : ""}
+          {!searching && shown && answer ? `${summary ?? "No results"} for ${answer.query}` : ""}
         </span>
       </m.div>
     </m.div>
@@ -344,12 +356,10 @@ export function SearchResultsView({
 
   if (items.length === 0) {
     return (
-      <div className="flex flex-1 flex-col items-center justify-center px-6 pb-16 text-center">
-        <h2 className="text-sm font-medium">No results available</h2>
-        <p className="mt-1 max-w-sm text-xs leading-5 text-muted-foreground">
-          {noResultsNote(answer.photos?.coverage.waiting ?? 0)}
-        </p>
-      </div>
+      <SearchEmptyState
+        waiting={answer.photos?.coverage.waiting ?? 0}
+        className="flex-1 justify-center px-6 pb-16"
+      />
     );
   }
 

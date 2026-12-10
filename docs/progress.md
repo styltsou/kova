@@ -78,7 +78,12 @@ query run the human scores); step 3 sets it.
       frontend tests cover grading, scope, stale files, the floor and grouping.
 - [x] Loose matches removed from the palette and the folder search (2026-12-10): nothing below the
       floor is shown; "No results available" invites a better description instead.
-- [ ] Native Linux: check the no-results wording in the palette and the folder search.
+- [x] Folder search empty state: "No results available" and a line naming both ways to search,
+      then a still of both (file name, description); no "0 matches"; Clear centred under Close
+      (2026-12-10, `docs/decisions.md`). Checked in a browser preview, light and dark.
+- [x] The palette's Search tab shows the same empty state when a typed search finds nothing.
+- [ ] Native Linux: check the empty state in the folder search and the palette, and the search
+      row's alignment with the title bar.
 - [ ] Videos by name: the search catalog skips videos, so adding them needs a catalog change.
 - [ ] Folders without photos of their own anywhere below are not found by name.
 - [ ] Native Linux: check speed of name search on a large library and the grouping by eye.
