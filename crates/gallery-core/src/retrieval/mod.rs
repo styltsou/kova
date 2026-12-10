@@ -7,6 +7,7 @@
 //! decisions this follows.
 
 pub mod catalog;
+pub mod choice;
 pub mod embed;
 pub mod folders;
 pub mod identify;
@@ -22,6 +23,8 @@ pub mod vector;
 pub mod walk;
 
 #[cfg(test)]
+mod switch_tests;
+#[cfg(test)]
 mod t4_tests;
 #[cfg(test)]
 mod t5_tests;
@@ -29,10 +32,11 @@ mod t5_tests;
 mod tests;
 
 pub use catalog::{Catalog, Counts, EmbeddingWork, Identified, Observation, WorkItem};
+pub use choice::ModelChoice;
 pub use embed::{Embedder, EmbedderLoader, Prepared};
 pub use folders::{AddOutcome, SearchFolder, SearchFolders};
 pub use identify::{HashOutcome, IdentifyReport, hash_file, identify_pending};
-pub use index::{Control, ForegroundGate, PassProgress, PassReport, Stage, run_pass};
+pub use index::{Control, ForegroundGate, PassHost, PassProgress, PassReport, Stage, run_pass};
 pub use install::{Fetcher, InstallState, Phase, Progress, Response};
 pub use models::{MODELS, ModelSpec};
 pub use names::{NameHit, NameMatch, NameResults};
@@ -40,5 +44,5 @@ pub use reconcile::{
     FolderCheck, ReconcileReport, check_folders, prune_unlisted, reconcile_root, refresh_paths,
 };
 pub use search::{Coverage, CoverageKind, FolderCoverage, FolderState, Hit, Scope, Snapshot};
-pub use service::{Runtime, SearchService, ServiceConfig, Status};
+pub use service::{ModelProgress, Runtime, SearchService, ServiceConfig, Status, UseOutcome};
 pub use walk::{Limits, Walk, walk};

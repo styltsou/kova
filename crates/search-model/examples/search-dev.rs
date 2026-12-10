@@ -12,8 +12,9 @@
 //!
 //! `install` takes `--from <folder>` to install from local files laid out like the repository
 //! instead of downloading. `KOVA_SEARCH_HOME=<folder>` keeps the catalog, folder list and model
-//! there instead of the app's own locations. Prints counts only, never photo paths (`search` prints
-//! the file names of its top results).
+//! there instead of the app's own locations. `KOVA_SEARCH_MODEL=<id>` picks the model from Kova's
+//! catalog (default: SigLIP 2 Base). Prints counts only, never photo paths (`search` prints the
+//! file names of its top results).
 
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
@@ -22,25 +23,26 @@ use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 use std::time::{Duration, Instant};
 
-use gallery_core::retrieval::models::SIGLIP2_BASE;
+use gallery_core::retrieval::ModelSpec;
+use gallery_core::retrieval::models::{EMBEDDINGGEMMA2, MODELS, SIGLIP2_BASE};
 use gallery_core::retrieval::{
     Catalog, Fetcher, Response, SearchFolders, SearchService, ServiceConfig, install,
 };
 use gallery_core::{CoreError, CoreResult};
 use search_model::{HttpsFetcher, Loader};
 
-struct LocalFetcher(PathBuf);
+struct LocalFetcher(&'static ModelSpec, PathBuf);
 
 impl Fetcher for LocalFetcher {
     fn get(&self, url: &str, offset: u64) -> CoreResult<Response> {
         let prefix = format!(
             "https://huggingface.co/{}/resolve/{}/",
-            SIGLIP2_BASE.repository, SIGLIP2_BASE.revision
+            self.0.repository, self.0.revision
         );
         let relative = url
             .strip_prefix(&prefix)
             .ok_or_else(|| CoreError::Internal("unexpected URL".into()))?;
-        let mut file = File::open(self.0.join(relative))?;
+        let mut file = File::open(self.1.join(relative))?;
         let length = file.metadata()?.len() - offset;
         file.seek(SeekFrom::Start(offset))?;
         Ok(Response {
@@ -51,9 +53,22 @@ impl Fetcher for LocalFetcher {
     }
 }
 
+/// The model named by `KOVA_SEARCH_MODEL`, or SigLIP 2 Base.
+fn chosen_model() -> CoreResult<&'static ModelSpec> {
+    let Ok(id) = std::env::var("KOVA_SEARCH_MODEL") else {
+        return Ok(&SIGLIP2_BASE);
+    };
+    MODELS
+        .iter()
+        .chain([&EMBEDDINGGEMMA2])
+        .find(|m| m.id == id)
+        .ok_or_else(|| CoreError::Internal(format!("no model {id}")))
+}
+
 fn main() -> CoreResult<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let mut config = ServiceConfig::standard(&SIGLIP2_BASE)?;
+    let spec = chosen_model()?;
+    let mut config = ServiceConfig::standard(spec)?;
     // Keep everything (catalog, folder list, model) under one folder instead of the app's.
     if let Some(home) = std::env::var_os("KOVA_SEARCH_HOME").map(PathBuf::from) {
         config.catalog = home.join("search.sqlite3");
@@ -63,10 +78,13 @@ fn main() -> CoreResult<()> {
     match args.first().map(String::as_str) {
         Some("install") => {
             let fetcher: Arc<dyn Fetcher> = match args.get(1).map(String::as_str) {
-                Some("--from") => Arc::new(LocalFetcher(PathBuf::from(
-                    args.get(2)
-                        .ok_or_else(|| CoreError::Internal("--from <folder>".into()))?,
-                ))),
+                Some("--from") => Arc::new(LocalFetcher(
+                    spec,
+                    PathBuf::from(
+                        args.get(2)
+                            .ok_or_else(|| CoreError::Internal("--from <folder>".into()))?,
+                    ),
+                )),
                 _ => Arc::new(HttpsFetcher::default()),
             };
             let service = SearchService::start(config, Arc::new(Loader), |_| {})?;
@@ -203,13 +221,13 @@ fn main() -> CoreResult<()> {
             service.shutdown();
         }
         Some("status") => {
-            println!("model: {:?}", install::state(&config.models, &SIGLIP2_BASE));
+            println!("model: {:?}", install::state(&config.models, spec));
             for folder in SearchFolders::load(&config.folders)?.list() {
                 println!("folder: {}", folder.path.display());
             }
             let catalog = Catalog::open(&config.catalog)?;
             println!("{:?}", catalog.counts()?);
-            let profile = catalog.profile(SIGLIP2_BASE.profile_key, SIGLIP2_BASE.dims)?;
+            let profile = catalog.profile(spec.profile_key, spec.dims)?;
             let (done, failed, total) = catalog.embedding_progress(profile)?;
             println!("vectors: {done} ready, {failed} unusable, of {total} photos");
         }

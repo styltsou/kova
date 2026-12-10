@@ -10,7 +10,7 @@
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use rusqlite::{Connection, OptionalExtension, Transaction, params};
+use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, params};
 
 use super::pathkey;
 use super::vector;
@@ -228,25 +228,36 @@ impl Catalog {
 
     fn init(conn: Connection) -> CoreResult<Self> {
         conn.execute_batch(
-            "PRAGMA journal_mode = WAL;
-             PRAGMA synchronous = NORMAL;
-             PRAGMA busy_timeout = 5000;",
+            // The busy timeout first: switching to WAL needs a moment of exclusive access, and
+            // without the timeout a connection opened while another writes fails at once.
+            "PRAGMA busy_timeout = 5000;
+             PRAGMA journal_mode = WAL;
+             PRAGMA synchronous = NORMAL;",
         )
         .map_err(db_error)?;
-        let version: i64 = conn
-            .query_row("PRAGMA user_version", [], |row| row.get(0))
-            .map_err(db_error)?;
-        if version != SCHEMA_VERSION {
-            let drops: String = TABLES
-                .iter()
-                .map(|t| format!("DROP TABLE IF EXISTS {t};"))
-                .collect();
-            conn.execute_batch(&format!(
-                "BEGIN; {drops} PRAGMA user_version = {SCHEMA_VERSION}; COMMIT;"
-            ))
-            .map_err(db_error)?;
+        let version = |conn: &Connection| -> CoreResult<i64> {
+            conn.query_row("PRAGMA user_version", [], |row| row.get(0))
+                .map_err(db_error)
+        };
+        // An up-to-date catalog is opened without writing, so readers never contend with the
+        // indexer. Otherwise check again and rebuild inside one write transaction taken up
+        // front: two connections opening a fresh catalog at once must not both see the old
+        // version, and the second must not drop tables the first has already filled.
+        if version(&conn)? != SCHEMA_VERSION {
+            let tx = Transaction::new_unchecked(&conn, TransactionBehavior::Immediate)
+                .map_err(db_error)?;
+            if version(&tx)? != SCHEMA_VERSION {
+                let drops: String = TABLES
+                    .iter()
+                    .map(|t| format!("DROP TABLE IF EXISTS {t};"))
+                    .collect();
+                tx.execute_batch(&format!(
+                    "{drops} {SCHEMA} PRAGMA user_version = {SCHEMA_VERSION};"
+                ))
+                .map_err(db_error)?;
+            }
+            tx.commit().map_err(db_error)?;
         }
-        conn.execute_batch(SCHEMA).map_err(db_error)?;
         Ok(Self { conn })
     }
 
@@ -491,6 +502,30 @@ impl Catalog {
             )
             .map_err(db_error)?;
         Ok(())
+    }
+
+    /// The id of an existing profile, without creating it. Searches and status use this, so a
+    /// reader racing a model switch can never bring a removed profile back.
+    pub fn find_profile(&self, key: &str) -> CoreResult<Option<i64>> {
+        self.conn
+            .query_row("SELECT id FROM profile WHERE key = ?1", params![key], |r| {
+                r.get(0)
+            })
+            .optional()
+            .map_err(db_error)
+    }
+
+    /// How many vectors the profile `key` has; 0 when it does not exist.
+    pub fn vector_count(&self, key: &str) -> CoreResult<u64> {
+        self.conn
+            .query_row(
+                "SELECT COUNT(*) FROM embedding
+                 WHERE profile_id = (SELECT id FROM profile WHERE key = ?1)",
+                params![key],
+                |r| r.get::<_, i64>(0),
+            )
+            .map(|n| n as u64)
+            .map_err(db_error)
     }
 
     /// Forget a profile and every vector made with it (after switching models).
@@ -759,6 +794,18 @@ mod tests {
         );
         assert!(catalog.profile("siglip2-base-224@dedd1e3/v1", 512).is_err());
         assert_ne!(catalog.profile("other", 768).unwrap(), a);
+    }
+
+    #[test]
+    fn looking_a_profile_up_never_creates_it() {
+        let mut catalog = Catalog::open_in_memory().unwrap();
+        assert_eq!(catalog.find_profile("p").unwrap(), None);
+        assert_eq!(catalog.vector_count("p").unwrap(), 0);
+        assert_eq!(catalog.find_profile("p").unwrap(), None);
+        let id = catalog.profile("p", 4).unwrap();
+        assert_eq!(catalog.find_profile("p").unwrap(), Some(id));
+        catalog.remove_profile("p").unwrap();
+        assert_eq!(catalog.find_profile("p").unwrap(), None);
     }
 
     #[test]

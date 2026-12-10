@@ -13,6 +13,7 @@ use super::catalog::{Catalog, EmbeddingWork};
 use super::embed::{Embedder, Prepared, prepare};
 use super::folders::SearchFolders;
 use super::identify::{IdentifyReport, identify_pending};
+use super::models::ModelSpec;
 use super::pathkey;
 use super::reconcile::check_folders;
 use super::walk::Limits;
@@ -108,6 +109,8 @@ pub enum Stage {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PassProgress {
     pub stage: Stage,
+    /// The model whose index the counts describe (the one being prepared while embedding).
+    pub model: &'static str,
     /// Photos with a vector for this model.
     pub ready: u64,
     /// Distinct photo contents found so far (unknown until identification has run).
@@ -121,32 +124,41 @@ pub struct PassReport {
     /// Folders that were unavailable, unreadable in part, or cut off by a limit.
     pub folders_incomplete: usize,
     pub identify: IdentifyReport,
+    /// Vectors made, for every model the pass prepared.
     pub embedded: u64,
-    /// Content the model could not use (corrupt or unsupported), recorded as failed.
+    /// Content a model could not use (corrupt or unsupported), recorded as failed.
     pub unusable: u64,
     /// Files changed since they were hashed, or unreadable just now: picked up by the next pass.
     pub deferred: u64,
 }
 
-/// Urgent work served between photos of a pass: search queries, and files Kova just changed.
-pub type Serve<'a> = dyn FnMut(&mut Catalog, &mut dyn Embedder) -> CoreResult<()> + 'a;
+/// What a pass needs from the worker that runs it.
+pub trait PassHost {
+    /// Urgent work, run before every file and while waiting: search queries, and files Kova
+    /// just changed.
+    fn serve(&mut self, catalog: &mut Catalog) -> CoreResult<()>;
+    /// The loaded model for `spec`, loading it first if needed.
+    fn model(&mut self, spec: &'static ModelSpec) -> CoreResult<&mut dyn Embedder>;
+}
 
-/// Run one full pass for `embedder`'s model. `holder` names this process in the writer lease.
-/// `serve` runs before every file and while waiting.
+/// Run one full pass: check the folders and identify files once, then prepare each of `models`
+/// in order (the model in use first, then the one search is switching to). `holder` names this
+/// process in the writer lease. Returns only when every model's stage ran to the end; a
+/// cancelled, paused or failed pass is an error.
 pub fn run_pass(
     catalog: &mut Catalog,
     folders: &SearchFolders,
-    embedder: &mut dyn Embedder,
+    models: &[&'static ModelSpec],
+    host: &mut dyn PassHost,
     control: &Control,
     holder: &str,
     progress: &mut dyn FnMut(PassProgress),
-    serve: &mut Serve<'_>,
 ) -> CoreResult<PassReport> {
     let ttl = LEASE_TTL.as_millis() as i64;
     if !catalog.acquire_lease(holder, ttl)? {
         return Err(CoreError::Internal("another indexer is running".into()));
     }
-    let result = pass(catalog, folders, embedder, control, holder, progress, serve);
+    let result = pass(catalog, folders, models, host, control, holder, progress);
     let released = catalog.release_lease(holder);
     let report = result?;
     released?;
@@ -156,19 +168,24 @@ pub fn run_pass(
 fn pass(
     catalog: &mut Catalog,
     folders: &SearchFolders,
-    embedder: &mut dyn Embedder,
+    models: &[&'static ModelSpec],
+    host: &mut dyn PassHost,
     control: &Control,
     holder: &str,
     progress: &mut dyn FnMut(PassProgress),
-    serve: &mut Serve<'_>,
 ) -> CoreResult<PassReport> {
-    let spec = embedder.spec();
-    let profile = catalog.profile(spec.profile_key, spec.dims)?;
+    let Some(&first) = models.first() else {
+        return Ok(PassReport::default());
+    };
+    let profiles = models
+        .iter()
+        .map(|spec| catalog.profile(spec.profile_key, spec.dims))
+        .collect::<CoreResult<Vec<i64>>>()?;
     let ttl = LEASE_TTL.as_millis() as i64;
     let mut renewed = Instant::now();
     // Before every file: answer queries, let the foreground go first, keep the lease alive.
-    let mut before_each = |catalog: &mut Catalog, embedder: &mut dyn Embedder| -> CoreResult<()> {
-        control.admit_with(&mut || serve(catalog, embedder))?;
+    let mut before_each = |catalog: &mut Catalog, host: &mut dyn PassHost| -> CoreResult<()> {
+        control.admit_with(&mut || host.serve(catalog))?;
         if renewed.elapsed() >= LEASE_RENEW {
             if !catalog.acquire_lease(holder, ttl)? {
                 return Err(CoreError::Internal("the indexing lease was lost".into()));
@@ -178,52 +195,56 @@ fn pass(
         Ok(())
     };
     let mut report = PassReport::default();
-    let snapshot = |catalog: &Catalog, stage| -> CoreResult<PassProgress> {
+    let snapshot = |catalog: &Catalog, stage, spec: &'static ModelSpec, profile| {
         let (ready, _, total) = catalog.embedding_progress(profile)?;
-        Ok(PassProgress {
+        Ok::<_, CoreError>(PassProgress {
             stage,
+            model: spec.id,
             ready,
             total: (stage == Stage::Embedding).then_some(total),
         })
     };
 
-    progress(snapshot(catalog, Stage::Checking)?);
-    before_each(catalog, embedder)?;
+    progress(snapshot(catalog, Stage::Checking, first, profiles[0])?);
+    before_each(catalog, host)?;
     for check in check_folders(catalog, folders, Limits::default(), &control.cancel)? {
         match check.result {
             Ok(r) if r.complete => report.folders_complete += 1,
             _ => report.folders_incomplete += 1,
         }
     }
-    progress(snapshot(catalog, Stage::Identifying)?);
+    progress(snapshot(catalog, Stage::Identifying, first, profiles[0])?);
     let roots = folders.active_roots();
     report.identify = identify_pending(
         catalog,
         &roots,
-        Some(profile),
+        Some(profiles[0]),
         &control.cancel,
-        &mut |catalog| before_each(catalog, &mut *embedder),
+        &mut |catalog| before_each(catalog, &mut *host),
     )?;
 
-    let mut after = 0;
-    let mut last_report = Instant::now();
-    progress(snapshot(catalog, Stage::Embedding)?);
-    loop {
-        let batch = catalog.needing_embedding(profile, after, BATCH)?;
-        let Some(last) = batch.last() else {
-            break;
-        };
-        after = last.content_id;
-        for work in batch {
-            before_each(catalog, embedder)?;
-            embed_one(catalog, &roots, embedder, profile, &work, &mut report)?;
-            if last_report.elapsed() >= Duration::from_millis(250) {
-                progress(snapshot(catalog, Stage::Embedding)?);
-                last_report = Instant::now();
+    for (&spec, &profile) in models.iter().zip(&profiles) {
+        let mut after = 0;
+        let mut last_report = Instant::now();
+        progress(snapshot(catalog, Stage::Embedding, spec, profile)?);
+        loop {
+            let batch = catalog.needing_embedding(profile, after, BATCH)?;
+            let Some(last) = batch.last() else {
+                break;
+            };
+            after = last.content_id;
+            for work in batch {
+                before_each(catalog, host)?;
+                let model = host.model(spec)?;
+                embed_one(catalog, &roots, model, profile, &work, &mut report)?;
+                if last_report.elapsed() >= Duration::from_millis(250) {
+                    progress(snapshot(catalog, Stage::Embedding, spec, profile)?);
+                    last_report = Instant::now();
+                }
             }
         }
+        progress(snapshot(catalog, Stage::Embedding, spec, profile)?);
     }
-    progress(snapshot(catalog, Stage::Embedding)?);
     Ok(report)
 }
 

@@ -14,11 +14,10 @@ use gallery_core::retrieval::{Embedder, ModelSpec};
 use image::RgbImage;
 use ort::environment::Environment;
 use ort::session::Session;
-use ort::session::builder::GraphOptimizationLevel;
 use ort::value::Tensor;
 use tokenizers::{PaddingParams, PaddingStrategy, Tokenizer, TruncationParams};
 
-use crate::failed;
+use crate::{failed, normalized, session};
 
 const SIDE: u32 = 224;
 const TEXT_LEN: usize = 64;
@@ -32,31 +31,6 @@ pub struct Siglip {
     text: Session,
     tokenizer: Tokenizer,
     resizer: Resizer,
-}
-
-fn session(env: &Environment, path: &Path, threads: usize) -> CoreResult<Session> {
-    Session::builder(env)
-        .map_err(failed)?
-        .with_optimization_level(GraphOptimizationLevel::Level3)
-        .map_err(failed)?
-        .with_intra_threads(threads)
-        .map_err(failed)?
-        .with_inter_threads(1)
-        .map_err(failed)?
-        // Spinning keeps idle pool threads busy-waiting for the next run: wasted CPU for a
-        // background job that yields to browsing between photos.
-        .with_intra_op_spinning(false)
-        .map_err(failed)?
-        .commit_from_file(path)
-        .map_err(failed)
-}
-
-fn normalized(mut v: Vec<f32>) -> Vec<f32> {
-    let norm = v.iter().map(|x| x * x).sum::<f32>().sqrt();
-    if norm > 0.0 {
-        v.iter_mut().for_each(|x| *x /= norm);
-    }
-    v
 }
 
 impl Siglip {

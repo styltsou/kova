@@ -22,7 +22,10 @@ use crate::error::{CoreError, CoreResult};
 
 // ---- A fake model and server -------------------------------------------------------------------
 
-fn spec_with(files: &[(&'static str, Vec<u8>)], revision: &'static str) -> &'static ModelSpec {
+pub(super) fn spec_with(
+    files: &[(&'static str, Vec<u8>)],
+    revision: &'static str,
+) -> &'static ModelSpec {
     let artifacts: Vec<Artifact> = files
         .iter()
         .map(|(path, bytes)| Artifact {
@@ -47,7 +50,7 @@ fn spec_with(files: &[(&'static str, Vec<u8>)], revision: &'static str) -> &'sta
     }))
 }
 
-fn files() -> Vec<(&'static str, Vec<u8>)> {
+pub(super) fn files() -> Vec<(&'static str, Vec<u8>)> {
     vec![
         ("tokenizer.json", b"{\"fake\": true}".to_vec()),
         (
@@ -59,7 +62,7 @@ fn files() -> Vec<(&'static str, Vec<u8>)> {
 
 /// Serves `files` for `spec`'s URLs, with switchable misbehaviour.
 #[derive(Default)]
-struct FakeServer {
+pub(super) struct FakeServer {
     files: HashMap<String, Vec<u8>>,
     /// Cut each response after this many bytes (a dropped connection).
     cut_after: Mutex<Option<usize>>,
@@ -72,7 +75,7 @@ struct FakeServer {
 }
 
 impl FakeServer {
-    fn new(spec: &ModelSpec, files: &[(&'static str, Vec<u8>)]) -> Self {
+    pub(super) fn new(spec: &ModelSpec, files: &[(&'static str, Vec<u8>)]) -> Self {
         let files = files
             .iter()
             .map(|(path, bytes)| {
@@ -143,7 +146,7 @@ fn never() -> AtomicBool {
     AtomicBool::new(false)
 }
 
-fn install_with(
+pub(super) fn install_with(
     models: &Path,
     spec: &'static ModelSpec,
     server: &FakeServer,
@@ -459,7 +462,7 @@ impl Embedder for FakeEmbedder {
     }
 }
 
-struct FakeLoader(Arc<Counters>);
+pub(super) struct FakeLoader(pub(super) Arc<Counters>);
 
 impl EmbedderLoader for FakeLoader {
     fn load(
@@ -516,6 +519,7 @@ pub(super) fn world(photos: usize, idle_unload: Duration) -> World {
         folders: folders_file,
         models,
         model: spec,
+        offered: vec![spec],
         threads: 1,
         idle_unload,
         holder: "test-app".into(),
@@ -577,12 +581,12 @@ fn a_pass_indexes_every_photo_then_the_model_unloads_when_idle() {
     assert_eq!(w.counters.loads.load(Ordering::SeqCst), 1);
     assert_eq!(w.counters.drops.load(Ordering::SeqCst), 1);
 
-    // Nothing new: the next pass embeds nothing.
+    // Nothing new: the next pass embeds nothing and does not even load the model.
     service.request_pass();
     wait_for(&service, "second pass", |s| {
         s.last_pass.as_ref().is_some_and(|r| r.embedded == 0)
-            && w.counters.loads.load(Ordering::SeqCst) == 2
     });
+    assert_eq!(w.counters.loads.load(Ordering::SeqCst), 1);
     assert_eq!(w.counters.images.load(Ordering::SeqCst), 5);
     service.shutdown();
 }
@@ -744,7 +748,7 @@ fn removing_the_model_unloads_it_and_drops_its_vectors() {
     wait_for(&service, "the pass", |s| s.last_pass.is_some());
     assert_eq!(service.status().runtime, Runtime::Ready);
 
-    service.remove_model().unwrap();
+    service.remove_model(w.config.model).unwrap();
     assert_eq!(w.counters.drops.load(Ordering::SeqCst), 1);
     assert_eq!(service.install_state(), InstallState::Absent);
     assert_eq!(w.catalog().counts().unwrap().embeddings, 0);

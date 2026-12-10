@@ -1,14 +1,18 @@
-//! End-to-end checks with the real SigLIP 2 files, offline. Ignored by default: they need the
-//! T1 model files and reference outputs, which are not in the repository.
+//! End-to-end checks with the real model files, offline. Ignored by default: they need the T1
+//! model files and reference outputs, which are not in the repository.
 //!
 //! ```text
 //! KOVA_MODEL_SRC=~/.cache/kova-t1-siglip2 KOVA_T1_REF=<scratch>/ref_siglip.json \
-//!   cargo test --release -p search-model --test real_model -- --ignored --nocapture
+//!   cargo test --release -p search-model --test real_model siglip -- --ignored --nocapture
+//! KOVA_GEMMA_SRC=~/.cache/kova-t1 KOVA_GEMMA_REF=<scratch>/ref_gemma.json \
+//!   cargo test --release -p search-model --test real_model gemma -- --ignored --nocapture
 //! ```
 //!
-//! `KOVA_MODEL_SRC` is a folder laid out like the repository; the test "downloads" from it
-//! through the real installer (hash checks, bundle validation, activation). `KOVA_T1_REF` is the
-//! T1 reference (transformers.js) output: queries and photos with their vectors. Photos are only read.
+//! `KOVA_MODEL_SRC` / `KOVA_GEMMA_SRC` is a folder laid out like the repository; the test
+//! "downloads" from it through the real installer (hash checks, bundle validation, activation).
+//! `KOVA_T1_REF` is the T1 reference (transformers.js) output for SigLIP 2; `KOVA_GEMMA_REF` is the
+//! T1 spike's output for EmbeddingGemma 2 at 140 image tokens (`gemma-queries` and `index`). Both
+//! hold queries and photos with their vectors. Photos are only read.
 
 use std::fs::File;
 use std::io::{Seek, SeekFrom};
@@ -16,29 +20,30 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 use std::time::Instant;
 
+use gallery_core::retrieval::ModelSpec;
 use gallery_core::retrieval::catalog::EmbeddingWork;
 use gallery_core::retrieval::embed::prepare;
 use gallery_core::retrieval::identify::content_hash;
 use gallery_core::retrieval::install::{self, InstallState};
-use gallery_core::retrieval::models::SIGLIP2_BASE;
+use gallery_core::retrieval::models::{EMBEDDINGGEMMA2, SIGLIP2_BASE};
 use gallery_core::retrieval::service::validate_bundle;
 use gallery_core::retrieval::{EmbedderLoader, Fetcher, Prepared, Response};
 use gallery_core::{CoreError, CoreResult};
 use search_model::Loader;
 
-/// Serves files from a local folder laid out like the repository.
-struct LocalFetcher(PathBuf);
+/// Serves `spec`'s files from a local folder laid out like the repository.
+struct LocalFetcher(&'static ModelSpec, PathBuf);
 
 impl Fetcher for LocalFetcher {
     fn get(&self, url: &str, offset: u64) -> CoreResult<Response> {
         let prefix = format!(
             "https://huggingface.co/{}/resolve/{}/",
-            SIGLIP2_BASE.repository, SIGLIP2_BASE.revision
+            self.0.repository, self.0.revision
         );
         let relative = url
             .strip_prefix(&prefix)
             .ok_or_else(|| CoreError::Internal(format!("unexpected URL {url}")))?;
-        let mut file = File::open(self.0.join(relative))?;
+        let mut file = File::open(self.1.join(relative))?;
         let length = file.metadata()?.len() - offset;
         file.seek(SeekFrom::Start(offset))?;
         Ok(Response {
@@ -193,7 +198,7 @@ mod reference {
 
 #[test]
 #[ignore = "needs the real model files (KOVA_MODEL_SRC)"]
-fn installs_offline_and_matches_the_t1_reference() {
+fn siglip_installs_offline_and_matches_the_t1_reference() {
     let Some(source) = env_path("KOVA_MODEL_SRC") else {
         panic!("set KOVA_MODEL_SRC to a folder with the SigLIP 2 files");
     };
@@ -207,7 +212,7 @@ fn installs_offline_and_matches_the_t1_reference() {
     let dir = install::install(
         models.path(),
         &SIGLIP2_BASE,
-        &LocalFetcher(source),
+        &LocalFetcher(&SIGLIP2_BASE, source),
         &mut |dir| validate_bundle(&loader, &SIGLIP2_BASE, dir),
         &mut |_| events += 1,
         &AtomicBool::new(false),
@@ -313,4 +318,109 @@ fn installs_offline_and_matches_the_t1_reference() {
         "RSS: start {rss_start:.0} MB, loaded {rss_loaded:.0} MB, dropped {rss_dropped:.0} MB, \
          after unload (trimmed) {rss_unloaded:.0} MB"
     );
+}
+
+#[test]
+#[ignore = "needs the real model files (KOVA_GEMMA_SRC)"]
+fn gemma_installs_offline_and_matches_the_t1_spike() {
+    let Some(source) = env_path("KOVA_GEMMA_SRC") else {
+        panic!("set KOVA_GEMMA_SRC to a folder with the EmbeddingGemma 2 files");
+    };
+    let spec = &EMBEDDINGGEMMA2;
+    let models = tempfile::tempdir().unwrap();
+    let loader = Loader;
+
+    let t = Instant::now();
+    let dir = install::install(
+        models.path(),
+        spec,
+        &LocalFetcher(spec, source),
+        &mut |dir| validate_bundle(&loader, spec, dir),
+        &mut |_| {},
+        &AtomicBool::new(false),
+    )
+    .unwrap();
+    println!(
+        "install (copy + verify + validate) {:>7.0} ms",
+        t.elapsed().as_secs_f64() * 1e3
+    );
+    assert_eq!(
+        install::state(models.path(), spec),
+        InstallState::Installed { dir: dir.clone() }
+    );
+
+    let t = Instant::now();
+    let mut model = loader.load(spec, &dir, 4).unwrap();
+    println!(
+        "load                               {:>7.0} ms, RSS {:.0} MB",
+        t.elapsed().as_secs_f64() * 1e3,
+        rss_mb()
+    );
+    assert_eq!(model.decode_side(), 1056);
+
+    let Some(reference) = env_path("KOVA_GEMMA_REF") else {
+        return;
+    };
+    let text = std::fs::read_to_string(reference).unwrap();
+    let (queries, photos) = reference::load(&text);
+    assert!(
+        !queries.is_empty() && !photos.is_empty(),
+        "reference parsed"
+    );
+
+    let mut worst_text: f32 = 1.0;
+    for query in &queries {
+        let t = Instant::now();
+        let vector = model.embed_query(&query.text).unwrap();
+        let c = cosine(&vector, &query.vector);
+        println!(
+            "  query {:>5.0} ms  cos {c:.6}",
+            t.elapsed().as_secs_f64() * 1e3
+        );
+        worst_text = worst_text.min(c);
+    }
+    println!("queries: worst cosine to the spike {worst_text:.6}");
+    assert!(worst_text > 0.9999);
+
+    let mut worst_full: f32 = 1.0;
+    let mut worst_scaling: f32 = 1.0;
+    for photo in &photos {
+        let path = Path::new(&photo.path);
+        let bytes = std::fs::read(path).unwrap();
+        let root = path.parent().unwrap().canonicalize().unwrap();
+        let work = EmbeddingWork {
+            content_id: 0,
+            hash: content_hash(&bytes),
+            path: root.join(path.file_name().unwrap()),
+        };
+        let Prepared::Image(full) = prepare(&root, &work, 1_000_000) else {
+            panic!("reference photo should prepare");
+        };
+        let t = Instant::now();
+        let full_vector = model.embed_image(&full).unwrap();
+        let ms = t.elapsed().as_secs_f64() * 1e3;
+        let Prepared::Image(scaled) = prepare(&root, &work, model.decode_side()) else {
+            panic!("reference photo should prepare");
+        };
+        let scaled_vector = model.embed_image(&scaled).unwrap();
+        let vs_spike = cosine(&full_vector, &photo.vector);
+        let scaled_vs_full = cosine(&scaled_vector, &full_vector);
+        println!(
+            "  photo {}x{} (decoded at {}x{}): {ms:>5.0} ms, vs spike {vs_spike:.6}, \
+             scaled vs full decode {scaled_vs_full:.4}",
+            full.width(),
+            full.height(),
+            scaled.width(),
+            scaled.height(),
+        );
+        worst_full = worst_full.min(vs_spike);
+        worst_scaling = worst_scaling.min(scaled_vs_full);
+    }
+    println!("photos: worst cosine to the spike {worst_full:.6}");
+    println!("scaled decode vs full decode: worst cosine {worst_scaling:.4}");
+    // PNGs match exactly. JPEGs land at 0.9993–0.9999: Kova decodes them with `jpeg-decoder`
+    // (for DCT scaling), the spike with the `image` crate's decoder, and the two round
+    // differently. The model's own steps are the same.
+    assert!(worst_full > 0.999, "image pipeline differs from the spike");
+    assert!(worst_scaling > 0.98, "scaled decode moves vectors too far");
 }

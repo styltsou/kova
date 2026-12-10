@@ -10,6 +10,10 @@
 pub enum Family {
     /// SigLIP 2: 224 × 224 squash resize, two towers, `pooler_output`, L2-normalized.
     Siglip2,
+    /// EmbeddingGemma 2: aspect-preserving patches through a vision encoder, then the text model
+    /// (`sentence_embedding`). `soft_tokens` is the image budget; it changes the vectors, so it is
+    /// part of the profile key.
+    EmbeddingGemma2 { soft_tokens: usize },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -94,6 +98,53 @@ pub const SIGLIP2_BASE: ModelSpec = ModelSpec {
     attribution: "SigLIP 2 by Google, ONNX export by the onnx-community on Hugging Face",
 };
 
+pub const EMBEDDINGGEMMA2: ModelSpec = ModelSpec {
+    id: "embeddinggemma2",
+    name: "EmbeddingGemma 2",
+    summary: "Best with screenshots and text in photos; indexing takes hours",
+    // 140 image tokens (decided 2026-12-10): as good as 280 on T1's photos at a third of the
+    // time, and more screenshot text than 70.
+    family: Family::EmbeddingGemma2 { soft_tokens: 140 },
+    repository: "onnx-community/embeddinggemma-2-ONNX",
+    revision: "daa72c51243991dfcaf9f9137d2c573d8f7790c0",
+    // 8-bit text model and vision encoder. The audio encoder is never downloaded.
+    artifacts: &[
+        Artifact {
+            path: "tokenizer.json",
+            size: 32_170_510,
+            blake3: "6b4990373a19d167397cba21d5531700b547a2f8fc832722a1d55b3fb16dfe6c",
+        },
+        Artifact {
+            path: "onnx/vision_encoder_quantized.onnx",
+            size: 162_495,
+            blake3: "8e2eccdfb63b39ef30256b3fb9a0c29111700409b9d69c934680b7e18af9d1b9",
+        },
+        Artifact {
+            path: "onnx/vision_encoder_quantized.onnx_data",
+            size: 195_228_672,
+            blake3: "af54ca0686196780cce09f6b37da8dfaf94f5cf4bb8197465486ef777299da7a",
+        },
+        Artifact {
+            path: "onnx/model_quantized.onnx",
+            size: 495_165,
+            blake3: "70ca44ca5e587421bb2b365816e6054cc0bdd41bab92597909eaf172f09d1d1c",
+        },
+        Artifact {
+            path: "onnx/model_quantized.onnx_data",
+            size: 313_724_928,
+            blake3: "3b3a3ea64a88b94b40db997584a7274c408183277eb222cfa8703d1714bf8f04",
+        },
+    ],
+    // The export's own 768 values; T1 saw no loss at 512, but nothing to gain from cutting.
+    dims: 768,
+    // Provisional until measured (model-switching-plan.md §3.3).
+    close_match_floor: 0.0,
+    // model @ revision / weights / image tokens / preprocessing version
+    profile_key: "embeddinggemma2@daa72c5/q8/t140/pre1",
+    license: "Apache-2.0",
+    attribution: "EmbeddingGemma 2 by Google, ONNX export by the onnx-community on Hugging Face",
+};
+
 /// Every model Kova can install, in the order setup offers them.
 pub const MODELS: &[ModelSpec] = &[SIGLIP2_BASE];
 
@@ -107,7 +158,7 @@ mod tests {
 
     #[test]
     fn entries_are_pinned_and_complete() {
-        for model in MODELS {
+        for model in MODELS.iter().chain([&EMBEDDINGGEMMA2]) {
             assert_eq!(model.revision.len(), 40, "{}: full commit id", model.id);
             assert!(model.revision.bytes().all(|b| b.is_ascii_hexdigit()));
             assert!(!model.artifacts.is_empty());
@@ -117,8 +168,11 @@ mod tests {
                 assert!(!artifact.path.starts_with('/') && !artifact.path.contains(".."));
                 assert!(model.url(artifact).starts_with("https://huggingface.co/"));
             }
+        }
+        for model in MODELS {
             assert_eq!(by_id(model.id), Some(model));
         }
         assert_eq!(SIGLIP2_BASE.total_bytes(), 412_354_647);
+        assert_eq!(EMBEDDINGGEMMA2.total_bytes(), 541_781_770);
     }
 }

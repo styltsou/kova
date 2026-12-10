@@ -152,7 +152,7 @@ fn search_needs_a_folder_and_a_model() {
         Err(CoreError::SearchUnavailable(_))
     ));
     service.add_folder(&w.photos).unwrap();
-    service.remove_model().unwrap();
+    service.remove_model(w.config.model).unwrap();
     assert!(matches!(
         search(&service, 2, "cat"),
         Err(CoreError::SearchUnavailable(_))

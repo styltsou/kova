@@ -258,6 +258,17 @@ fn main() -> Result<()> {
         "index" => index(&env, &args[1], args[2].parse()?, &args[3], &args[4])?,
         "eval" => eval(&env, &args[1], args[2].parse()?, &args[3], &args[4])?,
         "diff" => diff(&args[1], &args[2])?,
+        "gemma-queries" => {
+            // Token ids and vectors for each query line: the reference for Kova's runtime.
+            let mut model = Embedder::load(&env, &model_dir(), &args[1], 4)?;
+            let mut out = Vec::new();
+            for q in lines(&args[2])? {
+                let ids = model.query_ids(&q)?;
+                let vector = model.embed_query(&q)?;
+                out.push(serde_json::json!({ "text": q, "input_ids": ids, "vector": vector }));
+            }
+            println!("{}", serde_json::to_string(&out)?);
+        }
         "siglip-queries" => {
             // Token ids and vectors for each query line, for the reference comparison.
             let dir = model_dir().with_file_name("kova-t1-siglip2");
