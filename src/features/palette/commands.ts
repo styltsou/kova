@@ -5,7 +5,6 @@ import {
   ArrowUpDown,
   Copy,
   CopyPlus,
-  ClipboardPaste,
   FolderOpen,
   FolderPlus,
   Images,
@@ -29,12 +28,12 @@ import {
   ZoomOut,
   type LucideIcon,
 } from "lucide-react";
-import { useFolderActionStore } from "@/features/folders/folder-action-store";
-import { duplicatePhotos, pasteIntoFolder } from "@/features/grid/copy-actions";
+import { duplicatePhotos } from "@/features/grid/copy-actions";
 import { copyPhotos, mediaNoun } from "@/features/grid/copy-photo";
 import { copyLabel } from "@/features/grid/item-actions";
 import type { GalleryItem } from "@/features/grid/items";
 import { usePaletteStore } from "@/features/palette/palette-store";
+import type { ActionStep } from "@/features/palette/action-step";
 import { openSearch } from "@/features/search/open-search";
 import { useSearchStore } from "@/features/search/search-store";
 import { refreshSearchStatus } from "@/features/search/use-search-status";
@@ -45,6 +44,7 @@ import {
   rotatePhotos,
   trashRequestFor,
 } from "@/features/trash/actions";
+import { TRASH_CONFIRM_THRESHOLD } from "@/features/trash/trash-confirm-store";
 import { errorMessage, searchAddFolder } from "@/lib/bindings";
 import { basename, formatCount, isPathInside, parentPath, toastName } from "@/lib/format";
 import { queryClient } from "@/lib/query-client";
@@ -67,6 +67,8 @@ export interface Command {
   takesFocus?: boolean;
   /** Opens a list inside the palette instead of closing it. */
   picker?: "sort" | "theme";
+  /** Collects a name or confirmation in the palette. */
+  step?: ActionStep;
   /** Asks for more in a dialog before doing anything. */
   opens?: boolean;
   run?: () => void;
@@ -83,6 +85,7 @@ export interface CommandContext {
   /** What the grid (or viewer) is stepping through. */
   items: GalleryItem[];
   searchStatus: SearchStatus | undefined;
+  flatteningPaths: readonly string[];
   onOpenFolderDialog: () => void;
 }
 
@@ -142,11 +145,12 @@ function photoGroup(items: GalleryItem[]): CommandGroup | null {
   if (single) {
     commands.push({
       id: "rename-photo",
-      takesFocus: true,
       label: "Rename",
-      opens: true,
       icon: SquarePen,
-      run: () => useFolderActionStore.getState().open("renameMedia", single.path, single.name),
+      step: {
+        kind: "folder",
+        request: { kind: "renameMedia", path: single.path, name: single.name },
+      },
     });
   }
   if (first) {
@@ -174,6 +178,10 @@ function photoGroup(items: GalleryItem[]): CommandGroup | null {
     icon: Trash2,
     keys: "Del",
     destructive: true,
+    step:
+      !viewerPath && (folders.length > 0 || entries.length >= TRASH_CONFIRM_THRESHOLD)
+        ? { kind: "trash", request: { photos: entries.map((entry) => entry.path), folders } }
+        : undefined,
     run: () => {
       // In the viewer, the viewer moves on to a neighbour.
       if (viewerPath) {
@@ -208,7 +216,11 @@ async function addToSearch(folder: string) {
   }
 }
 
-function folderGroup(folder: string, status: SearchStatus | undefined): CommandGroup {
+function folderGroup(
+  folder: string,
+  status: SearchStatus | undefined,
+  flatteningPaths: readonly string[],
+): CommandGroup {
   const ui = useUIStore.getState();
   const pinned = ui.pinnedFolders.includes(folder);
   const covered = status?.folders.some((entry) => isPathInside(folder, entry.path)) ?? true;
@@ -216,7 +228,7 @@ function folderGroup(folder: string, status: SearchStatus | undefined): CommandG
     {
       id: "search-folder",
       takesFocus: true,
-      label: "Search in this folder",
+      label: "Search in folder",
       icon: Search,
       keys: "Ctrl F",
       run: () => {
@@ -227,27 +239,15 @@ function folderGroup(folder: string, status: SearchStatus | undefined): CommandG
     },
     {
       id: "new-folder",
-      takesFocus: true,
       label: "New folder",
-      opens: true,
       icon: FolderPlus,
-      run: () => useFolderActionStore.getState().open("create", folder, basename(folder)),
-    },
-    {
-      id: "paste",
-      label: "Paste",
-      icon: ClipboardPaste,
-      keys: "Ctrl V",
-      run: () => void pasteIntoFolder(folder),
+      step: { kind: "folder", request: { kind: "create", path: folder, name: basename(folder) } },
     },
     {
       id: "rename-folder",
-      takesFocus: true,
       label: "Rename folder",
-      opens: true,
       icon: SquarePen,
-      searchOnly: true,
-      run: () => useFolderActionStore.getState().open("rename", folder, basename(folder)),
+      step: { kind: "folder", request: { kind: "rename", path: folder, name: basename(folder) } },
     },
     {
       id: "pin",
@@ -272,6 +272,19 @@ function folderGroup(folder: string, status: SearchStatus | undefined): CommandG
       label: "Add this folder to AI Search",
       icon: Search,
       run: () => void addToSearch(folder),
+    });
+  }
+  if (
+    parentPath(folder) &&
+    !flatteningPaths.some((path) => isPathInside(path, folder) || isPathInside(folder, path))
+  ) {
+    commands.push({
+      id: "trash-current-folder",
+      label: "Move to Trash",
+      keywords: ["delete folder", "remove folder"],
+      icon: Trash2,
+      destructive: true,
+      step: { kind: "folder", request: { kind: "trash", path: folder, name: basename(folder) } },
     });
   }
   return { heading: "This folder", subject: basename(folder), commands };
@@ -410,7 +423,9 @@ export function commandGroups(context: CommandContext): CommandGroup[] {
   const inViewer = viewerPath !== null;
   return [
     photoGroup(context.items),
-    !inViewer && currentFolder ? folderGroup(currentFolder, context.searchStatus) : null,
+    !inViewer && currentFolder
+      ? folderGroup(currentFolder, context.searchStatus, context.flatteningPaths)
+      : null,
     !inViewer ? navigateGroup(context.onOpenFolderDialog) : null,
     viewGroup(inViewer),
   ].filter((group): group is CommandGroup => group !== null);

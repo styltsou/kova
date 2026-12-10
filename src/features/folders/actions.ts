@@ -13,7 +13,7 @@ import { useSearchStore } from "@/features/search/search-store";
 import { useUIStore } from "@/stores/ui-store";
 import { applyPathChanges } from "@/features/folders/path-changes";
 import { useFolderActionStore, type FolderAction } from "@/features/folders/folder-action-store";
-import { toastName } from "@/lib/format";
+import { isPathInside, parentPath, toastName } from "@/lib/format";
 
 export async function performFolderAction(request: FolderAction, name: string): Promise<void> {
   const result = await (request.kind === "create"
@@ -44,6 +44,15 @@ export async function performFolderAction(request: FolderAction, name: string): 
   if (result.token) useUndoStore.getState().push([result.token], undoMessage);
   // Retain recovery before updating UI preferences, whose persistence could fail.
   applyPathChanges(result.pathChanges);
+  if (request.kind === "trash") {
+    const ui = useUIStore.getState();
+    const parent = parentPath(result.path);
+    if (parent && ui.currentFolder && isPathInside(ui.currentFolder, request.path)) {
+      useSearchStore.getState().leave(false);
+      // Replace the deleted location rather than making Back return straight into it.
+      ui.navigateTo(parent, { replace: true });
+    }
+  }
   useSearchStore.getState().markOutdated();
   if (useUIStore.getState().viewMode === "allPhotos") useUIStore.getState().refreshTree();
   void refreshListings();

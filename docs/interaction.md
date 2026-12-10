@@ -253,6 +253,33 @@ search.
   keycap.
 - Two tabs: **Search** (opens first) and **Actions**. **Tab** switches; **Backspace** on an empty
   field goes back.
+- **Actions in place** (decided 2026-12-10): choosing **New folder**, **Rename** or **Rename
+  folder** changes only that action row into a name input with submit and cancel icon buttons.
+  The item's icon takes the accent colour while the name input is active.
+  Submit is a primary Enter icon button, in the selected row's chevron position with the same
+  24px size, rounded corners and right inset. Cancel is a secondary X button immediately to
+  its left. The gap matches the row's vertical padding: 8px in Actions, 6px in result options.
+  The Enter glyph is 14px and the X is 16px for optical balance; both buttons stay 24px square.
+  Palette row buttons have no border or shadow, so their visible fills occupy the same 24px
+  square across primary, secondary and destructive primary styles.
+  The palette's search field, query, other rows, group headings and footer stay in place.
+  The initial name is focused and selected. Media rename edits the stem and
+  preserves the extension. Enter submits; invalid or unchanged names cannot submit. Errors stay
+  in the row with the name intact so they can be corrected and retried. Rename in a search
+  result's options changes only its row in the existing options popover.
+  Trash actions use the same neutral styling as the other palette items until activated.
+  Their inline confirmation has a Trash icon and **Move to Trash** on the left, in the usual 14px
+  action text with a danger colour. On the right are a secondary X button and a destructive
+  primary Enter button, in the same position as the selected row's chevron. Their accessible
+  names and hover labels are **Cancel** and **Move to Trash**. Cancel starts focused. The same confirmation
+  rules apply: folders and selections of 20 or more photos ask; fewer photos go straight to
+  Trash with Undo. This includes a folder's Move to Trash in search result options.
+  **Escape** and **Cancel** restore the original action row and leave the query and highlight
+  intact. In a result's options, Escape again closes the popover, then the palette. Elsewhere,
+  Escape again closes the palette. Tab moves between the row's controls. The row changes
+  immediately. While an operation runs, controls and dismissal are blocked and repeated submit
+  cannot run it twice. Success closes the palette and uses the existing result toast and Undo.
+  Menu and grid shortcuts retain their dialogs; Open folder retains the native folder chooser.
 - **Search is a grid** four columns wide (decided 2026-12-08): one row of folder cards, as drawn
   in the gallery (pinned ones marked), then up to three rows of photo thumbnails without names.
   Cards and thumbnails are square. The panel is only tall enough for the folders, two rows of
@@ -289,10 +316,20 @@ search.
   Move to Trash with the usual Undo, asking first for a folder or 20 or more photos; a selection
   of folders only gets just Move to Trash, and a mixed one gets rotate and Move to Trash), the current folder, navigation, and view
   settings. In the viewer only the photo's actions, appearance and Settings. Some commands appear
-  only once something is typed (rename folder, zoom, videos). Actions that open a list or a
-  dialog (Sort by, Change theme, rename, new folder, open folder, AI Search setup) have no "…"
+  only once something is typed (zoom, videos). Rename folder is visible in This folder; Paste is
+  omitted from the palette (2026-12-11, requested by the human). Actions that open a picker, a step
+  or a dialog (Sort by, Change theme, rename, new folder, open folder, AI Search setup) have no "…"
   in their name; while highlighted they show a filled chevron button on the right, in place of any
   key chips. **Change theme** is also found by typing light, dark or system.
+- Labels use their group as context: **Search in folder** and **Move to Trash** do not repeat
+  "this folder" or the folder's name. A confirmation's accessible name still identifies its target.
+- **Move to Trash** in **This folder** (decided 2026-12-10) acts on the current folder;
+  the identically named action in **Selection** acts on the selection. It always asks through the inline confirmation and moves the
+  current folder with all its contents. Cancel and failures keep the current location. Success
+  closes the palette, leaves folder search, opens the parent in place of the trashed location
+  in navigation history, and offers the existing Undo. Undo restores the folder while leaving
+  the parent open. The action is absent at the filesystem root and while the folder, one of its
+  ancestors or one of its descendants is being flattened. It is not a viewer action.
 - **Pickers** (decided 2026-12-09, after Claude's own palette): **Sort by** and **Change theme**
   open a small popover that starts over the row's chevron button, hiding it, and over the palette's edge, instead of
   a list in the palette. It holds a title and the choices numbered 1 to 9; Sort's "Reverse the
@@ -751,7 +788,7 @@ type-to-jump. Items with no shortcut of their own show none.
   copies each photo or video next to itself. Ctrl+D and the palette act on the selection, or the
   focused photo when nothing is selected; the context menu acts on the selection (see
   Right-click). Folders in a selection are ignored.
-- **Paste** (Ctrl+V, **Paste** in the empty gallery's context menu, and the palette) copies the
+- **Paste** (Ctrl+V and **Paste** in the empty gallery's context menu) copies the
   photos and videos on the clipboard into the open folder. They come from Kova's Copy or from any
   other app that puts files on the clipboard; anything else on the clipboard (folders, documents,
   text, raw image data) is skipped, and the toast says how many. The menu item is greyed out

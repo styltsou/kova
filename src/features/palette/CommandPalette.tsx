@@ -30,6 +30,8 @@ import { THUMBNAIL_RETRY_DELAYS_MS } from "@/features/grid/ImageTile";
 import type { GalleryItem } from "@/features/grid/items";
 import { commandGroups, type Command, type CommandGroup } from "@/features/palette/commands";
 import { usePaletteStore } from "@/features/palette/palette-store";
+import { PaletteActionStep } from "@/features/palette/ActionStep";
+import type { ActionStep } from "@/features/palette/action-step";
 import { rankAnswer, useSearch, type Ranked } from "@/features/search/scoped-search";
 import { SearchEmptyState } from "@/features/search/SearchEmptyState";
 import { useSearchStore } from "@/features/search/search-store";
@@ -65,6 +67,7 @@ interface PickerRow {
   disabled?: boolean;
   /** Opens a dialog, which then keeps the keyboard. */
   opens?: boolean;
+  step?: ActionStep;
   run: () => void;
 }
 
@@ -119,7 +122,7 @@ export function CommandPalette(props: CommandPaletteProps) {
 
   /** The command just run put the keyboard somewhere itself; closing must not take it back. */
   const keepFocus = useRef(false);
-  /** Escape closes an open picker first, and only then the palette. */
+  /** Escape backs out of the current step or picker before closing the palette. */
   const escapeHandler = useRef<() => boolean>(() => false);
 
   // No open or close animation: it is a keyboard surface, used constantly.
@@ -161,6 +164,12 @@ interface Row {
   run: () => void;
 }
 
+interface ActiveStep {
+  action: ActionStep;
+  value: string;
+  source: "command" | "picker";
+}
+
 function PaletteBody({
   items,
   subfolders,
@@ -177,11 +186,15 @@ function PaletteBody({
 }) {
   const [mode, setMode] = useState<Mode>("search");
   const [query, setQuery] = useState("");
+  const [step, setStep] = useState<ActiveStep | null>(null);
+  const busy = usePaletteStore((state) => state.busy);
+  const inputRef = useRef<HTMLInputElement>(null);
   const [selected, setSelected] = useState("");
   const listRef = useRef<HTMLDivElement>(null);
   /** Arrow keys are moving the highlight, so a parked pointer must not take it. */
   const [keyboardNav, setKeyboardNav] = useState(false);
   const searchStatus = useSearchStatus().data;
+  const flatteningPaths = useFolderActionStore((state) => state.flatteningPaths);
   const showVideos = useUIStore((state) => state.showVideos);
   const ready = isSearchReady(searchStatus);
   // Across every searchable folder; the model only once photo search is set up.
@@ -245,11 +258,18 @@ function PaletteBody({
   };
   useEffect(() => {
     onEscape(() => {
+      if (step) {
+        if (!usePaletteStore.getState().busy) setStep(null);
+        return true;
+      }
       if (!pickerOpen) return false;
       closePicker();
       return true;
     });
   });
+  useLayoutEffect(() => {
+    if (!step) inputRef.current?.focus();
+  }, [step]);
 
   const then = (action: () => void) => () => {
     close();
@@ -288,7 +308,10 @@ function PaletteBody({
   const needsSetup = mode === "search" && searchStatus !== undefined && !ready;
   const groups =
     mode === "actions"
-      ? rankGroups(commandGroups({ items, searchStatus, onOpenFolderDialog }), query)
+      ? rankGroups(
+          commandGroups({ items, searchStatus, flatteningPaths, onOpenFolderDialog }),
+          query,
+        )
       : [];
 
   const openPhoto = (path: string) =>
@@ -297,7 +320,12 @@ function PaletteBody({
       useUIStore.getState().openTarget(parentPath(path) ?? path, path);
     });
   const runCommand = (command: Command) => () => {
-    if (command.picker) openPicker({ kind: command.picker }, command.id);
+    if (usePaletteStore.getState().busy) return;
+    setStep(null);
+    if (command.step) {
+      setSelected(command.id);
+      setStep({ action: command.step, value: command.id, source: "command" });
+    } else if (command.picker) openPicker({ kind: command.picker }, command.id);
     else if (command.run) {
       if (command.takesFocus) holdFocus();
       then(command.run)();
@@ -316,7 +344,9 @@ function PaletteBody({
   const highlighted = rows.some((row) => row.value === selected)
     ? selected
     : (rows[0]?.value ?? "");
-  const select = (value: string) => () => rows.find((row) => row.value === value)?.run();
+  const select = (value: string) => () => {
+    if (!usePaletteStore.getState().busy) rows.find((row) => row.value === value)?.run();
+  };
 
   /**
    * The theme list previews the highlighted theme on the page itself. Leaving the list or closing
@@ -377,8 +407,14 @@ function PaletteBody({
   };
 
   const choose = (value: string) => {
+    if (usePaletteStore.getState().busy) return;
     const row = pickerRows.find((entry) => entry.value === value);
     if (!row || row.disabled) return;
+    if (row.step) {
+      setPickerSelected(value);
+      setStep({ action: row.step, value, source: "picker" });
+      return;
+    }
     if (row.opens) holdFocus();
     then(row.run)();
   };
@@ -443,6 +479,10 @@ function PaletteBody({
   };
 
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (usePaletteStore.getState().busy) {
+      event.preventDefault();
+      return;
+    }
     if (picker) {
       pickerKey(event);
       return;
@@ -474,8 +514,10 @@ function PaletteBody({
           shouldFilter={false}
           loop
           value={highlighted}
-          onValueChange={setSelected}
-          disablePointerSelection={keyboardNav || picker !== null}
+          onValueChange={(value) => {
+            if (!step) setSelected(value);
+          }}
+          disablePointerSelection={keyboardNav || picker !== null || step !== null}
           onPointerMove={(event) => {
             if (keyboardNav && (event.movementX || event.movementY)) setKeyboardNav(false);
           }}
@@ -516,10 +558,17 @@ function PaletteBody({
               </span>
             )}
             <Cmdk.Input
+              ref={inputRef}
               autoFocus
               value={query}
               maxLength={200}
+              readOnly={busy}
+              onFocus={() => {
+                if (!busy && step) setStep(null);
+              }}
               onValueChange={(value) => {
+                if (usePaletteStore.getState().busy) return;
+                setStep(null);
                 setQuery(value);
                 setSelected("");
               }}
@@ -643,31 +692,46 @@ function PaletteBody({
                       }
                       className={groupClass}
                     >
-                      {group.commands.map((command) => (
-                        <Cmdk.Item
-                          key={command.id}
-                          value={command.id}
-                          onSelect={select(command.id)}
-                          className={cn(itemClass, command.destructive && "text-destructive")}
-                        >
-                          <command.icon
-                            aria-hidden="true"
-                            className={cn(iconClass, "text-current")}
-                          />
-                          <span className="truncate">{command.label}</span>
-                          {command.keys ? (
-                            <Shortcut
-                              keys={command.keys}
-                              className={cn(
-                                "ml-auto",
-                                // The button takes the keys' place on the highlighted row.
-                                leadsOn(command) && "group-data-[selected=true]/item:hidden",
-                              )}
-                            />
-                          ) : null}
-                          {leadsOn(command) ? <OpenMark /> : null}
-                        </Cmdk.Item>
-                      ))}
+                      {group.commands.map((command) => {
+                        const active = step?.source === "command" && step.value === command.id;
+                        return (
+                          <div key={command.id}>
+                            {/* Keep cmdk's registration while the row is edited so cancelling
+                              restores this command's highlight instead of selecting a sibling. */}
+                            <Cmdk.Item
+                              value={command.id}
+                              aria-hidden={active || undefined}
+                              style={active ? { display: "none" } : undefined}
+                              onSelect={select(command.id)}
+                              className={itemClass}
+                            >
+                              <command.icon
+                                aria-hidden="true"
+                                className={cn(iconClass, "text-current")}
+                              />
+                              <span className="truncate">{command.label}</span>
+                              {command.keys ? (
+                                <Shortcut
+                                  keys={command.keys}
+                                  className={cn(
+                                    "ml-auto",
+                                    // The button takes the keys' place on the highlighted row.
+                                    leadsOn(command) && "group-data-[selected=true]/item:hidden",
+                                  )}
+                                />
+                              ) : null}
+                              {leadsOn(command) ? <OpenMark /> : null}
+                            </Cmdk.Item>
+                            {active ? (
+                              <PaletteActionStep
+                                step={step.action}
+                                back={() => setStep(null)}
+                                close={close}
+                              />
+                            ) : null}
+                          </div>
+                        );
+                      })}
                     </Cmdk.Group>
                   </div>
                 ))}
@@ -719,6 +783,8 @@ function PaletteBody({
             className="absolute inset-0"
             onPointerDown={(event) => {
               event.preventDefault();
+              if (usePaletteStore.getState().busy) return;
+              setStep(null);
               closePicker();
             }}
           />
@@ -731,8 +797,13 @@ function PaletteBody({
             leaving={!pickerOpen}
             rows={pickerRows}
             highlighted={pickerHighlighted}
-            onHighlight={setPickerSelected}
+            onHighlight={(value) => {
+              if (!step) setPickerSelected(value);
+            }}
             onChoose={choose}
+            step={step?.source === "picker" ? step : null}
+            onCancel={() => setStep(null)}
+            close={close}
           />
         ) : null}
       </div>
@@ -779,6 +850,9 @@ function PickerPopover({
   highlighted,
   onHighlight,
   onChoose,
+  step,
+  onCancel,
+  close,
 }: {
   title: string;
   anchor: Anchor;
@@ -789,6 +863,9 @@ function PickerPopover({
   highlighted: string;
   onHighlight: (value: string) => void;
   onChoose: (value: string) => void;
+  step: ActiveStep | null;
+  onCancel: () => void;
+  close: () => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   // Starts over the row's chevron button (24px wide, px-3 in from the row's edge) and hides it,
@@ -841,29 +918,32 @@ function PickerPopover({
       {rows.map((entry, index) => (
         <div key={entry.value}>
           {entry.divided && index > 0 ? <div className="mx-1 my-1 h-px bg-border/60" /> : null}
-          <div
-            role="option"
-            aria-selected={entry.value === highlighted}
-            aria-disabled={entry.disabled || undefined}
-            data-selected={entry.value === highlighted}
-            onPointerMove={() => {
-              if (entry.value !== highlighted) onHighlight(entry.value);
-            }}
-            onClick={() => onChoose(entry.value)}
-            className={cn(
-              "group/item flex h-9 cursor-pointer items-center gap-2.5 rounded-lg px-2.5 text-[14px] select-none data-[selected=true]:bg-foreground/[0.08]",
-              SELECTED_KBD,
-              entry.destructive && "text-destructive",
-              entry.disabled && "cursor-default opacity-50",
-            )}
-          >
-            {entry.icon ? <entry.icon aria-hidden="true" className="size-4 shrink-0" /> : null}
-            <span className="truncate">{entry.label}</span>
-            <span className="ml-auto flex shrink-0 items-center gap-2">
-              {entry.current ? <Check aria-label="Current" className="size-4" /> : null}
-              {index < 9 ? <Kbd>{index + 1}</Kbd> : null}
-            </span>
-          </div>
+          {step?.value === entry.value ? (
+            <PaletteActionStep step={step.action} back={onCancel} close={close} compact />
+          ) : (
+            <div
+              role="option"
+              aria-selected={entry.value === highlighted}
+              aria-disabled={entry.disabled || undefined}
+              data-selected={entry.value === highlighted}
+              onPointerMove={() => {
+                if (entry.value !== highlighted) onHighlight(entry.value);
+              }}
+              onClick={() => onChoose(entry.value)}
+              className={cn(
+                "group/item flex h-9 cursor-pointer items-center gap-2.5 rounded-lg px-2.5 text-[14px] select-none data-[selected=true]:bg-foreground/[0.08]",
+                SELECTED_KBD,
+                entry.disabled && "cursor-default opacity-50",
+              )}
+            >
+              {entry.icon ? <entry.icon aria-hidden="true" className="size-4 shrink-0" /> : null}
+              <span className="truncate">{entry.label}</span>
+              <span className="ml-auto flex shrink-0 items-center gap-2">
+                {entry.current ? <Check aria-label="Current" className="size-4" /> : null}
+                {index < 9 ? <Kbd>{index + 1}</Kbd> : null}
+              </span>
+            </div>
+          )}
         </div>
       ))}
       {rows.length === 0 ? (
@@ -1081,6 +1161,7 @@ function pickerEntries(picker: Picker): PickerRow[] {
           divided: action.divided,
           disabled: action.disabled,
           opens: action.opens,
+          step: action.step,
           run: action.run,
         }))
       : picker.kind === "theme"
@@ -1117,7 +1198,7 @@ function pickerEntries(picker: Picker): PickerRow[] {
 }
 
 /** Whether choosing the command leads to a list or a dialog rather than acting at once. */
-const leadsOn = (command: Command) => Boolean(command.picker || command.opens);
+const leadsOn = (command: Command) => Boolean(command.step || command.picker || command.opens);
 
 /** Shown on the highlighted row only. The row is what's clicked; this marks that more follows. */
 function OpenMark() {

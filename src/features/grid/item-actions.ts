@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { flattenFolderNow } from "@/features/folders/actions";
 import { useFolderActionStore } from "@/features/folders/folder-action-store";
+import type { ActionStep } from "@/features/palette/action-step";
 import { duplicatePhotos } from "@/features/grid/copy-actions";
 import { copyPhotos, mediaNoun } from "@/features/grid/copy-photo";
 import { describeTrashRequest, requestTrash, trashPhotos } from "@/features/trash/actions";
@@ -30,6 +31,8 @@ export interface ItemAction {
   icon: LucideIcon;
   /** Asks for more in a dialog before doing anything (menus add "…"). */
   opens?: boolean;
+  /** The palette collects this in place; context menus still use `run`. */
+  step?: ActionStep;
   destructive?: boolean;
   /** Set apart from the actions before it by a divider. */
   divided?: boolean;
@@ -88,6 +91,10 @@ export function photoActions(entry: FileEntry): ItemAction[] {
       icon: SquarePen,
       opens: true,
       keys: "F2",
+      step: {
+        kind: "folder",
+        request: { kind: "renameMedia", path: entry.path, name: entry.name },
+      },
       run: () => useFolderActionStore.getState().open("renameMedia", entry.path, entry.name),
     },
     {
@@ -131,6 +138,7 @@ export function folderActions(
       opens: true,
       disabled: flattening,
       keys: "F2",
+      step: { kind: "folder", request: { kind: "rename", ...folder } },
       run: () => useFolderActionStore.getState().open("rename", folder.path, folder.name),
     },
     {
@@ -150,6 +158,7 @@ export function folderActions(
       divided: true,
       disabled: flattening,
       keys: "Del",
+      step: { kind: "folder", request: { kind: "trash", ...folder } },
       run: () => useFolderActionStore.getState().open("trash", folder.path, folder.name),
     },
   ];
@@ -223,6 +232,10 @@ export function selectionActions(
       divided: true,
       disabled: busy,
       keys: "Del",
+      step:
+        folders.length > 0 || photos.length >= TRASH_CONFIRM_THRESHOLD
+          ? { kind: "trash", request: trash }
+          : undefined,
       run: () => requestTrash(trash),
     },
   ];

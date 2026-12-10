@@ -12,6 +12,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { errorMessage } from "@/lib/bindings";
 import { performFolderAction } from "@/features/folders/actions";
+import { initialActionName, invalidActionName } from "@/features/folders/action-name";
 import {
   useFolderActionStore,
   type FolderActionRequest,
@@ -26,23 +27,14 @@ export function FolderActionDialogs() {
 function FolderActionDialog({ request }: { request: FolderActionRequest }) {
   const close = useFolderActionStore((state) => state.close);
   const media = request.kind === "renameMedia";
-  const stem = media ? request.name.slice(0, request.name.lastIndexOf(".")) : request.name;
-  const [name, setName] = useState(request.kind === "create" ? "New folder" : stem);
+  const [name, setName] = useState(() => initialActionName(request));
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const pending = useRef(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const naming = request.kind === "create" || request.kind === "rename" || media;
   const renaming = request.kind === "rename" || media;
-  const invalidName =
-    name.trim().length === 0 ||
-    name.includes("/") ||
-    name.includes("\\") ||
-    [...name].some((char) => char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127) ||
-    name === "." ||
-    name === ".." ||
-    (renaming && name === stem);
-  const blocked = busy || (naming && invalidName);
+  const blocked = busy || (naming && invalidActionName(request, name));
 
   const submit = async () => {
     if (pending.current || blocked) return;
