@@ -62,7 +62,14 @@ the user asks, and once something is checked a click means "select".
   frosted glass pill bottom-right, the same glass as the name pill (the duration is left out until
   it is known). The two share the bottom row; the name shortens to leave the badge room.
 - If no frame can be made, the tile shows a neutral film icon and "No preview", never a blank or
-  broken tile.
+  broken tile. This fallback appears immediately while the thumbnail loads and retries, and is
+  replaced when a frame arrives (2026-12-11). In gallery tiles the icon is 32 px and the text is
+  12 px; folder preview prints use a fixed 16 px icon and 9 px text, independent of tile size.
+  In folder prints the icon and caption are centred inside the **whole print**, including the
+  part behind the glass, and tilt with it (clarified 2026-12-11). The folder's glass naturally
+  blurs the covered portion, like photo previews. Both sizes use a Film SVG drawn on their
+  actual display pixel grid (16 or 32 units), with unsmoothed straight rails and full muted
+  foreground contrast, rather than enlarging the 24-unit Lucide glyph (2026-12-11).
 - **Show videos** (Settings) off leaves videos out of the grid in both views.
 - Selection, focus, Delete and Ctrl+Z treat videos like photos.
 

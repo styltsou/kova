@@ -23,14 +23,14 @@ function summary(...paths: string[]): FolderSummary {
   return { photoCount: 0, videoCount: 0, folderCount: 2, previews: paths.map(photo) };
 }
 
-function renderCard() {
+function renderCard(tileSize = 300) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
       <TooltipProvider>
         <FolderTile
           entry={{ path: "/pics/trip", name: "trip", imageCount: null }}
-          tileSize={180}
+          tileSize={tileSize}
           index={0}
           selected={false}
           selectionMode={false}
@@ -122,6 +122,86 @@ describe("FolderTile previews", () => {
       await new Promise((resolve) => setTimeout(resolve, 50));
     });
     expect(folderSummary).toHaveBeenCalledTimes(2);
+    expect(prints()).toHaveLength(0);
+  });
+
+  it("keeps a visible card for a WebM video whose thumbnail is unavailable", async () => {
+    vi.mocked(folderSummary).mockResolvedValue({
+      photoCount: 0,
+      videoCount: 1,
+      folderCount: 0,
+      previews: [{ ...photo("/pics/trip/clip.webm"), kind: "webm" }],
+    });
+    renderCard();
+    await waitFor(() => expect(prints()).toHaveLength(1));
+
+    // Visible before decoding or retry timers finish, and small even on a large folder card.
+    const immediate = screen.getByText("No preview");
+    expect(immediate).toHaveClass("text-[9px]");
+    expect(immediate.previousElementSibling).toHaveAttribute("width", "16");
+    expect(immediate.parentElement).toHaveClass("items-center", "justify-center", "inset-0");
+    expect(immediate.parentElement?.parentElement).toHaveClass("opacity-100");
+
+    failForGood(prints()[0]);
+
+    await waitFor(() => expect(folderSummary).toHaveBeenCalledTimes(2));
+    const placeholder = screen.getByText("No preview");
+    expect(placeholder.parentElement?.parentElement).toHaveClass("opacity-100");
+    expect(screen.getByText("1 video")).toBeInTheDocument();
+    expect(prints()).toHaveLength(0);
+  });
+
+  it("centres the icon and caption in the whole print on small folder cards too", async () => {
+    vi.mocked(folderSummary).mockResolvedValue({
+      photoCount: 0,
+      videoCount: 1,
+      folderCount: 0,
+      previews: [{ ...photo("/pics/trip/clip.webm"), kind: "webm" }],
+    });
+    renderCard(180);
+
+    const placeholder = await screen.findByTestId("folder-video-placeholder");
+    expect(placeholder.querySelector("svg")).toBeInTheDocument();
+    expect(placeholder).toHaveClass("inset-0", "items-center", "justify-center");
+    expect(screen.getByText("No preview")).toBeInTheDocument();
+    expect(screen.getByText("1 video")).toBeInTheDocument();
+  });
+
+  it("replaces the immediate video fallback when its thumbnail loads", async () => {
+    vi.mocked(folderSummary).mockResolvedValue({
+      photoCount: 0,
+      videoCount: 1,
+      folderCount: 0,
+      previews: [{ ...photo("/pics/trip/clip.webm"), kind: "webm" }],
+    });
+    renderCard();
+    await waitFor(() => expect(prints()).toHaveLength(1));
+    expect(screen.getByText("No preview")).toBeInTheDocument();
+    expect(prints()[0]).toHaveClass("opacity-0");
+
+    fireEvent.load(prints()[0]);
+
+    expect(screen.queryByText("No preview")).not.toBeInTheDocument();
+    expect(prints()[0]).toHaveClass("opacity-100");
+    expect(folderSummary).toHaveBeenCalledTimes(1);
+  });
+
+  it("removes a failed video card when the refreshed summary no longer lists the file", async () => {
+    vi.mocked(folderSummary)
+      .mockResolvedValueOnce({
+        photoCount: 0,
+        videoCount: 1,
+        folderCount: 0,
+        previews: [{ ...photo("/pics/trip/gone.webm"), kind: "webm" }],
+      })
+      .mockResolvedValueOnce({ photoCount: 0, videoCount: 0, folderCount: 0, previews: [] });
+    renderCard();
+    await waitFor(() => expect(prints()).toHaveLength(1));
+
+    failForGood(prints()[0]);
+
+    expect(await screen.findByText("Empty")).toBeInTheDocument();
+    expect(screen.queryByText("No preview")).not.toBeInTheDocument();
     expect(prints()).toHaveLength(0);
   });
 });

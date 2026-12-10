@@ -1,5 +1,6 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import type { CSSProperties, MouseEvent } from "react";
+import { VideoPlaceholderIcon } from "@/features/grid/VideoPlaceholderIcon";
 import { useDragStore, useIsDropTarget } from "@/features/drag/drag-store";
 import { useFolderSummary } from "@/hooks/use-folder-summary";
 import { formatCount } from "@/lib/format";
@@ -11,6 +12,7 @@ import { FOLDER_PATH } from "@/features/grid/folder-path";
 import { TileContextMenu } from "@/features/grid/TileContextMenu";
 import {
   FOLDER_PREVIEW_LIMIT,
+  isVideoKind,
   type FileEntry,
   type FolderEntry,
   type FolderSummary,
@@ -282,8 +284,8 @@ export function FolderTile({
 }
 
 /**
- * One preview, as a print. It stays hidden until its thumbnail has loaded, retries like a
- * grid tile, and if it keeps failing is left out.
+ * One preview, as a print. Photos stay hidden until loaded. Videos immediately show a small
+ * film placeholder underneath the loading thumbnail, and keep it if every retry fails.
  */
 function Print({
   entry,
@@ -303,6 +305,7 @@ function Print({
   const [status, setStatus] = useState<{ src: string; value: "loaded" | "failed" } | null>(null);
   const loaded = status?.src === src && status.value === "loaded";
   const failed = status?.src === src && status.value === "failed";
+  const videoPlaceholder = isVideoKind(entry.kind) && !loaded && (!carried || failed);
   const [retry, setRetry] = useState<{ src: string; count: number } | null>(null);
   const retries = retry?.src === src ? retry.count : 0;
   const imgSrc = retries > 0 ? `${src}&retry=${retries}` : src;
@@ -327,19 +330,17 @@ function Print({
     retryTimer.current = window.setTimeout(() => setRetry({ src, count: retries + 1 }), delay);
   };
 
-  if (failed) return null;
+  if (failed && !videoPlaceholder) return null;
 
   return (
     <span
       style={style}
       className={cn(
-        // No frame: the photo itself, rounded, on a soft shadow. Its own compositing layer, so the
-        // lift moves by sub-pixels instead of stepping, and the tilted edges stay smooth.
-        "absolute h-1/2 w-[46%] origin-bottom rounded-[3cqw] will-change-transform",
+        "absolute h-1/2 w-[46%] origin-bottom rounded-[3cqw]",
         "shadow-[0_1px_2px_rgb(0_0_0/0.14),0_3px_8px_rgb(0_0_0/0.1)] dark:shadow-[0_1px_2px_rgb(0_0_0/0.4),0_3px_8px_rgb(0_0_0/0.3)]",
+        "[transform:rotate(var(--tilt))]",
         // `--tilt`, `--lift` and `--delay` come from the print's place in the fan. Hover motion uses
         // plain `ease`; the stagger applies on the way up only, and all settle back together.
-        "[transform:rotate(var(--tilt))]",
         "[transition:opacity_200ms_var(--ease-out),transform_180ms_ease]",
         "motion-safe:group-hover:[transform:translateY(calc(var(--lift)*-1))_rotate(var(--tilt))]",
         "motion-safe:group-hover:[transition:opacity_200ms_var(--ease-out),transform_240ms_ease_var(--delay)]",
@@ -347,32 +348,46 @@ function Print({
         // folder), to make room for it. The glass front stays still.
         "motion-safe:group-data-[drop-active]:[transform:translate(var(--spread),calc(var(--lift)*-1.15))_rotate(calc(var(--tilt)*1.1))]",
         "motion-safe:group-data-[drop-active]:[transition:opacity_200ms_var(--ease-out),transform_200ms_var(--ease-out)_var(--delay)]",
-        loaded || carried ? "opacity-100" : "opacity-0",
+        loaded || carried || videoPlaceholder ? "opacity-100" : "opacity-0",
+        videoPlaceholder ? "bg-muted" : "will-change-transform",
       )}
     >
-      {carried && !loaded ? (
-        <img
-          src={carried}
-          alt=""
-          draggable={false}
-          className="absolute inset-0 size-full rounded-[3cqw] object-cover"
-        />
+      {!failed ? (
+        <>
+          {carried && !loaded ? (
+            <img
+              src={carried}
+              alt=""
+              draggable={false}
+              className="absolute inset-0 size-full rounded-[3cqw] object-cover"
+            />
+          ) : null}
+          <img
+            key={imgSrc}
+            ref={imgRef}
+            src={imgSrc}
+            alt=""
+            draggable={false}
+            decoding="async"
+            loading="lazy"
+            onLoad={() => setStatus({ src, value: "loaded" })}
+            onError={handleError}
+            className={cn(
+              "absolute inset-0 size-full rounded-[3cqw] object-cover",
+              loaded ? "opacity-100" : "opacity-0",
+            )}
+          />
+        </>
       ) : null}
-      <img
-        key={imgSrc}
-        ref={imgRef}
-        src={imgSrc}
-        alt=""
-        draggable={false}
-        decoding="async"
-        loading="lazy"
-        onLoad={() => setStatus({ src, value: "loaded" })}
-        onError={handleError}
-        className={cn(
-          "relative size-full rounded-[3cqw] object-cover",
-          carried && !loaded && "opacity-0",
-        )}
-      />
+      {videoPlaceholder ? (
+        <span
+          data-testid="folder-video-placeholder"
+          className="absolute inset-0 flex flex-col items-center justify-center gap-0.5 text-muted-foreground"
+        >
+          <VideoPlaceholderIcon size={16} />
+          <span className="max-w-full truncate px-0.5 text-[9px] leading-3">No preview</span>
+        </span>
+      ) : null}
     </span>
   );
 }

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { MouseEvent } from "react";
-import { Film, ImageOff, Play } from "lucide-react";
+import { ImageOff, Play } from "lucide-react";
+import { VideoPlaceholderIcon } from "@/features/grid/VideoPlaceholderIcon";
 import { formatDuration } from "@/lib/format";
 import { thumbnailUrl, thumbnailBucket } from "@/lib/urls";
 import { useIsLifted } from "@/features/drag/drag-store";
@@ -126,18 +127,26 @@ export function ImageTile({
             : "after:ring-1 after:ring-inset after:ring-black/5 hover:after:ring-black/20 dark:after:ring-white/5 dark:hover:after:ring-white/20",
         )}
       >
-        {failed ? (
-          <span className="flex size-full flex-col items-center justify-center gap-1 text-muted-foreground/60">
+        {/* Videos have a fallback immediately; a real thumbnail replaces it once loaded. The
+            request and retries continue above it, without leaving the tile blank meanwhile. */}
+        {failed || (video && !loaded) ? (
+          <span
+            className={cn(
+              "flex size-full flex-col items-center justify-center gap-1.5",
+              video ? "text-muted-foreground" : "text-muted-foreground/60",
+            )}
+          >
             {video ? (
-              <Film className="size-5" aria-hidden="true" data-testid="video-placeholder" />
+              <VideoPlaceholderIcon size={32} testId="video-placeholder" />
             ) : (
               <ImageOff className="size-5" aria-hidden="true" />
             )}
-            <span className="max-w-full truncate px-2 text-[10px]">
+            <span className={cn("max-w-full truncate px-2", video ? "text-xs" : "text-[10px]")}>
               {video ? "No preview" : "Preview unavailable"}
             </span>
           </span>
-        ) : (
+        ) : null}
+        {!failed ? (
           <img
             // A retry mounts a fresh <img>, so the webview really requests it again.
             key={imgSrc}
@@ -150,11 +159,11 @@ export function ImageTile({
             onLoad={() => setStatus({ src, value: "loaded" })}
             onError={handleError}
             className={cn(
-              "size-full object-cover transition-opacity duration-150",
+              "absolute inset-0 size-full object-cover transition-opacity duration-150",
               loaded ? "opacity-100" : "opacity-0",
             )}
           />
-        )}
+        ) : null}
 
         {previewMounted ? (
           <HoverPreview

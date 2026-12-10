@@ -144,6 +144,26 @@ describe("ImageTile", () => {
     expect(badge.querySelector("svg")).not.toBeNull();
   });
 
+  it("shows the video fallback immediately, including while a failed request retries", () => {
+    vi.useFakeTimers();
+    render(videoTile(5_000, false, "webm"));
+    expect(screen.getByTestId("video-placeholder")).toHaveAttribute("width", "32");
+    expect(screen.getByTestId("video-placeholder")).toHaveAttribute("viewBox", "0 0 32 32");
+    expect(screen.getByText("No preview")).toHaveClass("text-xs");
+
+    const img = screen.getByRole("button", { name: /clip\.mp4/ }).querySelector("img");
+    if (!img) throw new Error("no img");
+    fireEvent.error(img);
+    expect(screen.getByText("No preview")).toBeInTheDocument();
+    act(() => vi.advanceTimersByTime(THUMBNAIL_RETRY_DELAYS_MS[0]));
+    const retried = screen.getByRole("button", { name: /clip\.mp4/ }).querySelector("img");
+    if (!retried) throw new Error("no retry img");
+    fireEvent.load(retried);
+
+    expect(screen.queryByText("No preview")).not.toBeInTheDocument();
+    expect(retried).toHaveClass("opacity-100");
+  });
+
   it("shows the film placeholder when a video thumbnail fails for good", () => {
     vi.useFakeTimers();
     render(videoTile(5_000));
