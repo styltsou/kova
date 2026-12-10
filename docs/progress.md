@@ -13,6 +13,34 @@ Last updated: 2026-12-08
 list what is still unverified. **Do not begin M4 (polish) without approval.** The human is
 collecting UI/UX issues from a hands-on review.
 
+## Compact video controls (2026-12-11, requested by the human)
+
+- The existing full-width bottom dock is 56 px tall at the default text size (was 72 px), with
+  4 px vertical padding and the same 32 px button targets. The timeline is 3 px, growing to 5 px
+  on hover/focus. Play has a quiet circular fill and the seek controls use numbered 10-second
+  arrows. Playback, shortcuts, scrubbing and auto-hide behavior are unchanged.
+- `DOCKED_GLASS` keeps the image controls' frost, blur and saturation, with only a faint top
+  highlight instead of a rim around the dock. Other glass surfaces are unchanged.
+- Human review follow-up: restored the volume track to 6 px, made the time control a full pill,
+  and balanced icon weight. Outlined controls share 20 px / 1.75 stroke; fullscreen is reduced to
+  18 px after screenshot review to balance its wide corners. Filled Play/Pause use 16 px without
+  a stroke so Pause no longer dominates the 10-second controls. Button targets stay 32 px.
+- [x] Browser preview with a generated video: light/dark appearance, 56 px measured height,
+      32 px button targets, playback and elapsed/remaining time. Follow-up checked icon proportions,
+      6 px volume track and the time pill in both themes. Temporary preview files removed.
+- [x] `bun install`, typecheck, lint, all 528 frontend tests (`--maxWorkers=2`), production build,
+      changed-source formatting and diff checks; Cargo fmt, workspace clippy and workspace tests.
+      Rust tests needed loopback access after sandbox socket denials. An initial frontend run
+      caught a folder-preview test during concurrent work; its targeted and full reruns passed.
+      The existing production bundle-size warning remains.
+- [x] Fullscreen size follow-up: install, typecheck, lint, build, formatting and diff checks pass;
+      Cargo fmt/clippy pass and workspace tests pass serially after the parallel run reached the
+      OS watch limit. Frontend full run: 527 passed, one unrelated AI Search timing failure;
+      that search test passed on its own, as did all 27 player tests.
+- [ ] Native Linux: review the compact dock over bright/dark video and in fullscreen. Windows
+      and macOS still need their own native visual checks. This is the requested video-control
+      refinement only; the broader M4 gate remains in place.
+
 ## Sidebar and search close controls (2026-12-10, requested by the human)
 
 - Pinned and recent sidebar rows keep their hover tint over the remove button, while selected and

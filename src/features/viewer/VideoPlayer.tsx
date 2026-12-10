@@ -9,15 +9,14 @@ import {
   Pause,
   Play,
   RotateCcw,
-  SkipBack,
-  SkipForward,
+  RotateCw,
   Volume2,
   VolumeX,
 } from "lucide-react";
 import { AnimatePresence, useReducedMotion } from "motion/react";
 import * as m from "motion/react-m";
 import { Tip } from "@/components/ui/tooltip";
-import { FLOATING_GLASS, GLASS } from "@/lib/glass";
+import { DOCKED_GLASS, FLOATING_GLASS, GLASS } from "@/lib/glass";
 import { EASE_OUT } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { hoverAllowed, onHoverReset } from "@/lib/hover";
@@ -64,7 +63,9 @@ export function formatTime(seconds: number): string {
 }
 
 const BUTTON =
-  "inline-flex size-8 shrink-0 items-center justify-center rounded-md text-foreground/85 outline-none transition-colors duration-150 ease-out hover:bg-foreground/10 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring active:bg-foreground/15 motion-reduce:transition-none";
+  "inline-flex size-8 shrink-0 items-center justify-center rounded-full text-foreground/85 outline-none transition-colors duration-150 ease-out hover:bg-foreground/10 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring active:bg-foreground/15 motion-reduce:transition-none";
+
+const CONTROL_ICON = "size-5 stroke-[1.75]";
 
 /**
  * Kova's own player controls over a `<video>` (ported from mnemee's native player): centre play
@@ -566,9 +567,10 @@ export function VideoPlayer({ videoRef, controls, keysRef, children }: VideoPlay
         onPointerDown={stop}
         onDoubleClick={stop}
         className={cn(
-          // A floating glass bar, inset like the viewer's other controls. No gradient strip.
-          FLOATING_GLASS,
-          "absolute inset-x-3 bottom-3 z-30 flex flex-col gap-1 rounded-2xl px-3 py-2 text-foreground",
+          // Keep the dock flush and compact. Its frost matches the photo controls; only the top
+          // catches the light, so a full-width inset rim doesn't frame the picture.
+          DOCKED_GLASS,
+          "absolute inset-x-0 bottom-0 z-30 flex flex-col rounded-t-xl px-3 py-1 text-foreground",
           "transition-opacity duration-200 ease-out motion-reduce:transition-none",
           controls ? "opacity-100" : "pointer-events-none opacity-0",
         )}
@@ -587,10 +589,10 @@ export function VideoPlayer({ videoRef, controls, keysRef, children }: VideoPlay
               {formatTime(hover.seconds)}
             </div>
           ) : null}
-          <div className="pointer-events-none absolute inset-x-0 h-1.5 overflow-hidden rounded-full bg-foreground/20 transition-[height] duration-150 ease-out group-focus-within/progress:h-2.5 group-hover/progress:h-2.5 motion-reduce:transition-none">
+          <div className="pointer-events-none absolute inset-x-0 h-0.75 overflow-hidden rounded-full bg-foreground/15 transition-[height] duration-150 ease-out group-focus-within/progress:h-1.25 group-hover/progress:h-1.25 motion-reduce:transition-none">
             <span
               data-testid="video-buffered"
-              className="absolute inset-y-0 left-0 bg-foreground/35"
+              className="absolute inset-y-0 left-0 bg-foreground/25"
               style={{ width: `${clamp(bufferedPercent, 0, 100)}%` }}
             />
             <span
@@ -599,7 +601,7 @@ export function VideoPlayer({ videoRef, controls, keysRef, children }: VideoPlay
             />
           </div>
           <span
-            className="pointer-events-none absolute size-3 -translate-x-1/2 rounded-full bg-foreground opacity-0 shadow transition-opacity duration-150 ease-out group-focus-within/progress:opacity-100 group-hover/progress:opacity-100"
+            className="pointer-events-none absolute size-2.5 -translate-x-1/2 rounded-full bg-foreground opacity-0 shadow transition-opacity duration-150 ease-out group-focus-within/progress:opacity-100 group-hover/progress:opacity-100"
             style={{ left: `${clamp(progress, 0, 100)}%` }}
           />
           <input
@@ -637,7 +639,13 @@ export function VideoPlayer({ videoRef, controls, keysRef, children }: VideoPlay
                 className={BUTTON}
                 onClick={() => seekBy(-SEEK_SECONDS)}
               >
-                <SkipBack className="size-4 fill-current" aria-hidden="true" />
+                <span
+                  aria-hidden="true"
+                  className="relative flex size-5 items-center justify-center"
+                >
+                  <RotateCcw className={cn(CONTROL_ICON, "absolute inset-0")} />
+                  <span className="pt-0.5 text-[7px] leading-none font-semibold">10</span>
+                </span>
               </button>
             </Tip>
             <Tip label={playLabel} shortcut="K" side="top">
@@ -645,10 +653,21 @@ export function VideoPlayer({ videoRef, controls, keysRef, children }: VideoPlay
                 type="button"
                 aria-label={`${playLabel} video`}
                 data-testid="video-toggle"
-                className={BUTTON}
+                className={cn(
+                  BUTTON,
+                  "bg-foreground/10 text-foreground hover:bg-foreground/15 active:bg-foreground/20",
+                )}
                 onClick={togglePlayback}
               >
-                <PlayIcon className={cn("size-4", !ended && "fill-current")} aria-hidden="true" />
+                <PlayIcon
+                  className={cn(
+                    // Filled transport glyphs need less area than the outlined controls to
+                    // carry the same visual weight. A stroke also makes Pause's bars too heavy.
+                    ended ? CONTROL_ICON : "size-4 fill-current stroke-0",
+                    !playing && !ended && "ml-0.5",
+                  )}
+                  aria-hidden="true"
+                />
               </button>
             </Tip>
             <Tip label="Forward 10 seconds" shortcut="L" side="top">
@@ -658,12 +677,18 @@ export function VideoPlayer({ videoRef, controls, keysRef, children }: VideoPlay
                 className={BUTTON}
                 onClick={() => seekBy(SEEK_SECONDS)}
               >
-                <SkipForward className="size-4 fill-current" aria-hidden="true" />
+                <span
+                  aria-hidden="true"
+                  className="relative flex size-5 items-center justify-center"
+                >
+                  <RotateCw className={cn(CONTROL_ICON, "absolute inset-0")} />
+                  <span className="pt-0.5 text-[7px] leading-none font-semibold">10</span>
+                </span>
               </button>
             </Tip>
 
             <div
-              className="group/volume flex items-center rounded-md transition-colors duration-150 ease-out focus-within:bg-foreground/10 hover:bg-foreground/10"
+              className="group/volume ml-1 flex items-center rounded-full transition-colors duration-150 ease-out focus-within:bg-foreground/10 hover:bg-foreground/10 motion-reduce:transition-none"
               onPointerEnter={(event) => {
                 if (hoverAllowed() && event.pointerType !== "touch") setVolumeOpen(true);
               }}
@@ -685,9 +710,9 @@ export function VideoPlayer({ videoRef, controls, keysRef, children }: VideoPlay
                   }}
                 >
                   {silent ? (
-                    <VolumeX className="size-4" aria-hidden="true" />
+                    <VolumeX className={CONTROL_ICON} aria-hidden="true" />
                   ) : (
-                    <Volume2 className="size-4" aria-hidden="true" />
+                    <Volume2 className={CONTROL_ICON} aria-hidden="true" />
                   )}
                 </button>
               </Tip>
@@ -699,7 +724,7 @@ export function VideoPlayer({ videoRef, controls, keysRef, children }: VideoPlay
                   volumeOpen ? "w-20 opacity-100" : "w-0 opacity-0",
                 )}
               >
-                <div className="pointer-events-none absolute top-1/2 right-2 left-1 h-1.5 -translate-y-1/2 overflow-hidden rounded-full bg-foreground/20">
+                <div className="pointer-events-none absolute top-1/2 right-2 left-1 h-1.5 -translate-y-1/2 overflow-hidden rounded-full bg-foreground/15">
                   <span
                     className="absolute inset-y-0 left-0 rounded-full bg-foreground"
                     style={{ width: `${volumePercent}%` }}
@@ -728,7 +753,7 @@ export function VideoPlayer({ videoRef, controls, keysRef, children }: VideoPlay
                 disabled={duration <= 0}
                 aria-label={showRemaining ? "Show elapsed time" : "Show remaining time"}
                 onClick={() => setShowRemaining((value) => !value)}
-                className="inline-flex h-8 shrink-0 cursor-pointer items-center rounded-md px-2 text-xs font-medium text-foreground/80 tabular-nums outline-none transition-colors duration-150 ease-out hover:bg-foreground/10 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default disabled:hover:bg-transparent motion-reduce:transition-none"
+                className="inline-flex h-8 shrink-0 cursor-pointer items-center rounded-full px-2 text-xs font-medium text-foreground/80 tabular-nums outline-none transition-colors duration-150 ease-out hover:bg-foreground/10 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default disabled:hover:bg-transparent motion-reduce:transition-none"
               >
                 {showRemaining
                   ? `-${formatTime(Math.max(0, duration - currentTime))}`
@@ -746,9 +771,9 @@ export function VideoPlayer({ videoRef, controls, keysRef, children }: VideoPlay
               onClick={toggleFullscreen}
             >
               {fullscreen ? (
-                <Minimize className="size-4" aria-hidden="true" />
+                <Minimize className={cn(CONTROL_ICON, "size-4.5")} aria-hidden="true" />
               ) : (
-                <Maximize className="size-4" aria-hidden="true" />
+                <Maximize className={cn(CONTROL_ICON, "size-4.5")} aria-hidden="true" />
               )}
             </button>
           </Tip>

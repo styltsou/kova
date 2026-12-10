@@ -490,9 +490,18 @@ is not verified to cover native pinch on those platforms.
   sound**, at the volume and mute state used last time (stored as `videoVolume` / `videoMuted`).
   Only Kova's own controls change the stored volume; a volume the sound server restores for a
   new stream is put back to the stored one. The webview's built-in controls are off; Kova's own
-  **player bar** (ported from mnemee) shows and hides with the glass controls. It is a floating
-  glass bar (`FLOATING_GLASS`) inset 12 px from the left, right and bottom, with no gradient strip,
-  and the centre play button and the seek feedback are the same glass (changed 2026-12-06). It lies
+  **player bar** (ported from mnemee) shows and hides with the glass controls. It is a glass bar
+  (`FLOATING_GLASS`) docked to the bottom edge: full width and flush, with only the top corners
+  rounded, and no gradient strip. Its docked variant (`DOCKED_GLASS`, 2026-12-11) keeps the same
+  frost with a faint top highlight instead of an enclosing rim. The bar is 56 px tall at the
+  default text size, with 4 px vertical padding, a 3 px timeline (5 px on hover/focus), and the
+  existing 32 px button targets. Play has a quiet circular fill; the 10-second controls use
+  numbered circular arrows. The bar's outlined icons share a 20 px box and 1.75 stroke, with
+  fullscreen at 18 px to balance its wide corners; filled Play/Pause use 16 px without a stroke
+  to balance their visual weight. The volume track is 6 px
+  thick and the elapsed/remaining time hover is a full pill (refined 2026-12-11). The centre play
+  button and the seek feedback keep `FLOATING_GLASS`
+  (changed 2026-12-06, docked 2026-12-10, compacted 2026-12-11). It lies
   under the previous / next buttons, which stay clickable: a centre play button while paused, a scrubber with the buffered
   range and the time under the pointer, elapsed / total time (click to flip to time remaining),
   back 10 s / play / forward 10 s, mute with a volume slider, and fullscreen of the player

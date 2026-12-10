@@ -22,6 +22,12 @@ export const FLOATING_GLASS = [
   GLASS_EDGE,
 ].join(" ");
 
+/** The same frost on an edge-docked bar: light catches its top, without an enclosing rim. */
+export const DOCKED_GLASS = [
+  "bg-background/60 backdrop-blur-md backdrop-saturate-150",
+  "shadow-[inset_0_1px_0_rgb(255_255_255/0.3)] dark:shadow-[inset_0_1px_0_rgb(255_255_255/0.1)]",
+].join(" ");
+
 /**
  * Hover tint for a round or pill button in `FLOATING_GLASS`: a 14% layer of the text colour over
  * the glass, so the change shows against any photo (a lighter or darker glass would not).
