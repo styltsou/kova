@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { cancelSearch, isApiError, searchNames, searchPhotos } from "@/lib/bindings";
+import { formatCount } from "@/lib/format";
 import type { ApiError, FileEntry } from "@/types/gallery";
 import type { NameFolderHit, NameResults, SearchResults } from "@/types/search";
 
@@ -166,8 +167,6 @@ export interface RankLimits {
   names: number;
   /** Photos close in meaning (above the model's floor). */
   close: number;
-  /** The best meaning results shown when nothing else turns up. */
-  loose: number;
 }
 
 export interface Ranked {
@@ -175,16 +174,25 @@ export interface Ranked {
   folders: NameFolderHit[];
   /** Names that match strongly, then photos close in meaning, then names that only contain it. */
   photos: FileEntry[];
-  /** Only when `photos` is empty: the best meaning results, labelled as loose matches. */
-  loose: FileEntry[];
+}
+
+/**
+ * The line under "No results available". While photos are still being prepared, that a later
+ * search may find more; otherwise an invitation to describe the photo, since a few descriptive
+ * words match far better than one word (measured 2026-12-10, see docs/decisions.md).
+ */
+export function noResultsNote(waiting: number): string {
+  return waiting > 0
+    ? `${formatCount(waiting, "photo")} ${waiting === 1 ? "is" : "are"} still being prepared, so a later search may find more.`
+    : "Try describing the photo in a few words, like “a dog on a beach”.";
 }
 
 /**
  * One ranking for every search (decided 2026-12-08): names that match strongly (the whole name,
  * its start or a word in it), then photos close in meaning, then names that only contain the
- * text, each photo once. When none of those turn up, the few best meaning results are offered as
- * loose matches, so a vague query is not left empty. `show` leaves out files that should not
- * appear (videos when hidden, files known to be gone).
+ * text, each photo once. Meaning results below the model's close-match floor are never shown
+ * (2026-12-10): when nothing reaches it, the search says so and invites a better description.
+ * `show` leaves out files that should not appear (videos when hidden, files known to be gone).
  */
 export function rankAnswer(
   answer: Pick<SearchAnswer, "names" | "photos">,
@@ -197,11 +205,9 @@ export function rankAnswer(
   const weak = named.filter((hit) => !hit.strong).slice(0, limits.names);
   const byName = new Set([...strong, ...weak].map((hit) => hit.path));
   const close = found.filter((hit) => hit.close && !byName.has(hit.path)).slice(0, limits.close);
-  const photos = [...strong, ...close, ...weak];
   const folders = answer.names?.folders ?? [];
   return {
     folders: [...folders.filter((hit) => hit.strong), ...folders.filter((hit) => !hit.strong)],
-    photos,
-    loose: photos.length === 0 ? found.slice(0, limits.loose) : [],
+    photos: [...strong, ...close, ...weak],
   };
 }

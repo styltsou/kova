@@ -190,7 +190,7 @@ export function AppShell() {
 
   const searchAnswer = useSearchStore((state) => state.answer);
   const searchGalleryItems = useMemo(
-    () => searchMatches(searchAnswer, showVideos).items,
+    () => searchMatches(searchAnswer, showVideos),
     [searchAnswer, showVideos],
   );
   const searchVersions = useMemo(

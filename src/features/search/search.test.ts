@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { coverageNotes, searchMatches } from "@/features/search/SearchView";
+import { noResultsNote } from "@/features/search/scoped-search";
 import { folderStatus } from "@/features/search/SearchSettings";
 import type { Coverage, FolderCoverage } from "@/types/search";
 
@@ -81,9 +82,20 @@ describe("search wording", () => {
       error: null,
       searching: false,
     });
-    const items = (shown: boolean) => searchMatches(answer(hits), shown).items;
+    const items = (shown: boolean) => searchMatches(answer(hits), shown);
     expect(items(true).map((item) => item.kind === "image" && item.folder)).toEqual(["Trips", "p"]);
     expect(items(false)).toHaveLength(1);
+    // Photos below the model's close-match floor are never shown, even when nothing else is.
+    const far = hits.map((hit) => ({ ...hit, close: false }));
+    expect(searchMatches(answer(far), true)).toEqual([]);
+  });
+
+  it("invites a better description when nothing was found, unless photos are still waiting", () => {
+    expect(noResultsNote(0)).toBe("Try describing the photo in a few words, like “a dog on a beach”.");
+    expect(noResultsNote(1)).toBe("1 photo is still being prepared, so a later search may find more.");
+    expect(noResultsNote(120)).toBe(
+      "120 photos are still being prepared, so a later search may find more.",
+    );
   });
 });
 

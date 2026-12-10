@@ -184,15 +184,17 @@ Searching everything (global search) will get its own design later.
 - **Results** replace the folder's grid in place, in the palette's order: subfolders whose name
   matches, as folder cards; then photos whose names match strongly (the whole name, its start, or a
   word in it), photos close in meaning, and names that contain the text anywhere else; each photo
-  once, captioned with its folder's name like All photos without grouping. When none of those turn
-  up, the nearest meaning results show, counted as "loose matches". Sort gives way to a
+  once, captioned with its folder's name like All photos without grouping. Photos below the
+  model's close-match floor never show (decided 2026-12-10): when nothing reaches it, the grid area
+  says "No results available" and invites a better description. Sort gives way to a
   static **Relevance** label while results show (results are ranked, not sorted). Results are a
   snapshot: indexing never reshuffles them. **Refresh results** (or F5) runs the query again when
   indexing has progressed or files changed.
 - **Coverage:** beside the field, it says when only part of the folder is searchable, how many
   photos are still being prepared, which folders are unavailable, and how many photos could not
   be prepared. With no results the grid area says "No results available" and, while photos are
-  still being prepared, that a later search may find more. It never says no photo matches.
+  still being prepared, that a later search may find more; otherwise "Try describing the photo in
+  a few words, like “a dog on a beach”." It never says no photo matches.
 - **Selection and opening** follow the grid contract unchanged. Results have their own selection;
   when they first replace the grid, the folder's selection and focus are kept aside, and they come
   back with its scroll when the results are cleared. The viewer steps through results in result
@@ -252,10 +254,11 @@ search.
   2026-12-09; only a note while photos are still being prepared) in this order: names that match strongly (the whole name, its start, or a word in it;
   at once, no model needed), photos close in meaning (after a 300 ms pause, only those that reach
   the model's own close-match floor), then names that contain the text anywhere else. A photo is
-  listed once. When none of these turn up, the four best meaning results show as **Loose matches**.
+  listed once. Photos below the floor never show (decided 2026-12-10; Loose matches removed): when
+  nothing turns up, "No results available." with the same line as the folder search beneath it.
   Name search covers the searchable folders only, and not videos yet (the search catalog skips
-  them). The floor is provisional until calibrated on real libraries. Before AI Search is set
-  up, one row offers to set it up.
+  them). The floor (0.08 for SigLIP 2) was first measured on a real library on 2026-12-10.
+  Before AI Search is set up, one row offers to set it up.
 - **Keys:** Up and Down keep the column. Left and Right step through the grid while the text
   cursor is at the end of the field; Left on the first item moves the cursor. Enter opens a
   folder, or a photo in the viewer over its folder.

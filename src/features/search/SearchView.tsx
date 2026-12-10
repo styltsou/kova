@@ -7,7 +7,7 @@ import { GalleryView } from "@/features/grid/GalleryView";
 import type { GalleryItem } from "@/features/grid/items";
 import { GRID_PADDING } from "@/features/grid/layout";
 import type { MetadataMap } from "@/hooks/use-metadata";
-import { rankAnswer, type SearchAnswer } from "@/features/search/scoped-search";
+import { noResultsNote, rankAnswer, type SearchAnswer } from "@/features/search/scoped-search";
 import { resultsShown, useSearchStore } from "@/features/search/search-store";
 import { refreshSearchStatus, useSearchStatus } from "@/features/search/use-search-status";
 import { useToastStore } from "@/features/trash/toast-store";
@@ -19,26 +19,21 @@ import { useUIStore } from "@/stores/ui-store";
 import { isVideoKind } from "@/types/gallery";
 import { SEARCH_MAX_QUERY_CHARS, SEARCH_MAX_RESULTS, type Coverage } from "@/types/search";
 
-/** The field's share of the shared ranking: whole pages of each kind, and a few loose matches. */
-const FIELD_LIMITS = { names: SEARCH_MAX_RESULTS, close: SEARCH_MAX_RESULTS, loose: 24 };
+/** The field's share of the shared ranking: whole pages of each kind. */
+const FIELD_LIMITS = { names: SEARCH_MAX_RESULTS, close: SEARCH_MAX_RESULTS };
 
-export interface SearchMatches {
-  /** Matching folders first, then photos in rank order, captioned with their folder's name. */
-  items: GalleryItem[];
-  /** Nothing matched closely: the items are the nearest meaning results. */
-  loose: boolean;
-}
-
-/** The field's results as grid items, from the same ranking as the command palette. */
-export function searchMatches(answer: SearchAnswer | null, showVideos: boolean): SearchMatches {
-  if (!answer) return { items: [], loose: false };
+/**
+ * The field's results as grid items, from the same ranking as the command palette: matching
+ * folders first, then photos in rank order, captioned with their folder's name.
+ */
+export function searchMatches(answer: SearchAnswer | null, showVideos: boolean): GalleryItem[] {
+  if (!answer) return [];
   const ranked = rankAnswer(answer, FIELD_LIMITS, (file) => showVideos || !isVideoKind(file.kind));
-  const loose = ranked.photos.length === 0 && ranked.loose.length > 0;
   const folders = ranked.folders.map((hit): GalleryItem => ({
     kind: "folder",
     entry: { path: hit.path, name: hit.name, imageCount: null },
   }));
-  const photos = (loose ? ranked.loose : ranked.photos).map((file): GalleryItem => ({
+  const photos = ranked.photos.map((file): GalleryItem => ({
     kind: "image",
     entry: {
       path: file.path,
@@ -49,7 +44,7 @@ export function searchMatches(answer: SearchAnswer | null, showVideos: boolean):
     },
     folder: basename(parentPath(file.path) ?? file.path),
   }));
-  return { items: [...folders, ...photos].slice(0, SEARCH_MAX_RESULTS), loose };
+  return [...folders, ...photos].slice(0, SEARCH_MAX_RESULTS);
 }
 
 /** What the results cover, in one short line. Never implies more was searched than was. */
@@ -154,15 +149,12 @@ export function SearchBar({ firstPath }: { firstPath: string | null }) {
     leave();
   };
 
-  const matches = useMemo(() => searchMatches(answer, showVideos), [answer, showVideos]);
-  const count = matches.items.length;
+  const count = useMemo(() => searchMatches(answer, showVideos).length, [answer, showVideos]);
   const summary = !shown
     ? null
-    : matches.loose
-      ? formatCount(count, "loose match", "loose matches")
-      : count >= SEARCH_MAX_RESULTS
-        ? `Top ${SEARCH_MAX_RESULTS} matches`
-        : formatCount(count, "match", "matches");
+    : count >= SEARCH_MAX_RESULTS
+      ? `Top ${SEARCH_MAX_RESULTS} matches`
+      : formatCount(count, "match", "matches");
   const notes = shown && answer?.photos ? coverageNotes(answer.photos.coverage) : [];
 
   return (
@@ -351,14 +343,11 @@ export function SearchResultsView({
   if (!answer) return null;
 
   if (items.length === 0) {
-    const waiting = answer.photos?.coverage.waiting ?? 0;
     return (
       <div className="flex flex-1 flex-col items-center justify-center px-6 pb-16 text-center">
         <h2 className="text-sm font-medium">No results available</h2>
         <p className="mt-1 max-w-sm text-xs leading-5 text-muted-foreground">
-          {waiting > 0
-            ? `${formatCount(waiting, "photo")} are still being prepared, so a later search may find more.`
-            : "Try describing it differently."}
+          {noResultsNote(answer.photos?.coverage.waiting ?? 0)}
         </p>
       </div>
     );

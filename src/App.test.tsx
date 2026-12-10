@@ -3714,6 +3714,19 @@ describe("AI Search (docs/interaction.md)", () => {
     ).toBeInTheDocument();
   });
 
+  it("shows no photos below the close-match floor in the folder, and invites a better description", async () => {
+    vi.mocked(searchPhotos).mockImplementation(async (request: number, query: string) => {
+      const results = searchData.results(request, query);
+      return { ...results, hits: results.hits.map((hit) => ({ ...hit, close: false })) };
+    });
+    const { user, field } = await openSearchView();
+    await user.type(field, "smoking{Enter}");
+    expect(await screen.findByText("No results available")).toBeInTheDocument();
+    expect(screen.getByText(/Try describing the photo in a few words/)).toBeInTheDocument();
+    expect(screen.getByText("0 matches")).toBeInTheDocument();
+    expect(screen.queryByText(/loose match/)).toBeNull();
+  });
+
   it("says what is still being prepared instead of claiming nothing matches", async () => {
     vi.mocked(searchPhotos).mockImplementation(async (request: number, query: string) => ({
       ...searchData.results(request, query),
@@ -3966,15 +3979,17 @@ describe("command palette (docs/interaction.md)", () => {
     expect(searchNames).toHaveBeenCalledWith("img", null, 24);
   });
 
-  it("shows only loose matches when nothing matches by name or closely by meaning", async () => {
+  it("shows no photos below the close-match floor, and invites a better description", async () => {
     vi.mocked(searchPhotos).mockImplementation(async (request: number, query: string) => {
       const results = searchData.results(request, query);
       return { ...results, hits: results.hits.map((hit) => ({ ...hit, close: false })) };
     });
     const { user, dialog } = await openPalette();
     await user.keyboard("zzzz");
-    expect(await within(dialog).findByText("Loose matches")).toBeInTheDocument();
-    expect(within(dialog).getByRole("option", { name: "beach.jpg" })).toBeInTheDocument();
+    expect(await within(dialog).findByText("No results available.")).toBeInTheDocument();
+    expect(within(dialog).getByText(/Try describing the photo in a few words/)).toBeInTheDocument();
+    expect(within(dialog).queryByRole("option", { name: "beach.jpg" })).toBeNull();
+    expect(within(dialog).queryByText(/Loose matches/)).toBeNull();
   });
 
   it("offers Move to Trash for a selection of folders only", async () => {

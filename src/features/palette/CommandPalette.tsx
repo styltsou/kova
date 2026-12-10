@@ -30,7 +30,12 @@ import { THUMBNAIL_RETRY_DELAYS_MS } from "@/features/grid/ImageTile";
 import type { GalleryItem } from "@/features/grid/items";
 import { commandGroups, type Command, type CommandGroup } from "@/features/palette/commands";
 import { usePaletteStore } from "@/features/palette/palette-store";
-import { rankAnswer, useSearch, type Ranked } from "@/features/search/scoped-search";
+import {
+  noResultsNote,
+  rankAnswer,
+  useSearch,
+  type Ranked,
+} from "@/features/search/scoped-search";
 import { useSearchStore } from "@/features/search/search-store";
 import { isSearchReady, useSearchStatus } from "@/features/search/use-search-status";
 import { basename, formatCount, parentPath } from "@/lib/format";
@@ -262,7 +267,7 @@ function PaletteBody({
   const visible = (photo: FileEntry) =>
     (showVideos || !isVideoKind(photo.kind)) && !missing.has(photo.path);
   const ranked = answer
-    ? rankAnswer(answer, { names: MAX_NAME_PHOTOS, close: MAX_PHOTOS, loose: COLUMNS }, visible)
+    ? rankAnswer(answer, { names: MAX_NAME_PHOTOS, close: MAX_PHOTOS }, visible)
     : null;
   const searching = answer === null ? typed && mode === "search" : answer.searching;
   const folders =
@@ -672,9 +677,16 @@ function PaletteBody({
                 ))}
 
                 {nothing ? (
-                  <p className="px-3 py-10 text-center text-[14px] text-muted-foreground">
-                    {mode === "search" ? "No results available." : "Nothing found."}
-                  </p>
+                  <div className="px-3 py-10 text-center text-muted-foreground">
+                    <p className="text-[14px]">
+                      {mode === "search" ? "No results available." : "Nothing found."}
+                    </p>
+                    {mode === "search" && typed ? (
+                      <p className="mt-1 text-xs leading-5">
+                        {noResultsNote(answer?.photos?.coverage.waiting ?? 0)}
+                      </p>
+                    ) : null}
+                  </div>
                 ) : null}
               </Cmdk.List>
             </div>
@@ -873,7 +885,7 @@ interface PhotoSection {
 
 /**
  * The Search tab's photos. With nothing typed: recent photos. Typed: the shared ranking (see
- * `rankAnswer`) as one list, and its loose matches labelled as such.
+ * `rankAnswer`) as one list.
  */
 function photoSections({
   typed,
@@ -891,17 +903,12 @@ function photoSections({
       ? [{ id: "recent", heading: "Recent photos", photos: recent.slice(0, MAX_PHOTOS) }]
       : [];
   }
-  const preparing = waiting > 0 ? `${formatCount(waiting, "photo")} still being prepared` : "";
-  // One list (decided 2026-12-09); only loose matches are labelled as such.
-  return [
-    // No heading for the one list; only a note while photos are still being prepared.
-    { id: "photos", heading: preparing, photos: ranked?.photos ?? [] },
-    {
-      id: "loose",
-      heading: preparing ? `Loose matches · ${preparing}` : "Loose matches",
-      photos: ranked?.loose ?? [],
-    },
-  ].filter((section) => section.photos.length > 0);
+  const photos = ranked?.photos ?? [];
+  if (photos.length === 0) return [];
+  // One list (decided 2026-12-09), without a heading; only a note while photos are still being
+  // prepared.
+  const heading = waiting > 0 ? `${formatCount(waiting, "photo")} still being prepared` : "";
+  return [{ id: "photos", heading, photos }];
 }
 
 /** Known folders that match first, then folders found by name across searchable folders. */

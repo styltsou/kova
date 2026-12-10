@@ -72,10 +72,13 @@ query run the human scores); step 3 sets it.
 - [x] `gallery_core::retrieval::names`: photos and folders by name across searchable folders,
       graded exact, prefix, word start, contains; rebuilt only when the catalog changes; files
       that went away are skipped. `SearchService::find_names`, Tauri `search_names`.
-- [x] `ModelSpec::close_match_floor` per model; search hits carry `close`. SigLIP 2's 0.08 is
-      provisional. The folder search view does not use `close` yet.
-- [x] Palette: chips removed; one Photos list (strong names, close meaning, other names), and
-      Loose matches when nothing else turns up. Rust and frontend tests cover grading, scope, stale files, the floor and grouping.
+- [x] `ModelSpec::close_match_floor` per model; search hits carry `close`. SigLIP 2's 0.08 was
+      measured on the human's library (80 photos) on 2026-12-10 and kept; re-check on a larger one.
+- [x] Palette: chips removed; one Photos list (strong names, close meaning, other names). Rust and
+      frontend tests cover grading, scope, stale files, the floor and grouping.
+- [x] Loose matches removed from the palette and the folder search (2026-12-10): nothing below the
+      floor is shown; "No results available" invites a better description instead.
+- [ ] Native Linux: check the no-results wording in the palette and the folder search.
 - [ ] Videos by name: the search catalog skips videos, so adding them needs a catalog change.
 - [ ] Folders without photos of their own anywhere below are not found by name.
 - [ ] Native Linux: check speed of name search on a large library and the grouping by eye.

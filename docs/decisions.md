@@ -1028,7 +1028,8 @@ Approved by the human. The Folders/Photos chips (2026-12-08) were removed: they 
 section. Search now combines name and meaning without a mode. Reciprocal rank fusion was considered
 and rejected: names and meaning rarely rank the same photos, and RRF ignores scores, so a certain
 name match and a weak guess by meaning would weigh the same. Instead the results come in fixed
-groups (strong names, close meaning, other names, loose meaning only when nothing else), and the
+groups (strong names, close meaning, other names, loose meaning only when nothing else; loose
+meaning removed on 2026-12-10), and the
 close-match floor decides which meaning results count, so a filename-like query shows names and a
 descriptive one shows meaning. The floor is a field of each model in the catalog
 (`ModelSpec::close_match_floor`), because scores mean different things per model (SigLIP 2 now,
@@ -1239,3 +1240,43 @@ incremental updates and protected cleanup. It proposes conservative eligible-tim
 unknown time while closed or disconnected does not mature cleanup; exact engineering defaults and
 native evidence remain review-gated. These are approved product decisions and a planning artifact,
 not an implementation claim or authorization to begin AM tasks, T7, M4 or other-platform releases.
+
+## 2026-12-10 — No loose matches; the close-match floor stays at 0.08
+
+**Decision:** Approved by the human. Search never shows photos below the model's close-match floor.
+The Loose matches fallback (the nearest meaning results, 24 in the folder search and 4 in the
+palette, when nothing else turned up) is removed. When nothing turns up, both say "No results
+available" and, unless photos are still being prepared, "Try describing the photo in a few words,
+like “a dog on a beach”." SigLIP 2's floor stays at 0.08, and no caption template is added to
+queries.
+
+**Context:** A folder search for "smoking" showed 23 loose matches in a folder of about 23 photos:
+the whole folder, sorted, of which one photo was relevant. Scores measured with `search-dev` on a
+copy of the human's catalog (80 photos, mostly screenshots), dot products of unit vectors:
+
+| Query | Top score | Note |
+|---|---|---|
+| "smoking" | 0.071 | a screenshot; the photo of a person smoking 2nd at 0.067, screenshots 0.062–0.071 |
+| "a person smoking" | 0.093 | the photo of a person smoking, then photos of people at 0.078–0.080 |
+| "snow", "a snowy forest" | 0.120, 0.121 | snow photos |
+| "a sunset over a city", "a selfie" | 0.140, 0.114 | |
+| "a screenshot of a code editor" | 0.156 | the highest score seen |
+| "giraffe", "dog", "food" (not in the library) | 0.049–0.051 | |
+
+Clear matches scored 0.09–0.16 and absent subjects at most 0.051; the highest irrelevant score was
+0.071. 0.08 sits in that gap (about 0.01 above the noise, 0.013 below the weakest clear match). A
+one-word query for an action ("smoking") does not separate the right photo from screenshots at any
+threshold; a few descriptive words do. Screenshots score moderately for most queries (the model
+reads text in images).
+
+**Alternatives considered:** Keep loose matches (they look like results but carry no information;
+in a small folder they are every photo). Lower the floor (lets screenshots in). Raise it (cuts real
+matches). Wrap queries as "this is a photo of …" (lifts unrelated photos as much as matches:
+"this is a photo of a dog." put screenshots at 0.084, above the floor). Loose matches only when the
+best result stands well above the rest (needs calibration data a library of 80 photos cannot give).
+
+**Consequences:** A vague or one-word query can now find nothing where it used to show something;
+the line under "No results available" says how to search better, as the PRD asks ("invite
+refinement when results are weak"). The floor is measured on one small library and should be
+checked again on a larger one, and per model when a second model is added. Rust still returns
+hits below the floor with `close: false`; the frontend leaves them out.
