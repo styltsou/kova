@@ -29,6 +29,7 @@ import {
   searchNames,
   searchSetPaused,
   searchCheckNow,
+  searchRemoveModel,
   searchStatus,
   specialDirs,
   trashImages,
@@ -193,18 +194,22 @@ const searchData = vi.hoisted(() => {
     score,
     close: score >= 0.08,
   });
+  const model = (ready: boolean) => ({
+    id: "siglip2-base-224",
+    name: "SigLIP 2 Base",
+    summary: "Quick to index; best with everyday photos",
+    sizeBytes: 412_000_000,
+    license: "Apache-2.0",
+    attribution: "Google",
+    state: ready ? ("installed" as const) : ("absent" as const),
+    downloadedBytes: 0,
+    active: true,
+  });
   return {
     coverage,
     status: (ready: boolean) => ({
-      model: {
-        id: "siglip2-base-224",
-        label: "SigLIP 2 base (fast)",
-        sizeBytes: 412_000_000,
-        license: "Apache-2.0",
-        attribution: "Google",
-        state: ready ? ("installed" as const) : ("absent" as const),
-        downloadedBytes: 0,
-      },
+      model: model(ready),
+      models: [model(ready)],
       activity: {
         runtime: "unloaded" as const,
         runtimeError: null,
@@ -3775,7 +3780,26 @@ describe("AI Search (docs/interaction.md)", () => {
     expect(within(dialog).getByRole("button", { name: "Pause indexing" })).toBeInTheDocument();
     await user.click(within(dialog).getByRole("button", { name: "Update index" }));
     await waitFor(() => expect(searchCheckNow).toHaveBeenCalled());
-    expect(within(dialog).getByRole("button", { name: "Remove model…" })).toBeInTheDocument();
+
+    // Each model by its own name, with its status dot, trade-off and size.
+    const models = within(dialog).getByRole("list", { name: "Search models" });
+    expect(within(models).getByText("SigLIP 2 Base")).toBeInTheDocument();
+    expect(
+      within(models).getByRole("img", { name: "SigLIP 2 Base: Installed" }),
+    ).toBeInTheDocument();
+    expect(
+      within(models).getByText("Quick to index; best with everyday photos"),
+    ).toBeInTheDocument();
+    expect(within(models).getByText("393 MB")).toBeInTheDocument();
+
+    // Removing asks once, in the row; Keep backs out.
+    await user.click(within(models).getByRole("button", { name: "Remove SigLIP 2 Base" }));
+    expect(within(models).getByText(/Your photos and folder choices are kept/)).toBeInTheDocument();
+    await user.click(within(models).getByRole("button", { name: "Keep" }));
+    expect(within(models).queryByRole("button", { name: "Remove" })).not.toBeInTheDocument();
+    await user.click(within(models).getByRole("button", { name: "Remove SigLIP 2 Base" }));
+    await user.click(within(models).getByRole("button", { name: "Remove" }));
+    await waitFor(() => expect(searchRemoveModel).toHaveBeenCalled());
 
     vi.mocked(chooseFolder).mockResolvedValueOnce("/home/user/Albums");
     await user.click(within(dialog).getByRole("button", { name: "Add folder…" }));

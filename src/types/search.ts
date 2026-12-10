@@ -30,13 +30,18 @@ export type SearchModelState = "absent" | "partial" | "installed" | "damaged";
 
 export interface SearchModel {
   id: string;
-  label: string;
+  /** The model's own name ("SigLIP 2 Base"). */
+  name: string;
+  /** Its trade-off in a few words. */
+  summary: string;
   sizeBytes: number;
   license: string;
   attribution: string;
   state: SearchModelState;
   /** For `partial`: what a resumed download keeps. */
   downloadedBytes: number;
+  /** The model search uses: the one Download, Cancel and Remove act on. */
+  active: boolean;
 }
 
 export interface SearchFolder {
@@ -73,7 +78,10 @@ export interface Coverage {
 }
 
 export interface SearchStatus {
+  /** The model search uses. */
   model: SearchModel;
+  /** Every model Kova offers, in the order setup offers them, the one in use included. */
+  models: SearchModel[];
   activity: SearchActivity;
   folders: SearchFolder[];
   coverage: Coverage;

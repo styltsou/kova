@@ -615,7 +615,10 @@ is not verified to cover native pinch on those platforms.
   and reads at most 256 folders. The counts stay direct, so
   a folder holding only folders still reads "3 folders", and one holding nothing is an empty
   folder. If a preview's file has gone (changed outside Kova), its print drops out and the card
-  asks for its summary once more, so the next photo takes its place. Cards also refresh when the
+  asks for its summary once more, so the next photo takes its place. A video that is still listed
+  but has no thumbnail keeps its print with a neutral film icon and "No preview", matching its
+  gallery tile. The small fallback appears as soon as the summary arrives, underneath the
+  loading thumbnail, so neither decoding nor retries delay it (fixed 2026-12-11). Cards also refresh when the
   window regains focus (if older than 30 s); every in-app change (trash, rotate, save, undo)
   refreshes them at once. The name (13 px) and counts (11.5 px) sit on
   the glass. Hovering darkens the back slightly and lifts the prints by different amounts, one after
@@ -730,8 +733,17 @@ is not verified to cover native pinch on those platforms.
   hover** (default on).
 - **AI Search** (see AI Search above, `docs/proposals/local-retrieval/`): before setup, a short
   explanation and **Set up AI Search…**. After it, two cards:
-  - **Search model**: its size and state; Download / Resume download / Cancel / **Remove model…**,
-    which asks once and says photos and folder choices are kept. A download shows a progress bar.
+  - **Search model** (reworked 2026-12-10, decided by the human): a row for every model Kova
+    offers, downloaded or not, each called by its own name ("SigLIP 2 Base", not "Fast"). First
+    line: the name with a status dot right after it (Installed, Downloading, Download incomplete,
+    Damaged, Not downloaded; the word is its tooltip and accessible name) and the action at the far
+    right. Then a detail line: the model's trade-off on the left and its size on the right ("… MB
+    download" before it is downloaded), or the download's state. **Download** / **Resume
+    download** / **Cancel** are text buttons; removing is a red trash button (tooltip **Remove
+    model**) that asks once in the row: **Remove** / **Keep**, with the detail line saying the
+    model and its index are deleted and photos and folder choices are kept. A download shows a bar
+    in the row; a download or loading error shows as a red line under it. Only the model in use has
+    actions: there is no model switching yet, and Kova offers one model today.
   - **Searchable folders** (the separate Indexing card was merged into it on 2026-12-10, decided by
     the human). Each fact shows in one place: a folder's state lives in its row, and the title row
     carries only what belongs to no single folder. On the right of the title, two icon buttons

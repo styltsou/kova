@@ -88,6 +88,8 @@ After T1 ([results](t1-results.md)), search models are interchangeable:
 - **Best quality:** EmbeddingGemma 2 (about 540 MB at 8-bit). Better on screenshots, text inside
   images and long or multilingual queries, but hours to index on a laptop CPU. Added once the
   installer and model switching work.
+- Kova shows each model by its own name, with its trade-off under it (decided 2026-12-10): "SigLIP 2
+  Base", not "Fast". "Fast" and "Best quality" are this document's shorthand only.
 - Every stored vector records the model profile that made it; search uses one profile at a time and
   never compares vectors across profiles.
 - Setup downloads Fast, measures it on a few of the user's photos, and shows an estimate for the

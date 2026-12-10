@@ -4,8 +4,8 @@ use std::path::PathBuf;
 
 use gallery_core::MediaKind;
 use gallery_core::retrieval::{
-    AddOutcome, Coverage, CoverageKind, FolderState, Hit, NameResults, Phase, Progress, Runtime,
-    Snapshot, Stage, Status,
+    AddOutcome, Coverage, CoverageKind, FolderState, Hit, InstallState, ModelSpec, NameResults,
+    Phase, Progress, Runtime, Snapshot, Stage, Status,
 };
 use serde::Serialize;
 
@@ -75,7 +75,8 @@ pub struct PassProgressDto {
 #[serde(rename_all = "camelCase")]
 pub struct SearchModelDto {
     pub id: &'static str,
-    pub label: &'static str,
+    pub name: &'static str,
+    pub summary: &'static str,
     pub size_bytes: u64,
     pub license: &'static str,
     pub attribution: &'static str,
@@ -83,6 +84,30 @@ pub struct SearchModelDto {
     pub state: &'static str,
     /// For `partial`: what a resumed download keeps.
     pub downloaded_bytes: u64,
+    /// The model search uses: the one Download, Cancel and Remove act on.
+    pub active: bool,
+}
+
+impl SearchModelDto {
+    pub fn new(spec: &'static ModelSpec, state: InstallState, active: bool) -> Self {
+        let (state, downloaded_bytes) = match state {
+            InstallState::Absent => ("absent", 0),
+            InstallState::Partial { downloaded } => ("partial", downloaded),
+            InstallState::Installed { .. } => ("installed", 0),
+            InstallState::Damaged => ("damaged", 0),
+        };
+        Self {
+            id: spec.id,
+            name: spec.name,
+            summary: spec.summary,
+            size_bytes: spec.total_bytes(),
+            license: spec.license,
+            attribution: spec.attribution,
+            state,
+            downloaded_bytes,
+            active,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -155,7 +180,10 @@ impl From<Coverage> for CoverageDto {
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SearchStatusDto {
+    /// The model search uses.
     pub model: SearchModelDto,
+    /// Every model Kova offers, in the order setup offers them, the one in use included.
+    pub models: Vec<SearchModelDto>,
     pub activity: SearchActivityDto,
     pub folders: Vec<SearchFolderDto>,
     pub coverage: CoverageDto,

@@ -25,8 +25,10 @@ pub struct Artifact {
 pub struct ModelSpec {
     /// Stable id, used for folder names and settings.
     pub id: &'static str,
-    /// What the user sees when choosing ("Fast", "Best quality").
-    pub label: &'static str,
+    /// The model's own name, shown wherever Kova names it ("SigLIP 2 Base").
+    pub name: &'static str,
+    /// Its trade-off in a few words, shown under the name when choosing.
+    pub summary: &'static str,
     pub family: Family,
     /// Hugging Face repository.
     pub repository: &'static str,
@@ -60,7 +62,8 @@ impl ModelSpec {
 
 pub const SIGLIP2_BASE: ModelSpec = ModelSpec {
     id: "siglip2-base-224",
-    label: "Fast",
+    name: "SigLIP 2 Base",
+    summary: "Quick to index; best with everyday photos",
     family: Family::Siglip2,
     repository: "onnx-community/siglip2-base-patch16-224-ONNX",
     revision: "dedd1e35000301332db9d8d769b3c0f9d5af72ad",

@@ -1,9 +1,8 @@
-import { useState } from "react";
-import { FolderMinus, Pause, Play, Plus, RefreshCw } from "lucide-react";
+import { useState, type ReactNode } from "react";
+import { FolderMinus, Pause, Play, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { Progress } from "@/components/ui/progress";
 import { Tip } from "@/components/ui/tooltip";
 import {
-  SettingsBlock,
   SettingsGroup,
   SettingsRow,
   settingsButton,
@@ -33,7 +32,7 @@ import {
 } from "@/features/search/use-search-status";
 import { useToastStore } from "@/features/trash/toast-store";
 import { useUIStore } from "@/stores/ui-store";
-import type { FolderCoverage, InstallProgress, SearchFolder, SearchStatus } from "@/types/search";
+import type { FolderCoverage, InstallProgress, SearchFolder, SearchModel } from "@/types/search";
 
 async function act(work: () => Promise<unknown>): Promise<void> {
   try {
@@ -42,27 +41,6 @@ async function act(work: () => Promise<unknown>): Promise<void> {
     useToastStore.getState().show({ kind: "error", message: errorMessage(error) });
   } finally {
     refreshSearchStatus();
-  }
-}
-
-function modelText(status: SearchStatus, install: InstallProgress | null): string {
-  const model = status.model;
-  if (install) {
-    if (install.phase === "verifying") return "Checking the download…";
-    if (install.phase === "activating") return "Finishing…";
-    return install.totalBytes > 0
-      ? `Downloading ${formatBytes(install.doneBytes)} of ${formatBytes(install.totalBytes)}`
-      : "Downloading…";
-  }
-  switch (model.state) {
-    case "installed":
-      return `${formatBytes(model.sizeBytes)}, installed`;
-    case "partial":
-      return `Download incomplete (${formatBytes(model.downloadedBytes)} of ${formatBytes(model.sizeBytes)})`;
-    case "damaged":
-      return "Damaged: download it again to repair it";
-    default:
-      return `${formatBytes(model.sizeBytes)}, not downloaded`;
   }
 }
 
@@ -76,7 +54,6 @@ export function SearchSettings() {
   const status = statusQuery.data;
   const install = useInstallStore((state) => state.progress);
   const installError = useInstallStore((state) => state.error);
-  const [confirmRemove, setConfirmRemove] = useState(false);
 
   if (statusQuery.isError) {
     return <p className={settingsHint}>{errorMessage(statusQuery.error)}</p>;
@@ -128,77 +105,16 @@ export function SearchSettings() {
   return (
     <div className="flex flex-col gap-6">
       <SettingsGroup title="Search model">
-        <SettingsRow
-          label={model.label}
-          description={<span role="status">{modelText(status, install)}</span>}
-        >
-          {install ? (
-            <button type="button" className={settingsButton} onClick={cancelModelInstall}>
-              Cancel
-            </button>
-          ) : model.state !== "installed" ? (
-            <button
-              type="button"
-              className={settingsButton}
-              onClick={() => void installSearchModel()}
-            >
-              {model.state === "partial" ? "Resume download" : "Download"}
-            </button>
-          ) : confirmRemove ? (
-            <span className="flex items-center gap-2">
-              <button
-                type="button"
-                className={settingsDangerButton}
-                onClick={() => {
-                  setConfirmRemove(false);
-                  useSearchStore.getState().leave(false);
-                  void act(searchRemoveModel);
-                }}
-              >
-                Remove
-              </button>
-              <button
-                type="button"
-                className={settingsButton}
-                onClick={() => setConfirmRemove(false)}
-              >
-                Keep
-              </button>
-            </span>
-          ) : (
-            <button type="button" className={settingsButton} onClick={() => setConfirmRemove(true)}>
-              Remove model…
-            </button>
-          )}
-        </SettingsRow>
-        {install && install.totalBytes > 0 ? (
-          <SettingsBlock className="pt-0">
-            <Progress
-              aria-label="Model download"
-              value={percent(install.doneBytes, install.totalBytes)}
+        <ul aria-label="Search models" className="divide-y divide-border/70">
+          {status.models.map((entry) => (
+            <ModelRow
+              key={entry.id}
+              model={entry}
+              install={entry.active ? install : null}
+              error={entry.active ? (installError ?? activity.runtimeError) : null}
             />
-          </SettingsBlock>
-        ) : null}
-        {confirmRemove || installError || activity.runtimeError ? (
-          <SettingsBlock className="flex flex-col gap-1">
-            {confirmRemove ? (
-              <p className={settingsHint}>
-                Removes the model and everything prepared for search. Your photos and folder choices
-                are kept; search needs the model again before it works.
-              </p>
-            ) : null}
-            {installError ? (
-              <p role="alert" className={settingsError}>
-                {installError}
-              </p>
-            ) : null}
-            {activity.runtimeError ? (
-              <p role="alert" className={settingsError}>
-                {activity.runtimeError}
-              </p>
-            ) : null}
-          </SettingsBlock>
-        ) : null}
+          ))}
+        </ul>
       </SettingsGroup>
 
       <SettingsGroup
@@ -270,6 +186,186 @@ export function SearchSettings() {
         </button>
       </SettingsGroup>
     </div>
+  );
+}
+
+type ModelStatusKind = "installed" | "downloading" | "partial" | "damaged" | "absent";
+
+const MODEL_LOOK: Record<ModelStatusKind, { label: string; dot: string }> = {
+  installed: { label: "Installed", dot: "bg-emerald-500" },
+  downloading: { label: "Downloading", dot: "bg-kova-accent animate-pulse" },
+  partial: { label: "Download incomplete", dot: "bg-amber-500" },
+  damaged: { label: "Damaged", dot: "bg-destructive" },
+  absent: { label: "Not downloaded", dot: "bg-muted-foreground/60" },
+};
+
+interface ModelStatus {
+  kind: ModelStatusKind;
+  /** The line under the name, on the left. */
+  detail: string;
+  /** The size, on the right of the detail line. */
+  size: string | null;
+  /** Percent downloaded, when a bar should show. */
+  progress: number | null;
+}
+
+/** What a search model's row says; `install` is its running download, if any. */
+export function modelStatus(model: SearchModel, install: InstallProgress | null): ModelStatus {
+  if (install) {
+    const detail =
+      install.phase === "verifying"
+        ? "Checking the download…"
+        : install.phase === "activating"
+          ? "Finishing…"
+          : install.totalBytes > 0
+            ? `Downloading ${formatBytes(install.doneBytes)} of ${formatBytes(install.totalBytes)}`
+            : "Downloading…";
+    const progress =
+      install.phase === "downloading" && install.totalBytes > 0
+        ? percent(install.doneBytes, install.totalBytes)
+        : null;
+    return { kind: "downloading", detail, size: null, progress };
+  }
+  switch (model.state) {
+    case "installed":
+      return {
+        kind: "installed",
+        detail: model.summary,
+        size: formatBytes(model.sizeBytes),
+        progress: null,
+      };
+    case "partial":
+      return {
+        kind: "partial",
+        detail: `Download incomplete: ${formatBytes(model.downloadedBytes)} of ${formatBytes(model.sizeBytes)}`,
+        size: null,
+        progress: null,
+      };
+    case "damaged":
+      return {
+        kind: "damaged",
+        detail: "Damaged: download it again to repair it",
+        size: null,
+        progress: null,
+      };
+    default:
+      return {
+        kind: "absent",
+        detail: model.summary,
+        size: `${formatBytes(model.sizeBytes)} download`,
+        progress: null,
+      };
+  }
+}
+
+interface ModelRowProps {
+  model: SearchModel;
+  /** The running download, when it is this model's. */
+  install: InstallProgress | null;
+  /** The last download or loading error, when it is this model's. */
+  error: string | null;
+}
+
+function ModelRow({ model, install, error }: ModelRowProps) {
+  const [confirmRemove, setConfirmRemove] = useState(false);
+  const status = modelStatus(model, install);
+  const look = MODEL_LOOK[status.kind];
+  const confirming = confirmRemove && model.state === "installed" && !install;
+
+  // Only the model search uses can be downloaded or removed: there is no switching yet.
+  let action: ReactNode = null;
+  if (model.active && install) {
+    action = (
+      <button type="button" className={cn(settingsButton, "-my-1.5")} onClick={cancelModelInstall}>
+        Cancel
+      </button>
+    );
+  } else if (model.active && model.state !== "installed") {
+    action = (
+      <button
+        type="button"
+        className={cn(settingsButton, "-my-1.5")}
+        onClick={() => void installSearchModel()}
+      >
+        {model.state === "partial" ? "Resume download" : "Download"}
+      </button>
+    );
+  } else if (model.active && confirming) {
+    action = (
+      <span className="-my-1.5 flex items-center gap-2">
+        <button
+          type="button"
+          className={settingsDangerButton}
+          onClick={() => {
+            setConfirmRemove(false);
+            useSearchStore.getState().leave(false);
+            void act(searchRemoveModel);
+          }}
+        >
+          Remove
+        </button>
+        <button type="button" className={settingsButton} onClick={() => setConfirmRemove(false)}>
+          Keep
+        </button>
+      </span>
+    );
+  } else if (model.active) {
+    action = (
+      <Tip label="Remove model">
+        <button
+          type="button"
+          aria-label={`Remove ${model.name}`}
+          className={cn(settingsDangerIconButton, "-my-1.5 -mr-2")}
+          onClick={() => setConfirmRemove(true)}
+        >
+          <Trash2 />
+        </button>
+      </Tip>
+    );
+  }
+
+  return (
+    <li className="px-5 py-3.5">
+      <div className="flex items-center gap-3">
+        <div className="flex min-w-0 flex-1 items-center gap-2">
+          <span className="truncate text-sm leading-6 font-medium">{model.name}</span>
+          <Tip label={look.label}>
+            <span
+              role="img"
+              aria-label={`${model.name}: ${look.label}`}
+              className={cn("size-2 shrink-0 rounded-full", look.dot)}
+            />
+          </Tip>
+        </div>
+        {action}
+      </div>
+      {status.progress !== null ? (
+        <Progress
+          aria-label={`${model.name} download`}
+          className="mt-2.5"
+          value={status.progress}
+        />
+      ) : null}
+      <div
+        className={cn(
+          settingsHint,
+          status.progress !== null ? "mt-1.5" : "mt-0.5",
+          "flex items-baseline justify-between gap-4",
+        )}
+      >
+        <span className="min-w-0" role={model.active ? "status" : undefined}>
+          {confirming
+            ? "Deletes the model and its index. Your photos and folder choices are kept."
+            : status.detail}
+        </span>
+        {status.size && !confirming ? <span className="shrink-0">{status.size}</span> : null}
+      </div>
+      {error ? (
+        <p role="alert" className={cn(settingsError, "mt-1")}>
+          {error}
+        </p>
+      ) : null}
+    </li>
   );
 }
 

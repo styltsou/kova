@@ -1280,6 +1280,26 @@ refinement when results are weak"). The floor is measured on one small library a
 checked again on a larger one, and per model when a second model is added. Rust still returns
 hits below the floor with `close: false`; the frontend leaves them out.
 
+## 2026-12-10 — Search models listed by name; removing is a trash button
+
+**Decision:** Requested by the human. Settings → AI Search lists every model Kova offers as its own
+row, downloaded or not, so a model that is not installed can still be found and downloaded. Each
+model is called by its own name ("SigLIP 2 Base") with its trade-off under it ("Quick to index;
+best with everyday photos"); the catalog's `label` ("Fast") became `name` and `summary`
+(`ModelSpec`). Rows follow the searchable folder rows: a status dot after the name, the action at
+the far right. **Remove model…** became a red trash button that asks once in the row.
+`search_status` gains `models` (every catalog entry with its install state and an `active` flag)
+beside `model` (the one in use).
+
+**Alternatives considered:** A dropdown to choose the model. With one model in the catalog it
+would have a single entry, and choosing another needs model switching, which does not exist yet
+(PRD §2.2: build the new index alongside the old one, then remove the old). Rows show every model
+now and can gain a "Use" action when switching is built.
+
+**Consequences:** The list has one row until a second model (EmbeddingGemma 2) is added with its
+own runtime and switching; until then only the model in use has actions, and a row for any other
+model would show its state without a button. Not yet checked in the native window.
+
 ## 2026-12-10 — Search empty state: a still of both ways to search; no count at zero
 
 **Decision:** Requested by the human after using it. When the folder search finds nothing, the grid

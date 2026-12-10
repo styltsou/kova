@@ -5,7 +5,7 @@ use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
 use gallery_core::CoreError;
-use gallery_core::retrieval::InstallState;
+use gallery_core::retrieval::MODELS;
 use tauri::State;
 use tauri::ipc::Channel;
 
@@ -32,23 +32,21 @@ pub async fn search_status(state: State<'_, SearchState>) -> ApiResult<SearchSta
     let service = state.require()?;
     let installing = state.is_installing();
     blocking(move || {
-        let spec = service.config().model;
-        let (model_state, downloaded_bytes) = match service.install_state() {
-            InstallState::Absent => ("absent", 0),
-            InstallState::Partial { downloaded } => ("partial", downloaded),
-            InstallState::Installed { .. } => ("installed", 0),
-            InstallState::Damaged => ("damaged", 0),
-        };
+        let active = service.config().model;
+        let model = SearchModelDto::new(active, service.install_state(), true);
+        let models = MODELS
+            .iter()
+            .map(|spec| {
+                if spec.id == active.id {
+                    model.clone()
+                } else {
+                    SearchModelDto::new(spec, service.model_state(spec), false)
+                }
+            })
+            .collect();
         Ok(SearchStatusDto {
-            model: SearchModelDto {
-                id: spec.id,
-                label: spec.label,
-                size_bytes: spec.total_bytes(),
-                license: spec.license,
-                attribution: spec.attribution,
-                state: model_state,
-                downloaded_bytes,
-            },
+            model,
+            models,
             activity: SearchActivityDto::from(&service.status()),
             folders: service
                 .folders()?

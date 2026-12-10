@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { coverageNotes, searchMatches } from "@/features/search/SearchView";
 import { noResultsNote } from "@/features/search/scoped-search";
-import { folderStatus } from "@/features/search/SearchSettings";
-import type { Coverage, FolderCoverage } from "@/types/search";
+import { folderStatus, modelStatus } from "@/features/search/SearchSettings";
+import type { Coverage, FolderCoverage, SearchModel } from "@/types/search";
 
 const coverage = (overrides: Partial<Coverage>): Coverage => ({
   kind: "full",
@@ -158,5 +158,59 @@ describe("searchable folder status", () => {
     const fresh = folder({ lastCompleteCheckMs: null, photos: 0, ready: 0 });
     expect(folderStatus(fresh, false, false, now).kind).toBe("new");
     expect(folderStatus(fresh, true, false, now).kind).toBe("indexing");
+  });
+});
+
+describe("search model rows", () => {
+  const model = (overrides: Partial<SearchModel>): SearchModel => ({
+    id: "siglip2-base-224",
+    name: "SigLIP 2 Base",
+    summary: "Quick to index; best with everyday photos",
+    sizeBytes: 400 * 1024 * 1024,
+    license: "Apache-2.0",
+    attribution: "Google",
+    state: "installed",
+    downloadedBytes: 0,
+    active: true,
+    ...overrides,
+  });
+
+  it("gives an installed model's trade-off and size", () => {
+    expect(modelStatus(model({}), null)).toEqual({
+      kind: "installed",
+      detail: "Quick to index; best with everyday photos",
+      size: "400 MB",
+      progress: null,
+    });
+  });
+
+  it("gives the download size of a model that is not downloaded", () => {
+    expect(modelStatus(model({ state: "absent" }), null)).toMatchObject({
+      kind: "absent",
+      size: "400 MB download",
+    });
+  });
+
+  it("says how much of an incomplete download is kept", () => {
+    expect(
+      modelStatus(model({ state: "partial", downloadedBytes: 100 * 1024 * 1024 }), null).detail,
+    ).toBe("Download incomplete: 100 MB of 400 MB");
+  });
+
+  it("shows a running download over the model's own state", () => {
+    const install = {
+      phase: "downloading" as const,
+      doneBytes: 100 * 1024 * 1024,
+      totalBytes: 400 * 1024 * 1024,
+    };
+    expect(modelStatus(model({ state: "absent" }), install)).toEqual({
+      kind: "downloading",
+      detail: "Downloading 100 MB of 400 MB",
+      size: null,
+      progress: 25,
+    });
+    expect(
+      modelStatus(model({ state: "absent" }), { ...install, phase: "verifying" }),
+    ).toMatchObject({ detail: "Checking the download…", progress: null });
   });
 });

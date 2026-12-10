@@ -33,7 +33,8 @@ fn spec_with(files: &[(&'static str, Vec<u8>)], revision: &'static str) -> &'sta
         .collect();
     Box::leak(Box::new(ModelSpec {
         id: "fake-model",
-        label: "Fake",
+        name: "Fake",
+        summary: "For tests",
         family: Family::Siglip2,
         repository: "kova/fake",
         revision,

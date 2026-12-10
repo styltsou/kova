@@ -140,7 +140,7 @@ function SetupContent({ onDone }: { onDone: () => void }) {
         <section className="mx-4 mt-4 rounded-md border border-border/70 p-3">
           <h3 className="text-xs font-medium">Search model</h3>
           <p className="mt-1 text-xs leading-5 text-muted-foreground">
-            {model.label}. A one-time download of {formatBytes(remaining)}
+            {model.name}. A one-time download of {formatBytes(remaining)}
             {model.state === "partial" ? " (the rest of an earlier download)" : ""}. After that,
             search works offline.
           </p>

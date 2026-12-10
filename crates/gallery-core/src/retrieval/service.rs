@@ -548,8 +548,14 @@ impl SearchService {
             .clone()
     }
 
+    /// The configured model's state.
     pub fn install_state(&self) -> InstallState {
-        install::state(&self.shared.config.models, self.shared.config.model)
+        self.model_state(self.shared.config.model)
+    }
+
+    /// Whether `spec` is downloaded, in this service's models folder.
+    pub fn model_state(&self, spec: &ModelSpec) -> InstallState {
+        install::state(&self.shared.config.models, spec)
     }
 
     /// Download, verify and activate the configured model on a thread of its own, then start a

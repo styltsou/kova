@@ -103,6 +103,12 @@ collecting UI/UX issues from a hands-on review.
 - [x] Per-folder pause removed end to end; one global Pause remains (`docs/decisions.md`). Old
       folder lists that mark a folder paused load it as active (Rust test in `folders.rs`).
 - [x] Removing a folder is a red folder-minus button, not a trash can: the photos are never touched.
+- [x] The Search model card lists every model in the catalog by its own name ("SigLIP 2 Base") with
+      its trade-off, status dot and size; removing the model is a red trash button that asks once
+      in the row (`docs/decisions.md`). `search_status` sends `models` beside `model`.
+- [ ] Linux: the human checks the Search model row in the native window (download, cancel, remove).
+- [ ] Model switching and a second model (EmbeddingGemma 2, PRD §2.2) are not built: the list has
+      one row, and only the model in use has actions.
 - [x] vitest and eslint skip `.claude/`, where other git worktrees live.
 - [x] Required checks pass (2026-12-10).
 - [ ] Linux: the human looks at Settings in the native window: sizes, alignment with the close
