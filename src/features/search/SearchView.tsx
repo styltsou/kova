@@ -353,6 +353,7 @@ export function SearchResultsView({
       onOpenFolder={onOpenFolder}
       onOpenFolderDialog={onOpenFolderDialog}
       search
+      fixedTopGutter
       onVisiblePathsChange={onVisiblePathsChange}
     />
   );

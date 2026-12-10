@@ -85,6 +85,8 @@ interface GalleryViewProps {
    * `folderPath` is then the results' own key, so each search starts at the top.
    */
   search?: boolean;
+  /** Preserve the existing clear gutter below the fixed folder search row while scrolling. */
+  fixedTopGutter?: boolean;
   /** Told which photos are on screen, whenever that set changes. */
   onVisiblePathsChange?: (paths: string[]) => void;
 }
@@ -100,6 +102,7 @@ export function GalleryView({
   onOpenFolderDialog,
   allPhotos = false,
   search = false,
+  fixedTopGutter = false,
   onVisiblePathsChange,
 }: GalleryViewProps) {
   const thumbnailSize = useUIStore((state) => state.thumbnailSize);
@@ -400,7 +403,7 @@ export function GalleryView({
     if (previousScroll.current?.path === scrollKey) {
       previousScroll.current.offset = element.scrollTop;
     }
-    if (!masonryOn || scrollFrame.current) return;
+    if ((!masonryOn && !fixedTopGutter) || scrollFrame.current) return;
     scrollFrame.current = window.requestAnimationFrame(() => {
       scrollFrame.current = 0;
       setScrollTop(scrollRef.current?.scrollTop ?? 0);
@@ -1057,6 +1060,11 @@ export function GalleryView({
           role="region"
           aria-labelledby="gallery-heading"
           aria-describedby="gallery-help"
+          style={
+            fixedTopGutter && scrollTop > 0
+              ? { clipPath: `inset(${GRID_PADDING}px 0 0)` }
+              : undefined
+          }
           className="kova-scrollbar min-h-0 flex-1 overflow-y-auto outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring/40"
         >
           <p id="gallery-help" className="sr-only">

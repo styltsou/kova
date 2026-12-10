@@ -393,6 +393,7 @@ export function AppShell() {
                 />
               ) : currentFolder ? (
                 <GalleryView
+                  fixedTopGutter={searchOpen}
                   folderPath={shownPath ?? currentFolder}
                   items={items}
                   metadata={metadata}

@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, fireEvent, render } from "@testing-library/react";
+import { act, fireEvent, render, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   GalleryView,
@@ -140,6 +140,36 @@ describe("grid layout across window resizes", () => {
       resizeTo(width);
       expectContiguous(container, computeGridLayout(width, thumbnailSize).tileSize);
     }
+  });
+
+  it("keeps the normal padding and a clear search gutter while scrolling", async () => {
+    const grid = (fixedTopGutter: boolean) => (
+      <GalleryView
+        folderPath={FOLDER}
+        items={items}
+        metadata={undefined}
+        isLoading={false}
+        error={null}
+        onRetry={() => undefined}
+        onOpenFolder={() => undefined}
+        onOpenFolderDialog={() => undefined}
+        fixedTopGutter={fixedTopGutter}
+      />
+    );
+    const { getByRole, rerender } = render(grid(true));
+    const viewport = getByRole("region");
+    expect(viewport.querySelector("div[style*='padding']")).toHaveStyle({ paddingTop: "10px" });
+    expect(viewport.style.clipPath).toBe("");
+    viewport.scrollTop = 100;
+    fireEvent.scroll(viewport);
+    await waitFor(() => expect(viewport).toHaveStyle({ clipPath: "inset(10px 0 0)" }));
+    rerender(grid(false));
+    expect(viewport.style.clipPath).toBe("");
+    expect(viewport.scrollTop).toBe(100);
+    rerender(grid(true));
+    viewport.scrollTop = 0;
+    fireEvent.scroll(viewport);
+    await waitFor(() => expect(viewport.style.clipPath).toBe(""));
   });
 
   it("keeps a 10px right inset when no scrollbar shows", () => {

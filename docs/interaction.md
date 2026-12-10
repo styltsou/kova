@@ -167,16 +167,14 @@ Searching everything (global search) will get its own design later.
   no model is installed or no folder is searchable. Either one closes the field again when it is
   open. There is no menu entry. Ignored while the viewer, Settings or the setup dialog is open.
 - **The field** appears at the top left of the content area, above the grid: a search icon and a
-  line of text, not a boxed input (no border or background; placeholder "Search <folder>"). Beside
-  it, in small muted text: the result count (none when nothing turned up, decided 2026-12-10: the
-  empty state says so), coverage notes, **Refresh results** when newer results may exist, and
-  errors. A spinner replaces the search icon while searching. The clear button appears only when
-  the query contains text, including while searching; it clears the query and never closes the field.
-  Each end lines up with the title bar
-  (2026-12-10): the search icon centres under the main menu button, and the 32px clear slot sits
-  4px from the right edge, under the window's Close button. The row is 42px (10px above a 32px
-  field, decided 2026-12-10), so the text sits 20px under the title bar's rule and 20px above the
-  first tiles.
+  line of text (placeholder "Search <folder>"). The human chose the solid version on 2026-12-11
+  after trying glass. It is an ordinary row in the layout, with square corners and no glass edge;
+  photos scroll below it. Result count, coverage notes, errors and Refresh results sit beside the
+  text. The spinner replaces the search icon while searching; Clear appears only with query text.
+  The row is 42px: 10px above a 32px field. The grid retains its normal 10px top padding, including
+  a clear gutter below the search row while scrolled. The search icon aligns with the title-bar
+  menu button and the 32px Clear slot sits 4px from the right edge, under the window's Close button.
+  Opening and closing the row move the grid with its height; no grid padding is collapsed or animated.
 - **The grid stays.** Opening the field changes nothing below it: the folder's tiles, selection,
   scroll and sort stay as they were while the field is empty or a search is running.
 - **Searching** (decided 2026-12-09): the same search as the command palette's Search tab, scoped

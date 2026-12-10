@@ -22,6 +22,15 @@ collecting UI/UX issues from a hands-on review.
   directly and restores the folder; the title-bar search button and Ctrl+F also toggle it.
 - [ ] Native Linux: check the hover tint and corner shape on both light and dark themes.
 
+## Solid folder search restored (2026-12-11, requested by the human)
+
+- Returned to the solid, square-cornered, in-flow search row after the glass trial. Removed the
+  overlay, scroll-driven ring, shared MotionValue reporting and grid-padding adjustment/animation.
+- Normal grid padding remains. The scroll gutter fix stays, so thumbnails do not crowd the search
+  row while scrolling. Escape closes directly; the text-only Clear button and spinner placement stay.
+- [x] Validation: all 524 frontend tests, typecheck, lint, production build and diff checks pass.
+- [ ] Native Linux: check opening/closing at the top and while scrolled, and the clear gutter.
+
 ## Hover cleanup across the app (2026-12-10, requested by the human)
 
 - Shared document hover lifecycle clears pointer-owned state and timers on window exit, focus
