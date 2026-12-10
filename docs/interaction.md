@@ -645,7 +645,12 @@ is not verified to cover native pinch on those platforms.
   shows, on the right under its name as a heading (20px, semibold); below the heading that side
   scrolls on its own. The heading, the card titles and descriptions, and the cards share one left
   edge.
-  The sidebar title, the section title and the close button sit on one line (48px header rows). The sidebar is a vertical
+  The sidebar title, the section title and the close button sit on one line, centred 30px from
+  the top. The section heading has 16px above and below it; its left inset and the content's
+  side and bottom insets are also 16px, matching New folder. The sidebar title and list icons
+  sit 16px from the left edge, and the list starts 8px below its title. The close button sits
+  16px from the top and right edges. Spacing revised 2026-12-10 at the human's request.
+  The sidebar is a vertical
   tab list: Up/Down move between sections. The sidebar uses the main window's sidebar colour
   (`bg-sidebar`) and a hairline border: no glass, and the section area has square corners
   (2026-12-10, decided by the human). Settings opens on General the first time and keeps the

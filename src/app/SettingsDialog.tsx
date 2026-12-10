@@ -190,7 +190,7 @@ export function SettingsDialog() {
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogContent
         aria-describedby={undefined}
-        className="flex h-[min(88vh,40rem)] w-[min(94vw,54rem)] overflow-hidden"
+        className="flex h-[min(88vh,40rem)] w-[min(94vw,54rem)] overflow-hidden [&>button]:top-4 [&>button]:right-4"
       >
         <Tabs.Root
           orientation="vertical"
@@ -201,18 +201,18 @@ export function SettingsDialog() {
           }}
           className="flex min-h-0 w-full"
         >
-          {/* Both header rows are 48px tall, so the sidebar title, the section title and the
-              close button (centred 24px from the top) share one line. */}
-          <div className="flex w-56 shrink-0 flex-col border-r border-sidebar-border/80 bg-sidebar text-sidebar-foreground px-3 pb-3">
-            <div className="flex h-12 shrink-0 items-center px-3">
-              <DialogTitle className="text-[15px] leading-6">Settings</DialogTitle>
+          {/* Match New folder's 16px outer padding. Titles and the close button share
+              a centre 30px from the top; the sidebar list starts 8px below its title. */}
+          <div className="flex w-56 shrink-0 flex-col border-r border-sidebar-border/80 bg-sidebar text-sidebar-foreground px-2 pb-2">
+            <div className="flex shrink-0 items-center px-2 pt-4 pb-2">
+              <DialogTitle className="text-[15px] leading-7">Settings</DialogTitle>
             </div>
-            <Tabs.List aria-label="Settings sections" className="mt-1 flex flex-col gap-0.5">
+            <Tabs.List aria-label="Settings sections" className="flex flex-col gap-0.5">
               {SECTIONS.map(({ value, label, icon: Icon }) => (
                 <Tabs.Trigger
                   key={value}
                   value={value}
-                  className="flex h-9 items-center gap-3 rounded-md px-3 text-left text-sm text-muted-foreground outline-none transition-colors hover:bg-foreground/[0.06] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60 data-[state=active]:bg-foreground/[0.08] data-[state=active]:font-medium data-[state=active]:text-foreground"
+                  className="flex h-9 items-center gap-3 rounded-md px-2 text-left text-sm text-muted-foreground outline-none transition-colors hover:bg-foreground/[0.06] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60 data-[state=active]:bg-foreground/[0.08] data-[state=active]:font-medium data-[state=active]:text-foreground"
                 >
                   <Icon className="size-[18px] shrink-0" />
                   {label}
@@ -226,10 +226,10 @@ export function SettingsDialog() {
               value={value}
               className="flex min-w-0 flex-1 flex-col outline-none"
             >
-              <div className="flex h-12 shrink-0 items-center pr-14 pl-8">
+              <div className="flex shrink-0 items-center py-4 pr-14 pl-4">
                 <h2 className="text-xl leading-7 font-semibold tracking-tight">{label}</h2>
               </div>
-              <div className="min-h-0 flex-1 overflow-y-auto px-8 pt-3 pb-8">{PANES[value]()}</div>
+              <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4">{PANES[value]()}</div>
             </Tabs.Content>
           ))}
         </Tabs.Root>
