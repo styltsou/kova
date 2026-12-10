@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, type FocusEvent, type KeyboardEvent } from "react";
 import * as m from "motion/react-m";
-import { AnimatePresence } from "motion/react";
 import { FolderPlus, Loader2, RefreshCw, Search, SearchX, X } from "lucide-react";
 import { Tip } from "@/components/ui/tooltip";
 import { GalleryView } from "@/features/grid/GalleryView";
@@ -77,13 +76,6 @@ const CLEAR_INSET = 4;
 const ENTER_S = 0.1;
 const EXIT_S = 0.08;
 
-/** The end slot swapping between the spinner and Clear: a short fade with a hint of scale. */
-const SLOT_MOTION = {
-  initial: { opacity: 0, scale: 0.8 },
-  animate: { opacity: 1, scale: 1, transition: { duration: 0.14, ease: EASE_OUT } },
-  exit: { opacity: 0, scale: 0.8, transition: { duration: 0.1, ease: EASE_OUT } },
-} as const;
-
 /**
  * The search field over the grid: a line of text at its top left rather than a boxed input, with
  * what the search found beside it. The grid below is the folder's until results arrive.
@@ -125,11 +117,9 @@ export function SearchBar({ firstPath }: { firstPath: string | null }) {
       return;
     }
     if (event.key === "Escape") {
-      // Text (and its results) first, then the field itself.
       event.preventDefault();
       event.stopPropagation();
-      if (draft !== "") setDraft("");
-      else leave();
+      leave();
       return;
     }
     if (event.key === "ArrowDown") {
@@ -210,13 +200,20 @@ export function SearchBar({ firstPath }: { firstPath: string | null }) {
         {/* The icon takes the text's colour: the placeholder's while empty, the text's once typed.
             It sits 1.5px low: the lens centres above the lowercase letters otherwise (measured
             with Geist at 17px in a 36px row). */}
-        <Search
-          className={cn(
-            "size-5 shrink-0 translate-y-[1.5px] transition-colors duration-150",
-            draft === "" ? "text-muted-foreground/80" : "text-foreground",
-          )}
-          aria-hidden="true"
-        />
+        {searching ? (
+          <Loader2
+            className="size-5 shrink-0 translate-y-[1.5px] animate-spin text-muted-foreground"
+            aria-label="Searching"
+          />
+        ) : (
+          <Search
+            className={cn(
+              "size-5 shrink-0 translate-y-[1.5px] transition-colors duration-150",
+              draft === "" ? "text-muted-foreground/80" : "text-foreground",
+            )}
+            aria-hidden="true"
+          />
+        )}
         <input
           ref={inputRef}
           type="search"
@@ -260,40 +257,22 @@ export function SearchBar({ firstPath }: { firstPath: string | null }) {
           ) : null}
         </div>
 
-        {/* The far right: a spinner while searching, else Clear once there is text. */}
-        <span className="relative flex size-8 shrink-0 items-center justify-center">
-          <AnimatePresence initial={false}>
-            {searching ? (
-              <m.span
-                key="spinner"
-                {...SLOT_MOTION}
-                className="absolute inset-0 flex items-center justify-center"
-              >
-                <Loader2
-                  className="size-[18px] animate-spin text-muted-foreground"
-                  aria-label="Searching"
-                />
-              </m.span>
-            ) : draft !== "" ? (
-              <m.span key="clear" {...SLOT_MOTION} className="absolute inset-0">
-                <Tip label="Clear" shortcut="Esc">
-                  <button
-                    type="button"
-                    aria-label="Clear search"
-                    onMouseDown={(event) => event.preventDefault()}
-                    onClick={() => {
-                      setDraft("");
-                      inputRef.current?.focus();
-                    }}
-                    className="inline-flex size-8 items-center justify-center rounded-full text-muted-foreground transition-[background-color,color,transform] duration-150 ease-out hover:bg-foreground/[0.08] hover:text-foreground active:scale-[0.94] [&_svg]:size-[18px]"
-                  >
-                    <X />
-                  </button>
-                </Tip>
-              </m.span>
-            ) : null}
-          </AnimatePresence>
-        </span>
+        {draft !== "" ? (
+          <Tip label="Clear search">
+            <button
+              type="button"
+              aria-label="Clear search"
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => {
+                setDraft("");
+                inputRef.current?.focus();
+              }}
+              className="inline-flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-[background-color,color,transform] duration-150 ease-out hover:bg-foreground/[0.08] hover:text-foreground active:scale-[0.94] [&_svg]:size-[18px]"
+            >
+              <X />
+            </button>
+          </Tip>
+        ) : null}
 
         <span className="sr-only" role="status">
           {!searching && shown && answer ? `${summary ?? "No results"} for ${answer.query}` : ""}

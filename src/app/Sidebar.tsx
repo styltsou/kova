@@ -72,6 +72,10 @@ function SidebarLink({
               : muted
                 ? "text-muted-foreground hover:text-foreground"
                 : "text-foreground/80 hover:text-foreground",
+            onRemove &&
+              !active &&
+              !dropTarget &&
+              "group-hover/row:bg-foreground/[0.05] group-hover/row:text-foreground",
             dropTarget && "bg-kova-accent/15 text-foreground ring-2 ring-inset ring-kova-accent",
           )}
         >
@@ -93,7 +97,7 @@ function SidebarLink({
             type="button"
             aria-label={removeLabel ?? `Unpin ${label}`}
             onClick={onRemove}
-            className="absolute right-1.5 top-1/2 flex size-5 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground opacity-0 outline-none transition-opacity hover:bg-foreground/[0.08] hover:text-foreground group-hover/row:opacity-100 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring/60"
+            className="absolute right-1 top-1/2 flex size-6 -translate-y-1/2 items-center justify-center rounded-sm text-muted-foreground opacity-0 outline-none transition-opacity hover:bg-foreground/[0.08] hover:text-foreground group-hover/row:opacity-100 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring/60"
           >
             <X className="size-3" />
           </button>

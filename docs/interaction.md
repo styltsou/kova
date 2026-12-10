@@ -170,7 +170,9 @@ Searching everything (global search) will get its own design later.
   line of text, not a boxed input (no border or background; placeholder "Search <folder>"). Beside
   it, in small muted text: the result count (none when nothing turned up, decided 2026-12-10: the
   empty state says so), coverage notes, **Refresh results** when newer results may exist, and
-  errors. A clear button and a spinner sit at the field's end. Each end lines up with the title bar
+  errors. A spinner replaces the search icon while searching. The clear button appears only when
+  the query contains text, including while searching; it clears the query and never closes the field.
+  Each end lines up with the title bar
   (2026-12-10): the search icon centres under the main menu button, and the 32px clear slot sits
   4px from the right edge, under the window's Close button. The row is 42px (10px above a 32px
   field, decided 2026-12-10), so the text sits 20px under the title bar's rule and 20px above the
@@ -213,11 +215,11 @@ Searching everything (global search) will get its own design later.
 - **Actions** use the existing pipelines: Delete, R, E, saving and Ctrl+Z work as in the grid. A
   photo moved to the Trash leaves the results at once; a rotated or saved photo's thumbnail is
   reloaded.
-- **Clearing:** emptying the field (the clear button, Escape, or deleting the text) drops the
+- **Clearing:** emptying the field (the clear button or deleting the text) drops the
   results and brings back the folder's grid as it was; the field stays open and focused.
-- **Escape:** in the field, it clears the text (and the results), then (empty field) closes the
-  field. Outside the field it clears the selection first, then closes search and returns to the
-  folder. Menus, dialogs, the viewer and edit mode keep their own Escape. Arrow Down in the field
+- **Escape:** closes search directly, cancels any running query and restores the folder's grid
+  and selection, whether focus is in the field or the results. Menus, dialogs, the viewer and
+  edit mode keep their own Escape. Arrow Down in the field
   moves into the grid.
 - **Closing:** an empty field closes when focus moves elsewhere in the window (switching to
   another window keeps it). Escape, Ctrl+F, the search button, or opening any folder or view (sidebar,
@@ -630,7 +632,10 @@ is not verified to cover native pinch on those platforms.
   the Places list; Pictures, Screenshots, Documents, Downloads and Desktop follow in that fixed order, and
   missing folders are omitted.
 - Recent entries have no leading icons. Their remove button appears on hover or keyboard focus;
-  removing an entry only removes it from Recent, and opening that folder again adds it back.
+  pinned and recent rows retain their hover tint while the pointer is over the remove button.
+  The remove button has a 24px rounded-square hover background with a 4px inset in the 32px row;
+  search's clear button is also rounded-square. Removing an entry only removes it from Recent,
+  and opening that folder again adds it back.
   Recent shows up to five folders, excluding Home, pinned folders, and the current folder. A
   bounded history of 30 folders allows older eligible entries to fill the visible slots.
 

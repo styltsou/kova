@@ -422,8 +422,14 @@ describe("application shell", () => {
     act(() => useUIStore.getState().recordFolderOpened("/home/user/Albums"));
     const nav = screen.getByRole("navigation", { name: "Library navigation" });
     const section = within(nav).getByRole("heading", { name: "Recent" }).closest("section")!;
-    expect(within(section).getByRole("button", { name: "Albums" }).querySelector("svg")).toBeNull();
-    await user.click(within(section).getByRole("button", { name: "Remove Albums from Recent" }));
+    const row = within(section).getByRole("button", { name: "Albums" });
+    const remove = within(section).getByRole("button", { name: "Remove Albums from Recent" });
+    expect(row.querySelector("svg")).toBeNull();
+    await user.hover(remove);
+    expect(row.parentElement).toHaveClass("group/row");
+    expect(row).toHaveClass("group-hover/row:bg-foreground/[0.05]");
+    expect(remove).toHaveClass("rounded-sm", "size-6");
+    await user.click(remove);
     expect(screen.queryByRole("heading", { name: "Recent" })).not.toBeInTheDocument();
     expect(useUIStore.getState().currentFolder).toBe(data.pictures);
     act(() => useUIStore.getState().recordFolderOpened("/home/user/Albums"));
@@ -3447,6 +3453,22 @@ describe("AI Search (docs/interaction.md)", () => {
     expect(screen.getByRole("button", { name: "Folder Screenshots" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /^Sort photos/ })).toBeInTheDocument();
     expect(searchPhotos).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: "Clear search" })).not.toBeInTheDocument();
+  });
+
+  it("keeps Clear available while searching and cancels the search when clicked", async () => {
+    const { user, field } = await openSearchView();
+    await user.type(field, "beach");
+    act(() => useSearchStore.setState({ searching: true }));
+    const search = screen.getByRole("search", { name: "AI Search" });
+    expect(within(search).getByLabelText("Searching")).toBeInTheDocument();
+    expect(within(search).getByRole("button", { name: "Clear search" })).toBeVisible();
+    await user.click(within(search).getByRole("button", { name: "Clear search" }));
+    expect(field).toHaveValue("");
+    expect(field).toHaveFocus();
+    expect(useSearchStore.getState().searching).toBe(false);
+    expect(within(search).queryByLabelText("Searching")).not.toBeInTheDocument();
+    expect(within(search).queryByRole("button", { name: "Clear search" })).not.toBeInTheDocument();
   });
 
   it("an empty field closes when focus moves away, and the search button toggles it", async () => {
@@ -3608,7 +3630,7 @@ describe("AI Search (docs/interaction.md)", () => {
     expect(useSearchStore.getState().answer?.query).toBe("second");
   });
 
-  it("Escape clears the text and its results first, restoring the folder's selection, then closes the field", async () => {
+  it("Escape closes search directly and restores the folder's selection", async () => {
     const user = renderApp();
     await findHeading("Pictures");
     await user.keyboard("{Control>}");
@@ -3625,30 +3647,23 @@ describe("AI Search (docs/interaction.md)", () => {
     // Results have their own selection.
     expect(useUIStore.getState().selectedPaths).toEqual([]);
     await user.keyboard("{Escape}");
-    expect(field).toHaveValue("");
-    expect(screen.getByRole("searchbox")).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole("searchbox")).not.toBeInTheDocument());
     expect(await screen.findByText("1 item selected")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /^IMG_2\.jpg/ })).toHaveAttribute(
       "aria-pressed",
       "true",
     );
 
-    await user.keyboard("{Escape}");
-    await waitFor(() => expect(screen.queryByRole("searchbox")).not.toBeInTheDocument());
     expect(screen.getByText("1 item selected")).toBeInTheDocument();
   });
 
-  it("outside the field, Escape clears the selection before leaving", async () => {
+  it("outside the field, Escape closes search even with results selected", async () => {
     const { user } = await openSearchView();
     await searchFor(user, "beach");
     await user.keyboard("{Control>}");
     await user.click(screen.getByRole("button", { name: /^shot\.png/ }));
     await user.keyboard("{/Control}");
     expect(screen.getByText("1 item selected")).toBeInTheDocument();
-
-    await user.keyboard("{Escape}");
-    await waitFor(() => expect(screen.queryByText(/selected/)).not.toBeInTheDocument());
-    expect(screen.getByRole("searchbox")).toBeInTheDocument();
 
     await user.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByRole("searchbox")).not.toBeInTheDocument());

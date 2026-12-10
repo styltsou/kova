@@ -206,20 +206,17 @@ export function useAppShortcuts({ items, onOpenFolder }: AppShortcutOptions): vo
         return;
       }
 
-      // Escape clears the selection first; with search open, the next one closes it and returns
-      // to the folder (approved 2026-12-07, kept for inline search 2026-12-08). Dialogs and menus handle their own Escape before it gets here.
+      // Search closes directly. Dialogs and menus handle their own Escape before it gets here.
       if (key === "escape") {
-        if (store.selectedPaths.length > 0) {
-          event.preventDefault();
-          store.clearSelection();
-          return;
-        }
         const inPopup =
           event.target instanceof Element &&
           event.target.closest('[role="menu"], [role="dialog"], [role="listbox"]') !== null;
         if (search.active && !inPopup && !store.settingsOpen && !search.setupOpen) {
           event.preventDefault();
           search.leave();
+        } else if (!inPopup && store.selectedPaths.length > 0) {
+          event.preventDefault();
+          store.clearSelection();
         }
         return;
       }

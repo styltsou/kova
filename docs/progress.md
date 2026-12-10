@@ -13,6 +13,15 @@ Last updated: 2026-12-08
 list what is still unverified. **Do not begin M4 (polish) without approval.** The human is
 collecting UI/UX issues from a hands-on review.
 
+## Sidebar and search close controls (2026-12-10, requested by the human)
+
+- Pinned and recent sidebar rows keep their hover tint over the remove button, while selected and
+  drag-target styling take precedence. Sidebar remove and search clear use rounded-square corners.
+- The search spinner replaces the search icon; Clear appears only with query text, including
+  while searching. It cancels pending search and keeps the field focused. Escape closes search
+  directly and restores the folder; the title-bar search button and Ctrl+F also toggle it.
+- [ ] Native Linux: check the hover tint and corner shape on both light and dark themes.
+
 ## Hover cleanup across the app (2026-12-10, requested by the human)
 
 - Shared document hover lifecycle clears pointer-owned state and timers on window exit, focus
