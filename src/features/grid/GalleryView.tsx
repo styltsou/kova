@@ -11,11 +11,11 @@ import {
 } from "@/features/trash/actions";
 import { useToastStore } from "@/features/trash/toast-store";
 import { pressPhoto } from "@/features/drag/photo-drag";
-import { FolderTile } from "@/features/grid/FolderTile";
-import { isPreviewUnplayable } from "@/features/grid/HoverPreview";
-import type { PreviewPositionReader } from "@/features/grid/HoverPreview";
-import { ImageTile } from "@/features/grid/ImageTile";
-import { GalleryItemsContext } from "@/features/grid/TileContextMenu";
+import { FolderTile } from "@/features/grid/tiles/FolderTile";
+import { isPreviewUnplayable } from "@/features/grid/tiles/HoverPreview";
+import type { PreviewPositionReader } from "@/features/grid/tiles/HoverPreview";
+import { ImageTile } from "@/features/grid/tiles/ImageTile";
+import { GalleryItemsContext } from "@/features/grid/tiles/TileContextMenu";
 import type { GalleryItem } from "@/features/grid/items";
 import { itemPath } from "@/features/grid/items";
 import {
@@ -23,17 +23,23 @@ import {
   GRID_GAP,
   GRID_PADDING,
   gridRightPadding,
-} from "@/features/grid/layout";
+  SECTION_HEADER_HEIGHT,
+} from "@/features/grid/layout/layout";
 import {
   computeMasonry,
   masonryMoveVertical,
   visibleHeaders,
   visibleItems,
-} from "@/features/grid/masonry";
-import type { MasonryLayout } from "@/features/grid/masonry";
-import { buildRows, moveVertical } from "@/features/grid/rows";
-import type { GridRow } from "@/features/grid/rows";
-import { SECTION_HEADER_HEIGHT, SectionHeader } from "@/features/grid/SectionHeader";
+} from "@/features/grid/layout/masonry";
+import type { MasonryLayout } from "@/features/grid/layout/masonry";
+import { buildRows, moveVertical, type GridRow } from "@/features/grid/layout/rows";
+import { SectionHeader } from "@/features/grid/tiles/SectionHeader";
+import {
+  findAnchor,
+  isReorder,
+  tileTop,
+  type GridSnapshot,
+} from "@/features/grid/layout/scroll-anchor";
 import { isVideoKind } from "@/types/gallery";
 import { useElementSize } from "@/hooks/use-element-size";
 import { useVisibleThumbnails } from "@/features/grid/viewport/use-visible-thumbnails";
@@ -1129,62 +1135,6 @@ export function GalleryView({
       </section>
     </GalleryItemsContext.Provider>
   );
-}
-
-/** What is needed to find where a photo was drawn. */
-interface GridSnapshot {
-  key: string;
-  items: GalleryItem[];
-  rows: GridRow[];
-  rowOfIndex: Int32Array;
-  rowStride: number;
-}
-
-/** The same number of items in a different order. */
-function isReorder(before: GalleryItem[], after: GalleryItem[]): boolean {
-  if (before === after || before.length !== after.length) return false;
-  return before.some((item, index) => item.entry.path !== after[index]?.entry.path);
-}
-
-function indexByPathOf(items: GalleryItem[], path: string): number {
-  return items.findIndex((item) => itemPath(item) === path);
-}
-
-/** Distance from the top of the scrolled content to the row holding item `index`. */
-function tileTop(grid: GridSnapshot, index: number): number {
-  let top = GRID_PADDING;
-  const target = grid.rowOfIndex[index] ?? 0;
-  for (let row = 0; row < target; row += 1) {
-    top += grid.rows[row]?.kind === "header" ? SECTION_HEADER_HEIGHT : grid.rowStride;
-  }
-  return top;
-}
-
-/** The photo to hold still, and how far below the top of the view it is. */
-function findAnchor(
-  grid: GridSnapshot,
-  focusedPath: string | null,
-  scrollTop: number,
-  height: number,
-): { path: string; offset: number } | null {
-  const at = (index: number) => {
-    const item = grid.items[index];
-    return item ? { path: itemPath(item), offset: tileTop(grid, index) - scrollTop } : null;
-  };
-
-  if (focusedPath) {
-    const focused = at(indexByPathOf(grid.items, focusedPath));
-    if (focused && focused.offset + grid.rowStride > 0 && focused.offset < height) return focused;
-  }
-
-  let top = GRID_PADDING;
-  for (const row of grid.rows) {
-    const rowHeight = row.kind === "header" ? SECTION_HEADER_HEIGHT : grid.rowStride;
-    // The first tile row that still shows more than its trailing gap.
-    if (row.kind === "tiles" && top + rowHeight - GRID_GAP > scrollTop) return at(row.start);
-    top += rowHeight;
-  }
-  return null;
 }
 
 interface TileProps {

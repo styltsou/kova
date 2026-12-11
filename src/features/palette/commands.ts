@@ -27,9 +27,9 @@ import {
   ZoomOut,
   type LucideIcon,
 } from "lucide-react";
-import { duplicatePhotos } from "@/features/grid/copy-actions";
-import { copyPhotos, mediaNoun } from "@/features/grid/copy-photo";
-import { copyLabel } from "@/features/grid/item-actions";
+import { duplicatePhotos } from "@/features/grid/actions/copy-actions";
+import { copyPhotos, mediaNoun } from "@/features/grid/actions/copy-photo";
+import { copyLabel } from "@/features/grid/actions/item-actions";
 import type { GalleryItem } from "@/features/grid/items";
 import { usePaletteStore } from "@/features/palette/palette-store";
 import type { ActionStep } from "@/features/palette/action-step";

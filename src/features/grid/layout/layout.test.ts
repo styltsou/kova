@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { computeGridLayout, gridRightPadding, steppedThumbnailSize } from "@/features/grid/layout";
+import {
+  computeGridLayout,
+  gridRightPadding,
+  steppedThumbnailSize,
+} from "@/features/grid/layout/layout";
 
 describe("computeGridLayout", () => {
   it("fits the requested number of tiles across a desktop viewport", () => {

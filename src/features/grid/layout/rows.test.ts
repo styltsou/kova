@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { GalleryItem } from "@/features/grid/items";
-import { buildRows, moveVertical } from "@/features/grid/rows";
+import { buildRows, moveVertical } from "@/features/grid/layout/rows";
 
 /** Sections of the given sizes, one folder each. */
 function sections(...sizes: number[]): GalleryItem[] {

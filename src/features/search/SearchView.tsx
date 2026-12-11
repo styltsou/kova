@@ -4,7 +4,7 @@ import { FolderPlus, Loader2, RefreshCw, Search, SearchX, X } from "lucide-react
 import { Tip } from "@/components/ui/tooltip";
 import { GalleryView } from "@/features/grid/GalleryView";
 import type { GalleryItem } from "@/features/grid/items";
-import { GRID_PADDING } from "@/features/grid/layout";
+import { GRID_PADDING } from "@/features/grid/layout/layout";
 import type { MetadataMap } from "@/hooks/use-metadata";
 import { rankAnswer, type SearchAnswer } from "@/features/search/scoped-search";
 import { SearchEmptyState } from "@/features/search/SearchEmptyState";

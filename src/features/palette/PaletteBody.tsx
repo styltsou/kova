@@ -3,7 +3,7 @@ import { Command as Cmdk } from "cmdk";
 import { Dialog as DialogPrimitive } from "radix-ui";
 import { CornerDownLeft, Loader2, Play, Search } from "lucide-react";
 import { Kbd, Shortcut } from "@/components/ui/kbd";
-import { folderActions, photoActions } from "@/features/grid/item-actions";
+import { folderActions, photoActions } from "@/features/grid/actions/item-actions";
 import { useFolderActionStore } from "@/features/folders/folder-action-store";
 import { commandGroups, type Command } from "@/features/palette/commands";
 import { usePaletteStore } from "@/features/palette/palette-store";

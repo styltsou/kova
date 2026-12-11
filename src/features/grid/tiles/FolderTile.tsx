@@ -5,8 +5,8 @@ import { FOLDER_PATH } from "@/components/shared/media/folder-path";
 import { useIsDropTarget } from "@/features/drag/drag-store";
 import { useFolderSummary } from "@/features/folders/use-folder-summary";
 import { cn } from "@/lib/utils";
-import { SelectionCheck } from "@/features/grid/SelectionCheck";
-import { TileContextMenu } from "@/features/grid/TileContextMenu";
+import { SelectionCheck } from "@/features/grid/tiles/SelectionCheck";
+import { TileContextMenu } from "@/features/grid/tiles/TileContextMenu";
 import { FOLDER_PREVIEW_LIMIT, type FolderEntry } from "@/types/gallery";
 
 interface FolderTileProps {

@@ -24,7 +24,7 @@ import {
 import { iconButton } from "@/components/shared/title-bar-button";
 import { setFlatView, setMasonry } from "@/features/grid/view-options";
 import { useFolderActionStore } from "@/features/folders/folder-action-store";
-import { steppedThumbnailSize } from "@/features/grid/layout";
+import { steppedThumbnailSize } from "@/features/grid/layout/layout";
 import { basename } from "@/lib/format";
 import {
   DEFAULT_THUMBNAIL_SIZE,

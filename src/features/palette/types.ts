@@ -1,6 +1,6 @@
 import type { LucideIcon } from "lucide-react";
 import type { ActionStep } from "@/features/palette/action-step";
-import type { ItemAction } from "@/features/grid/item-actions";
+import type { ItemAction } from "@/features/grid/actions/item-actions";
 import type { GalleryItem } from "@/features/grid/items";
 import type { SpecialDirs } from "@/types/gallery";
 

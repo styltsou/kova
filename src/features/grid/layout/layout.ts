@@ -1,4 +1,5 @@
 export const GRID_GAP = 8;
+export const SECTION_HEADER_HEIGHT = 32;
 /**
  * Space between the grid and the title bar, sidebar and window edge. Matches the sidebar's inner
  * gutter (10px), so a tile column lines up with the sidebar rows.

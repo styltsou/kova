@@ -12,7 +12,7 @@ import { Shortcut } from "@/components/ui/kbd";
 import { MenuCheckShortcut } from "@/components/shared/menus/menu-check-shortcut";
 import { useFolderActionStore } from "@/features/folders/folder-action-store";
 import { menuContentClass, menuItemClass } from "@/components/shared/menus/menu-styles";
-import { pasteIntoFolder } from "@/features/grid/copy-actions";
+import { pasteIntoFolder } from "@/features/grid/actions/copy-actions";
 import { setFlatView, setMasonry } from "@/features/grid/view-options";
 import { clipboardMedia } from "@/lib/bindings";
 import { menuKeys, runMenuKey } from "@/components/shared/menus/menu-keys";

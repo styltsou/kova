@@ -9,7 +9,7 @@ import {
   visibleHeaders,
   visibleItems,
   type MasonryInput,
-} from "@/features/grid/masonry";
+} from "@/features/grid/layout/masonry";
 
 function image(name: string, folder?: string): GalleryItem {
   const entry = { path: `/p/${name}`, name, size: 1, modifiedAtMs: 0, kind: "jpeg" as const };

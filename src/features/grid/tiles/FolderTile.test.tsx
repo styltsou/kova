@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { FolderTile } from "@/features/grid/FolderTile";
+import { FolderTile } from "@/features/grid/tiles/FolderTile";
 import { THUMBNAIL_RETRY_DELAYS_MS } from "@/components/shared/media/use-thumbnail-retry";
 import { folderSummary } from "@/lib/bindings";
 import type { FileEntry, FolderSummary } from "@/types/gallery";

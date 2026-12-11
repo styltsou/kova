@@ -8,14 +8,14 @@ import {
   HOVER_PLAY_DELAY_MS,
   HOVER_PRELOAD_DELAY_MS,
 } from "@/features/grid/GalleryView";
-import { computeGridLayout, GRID_GAP, GRID_PADDING } from "@/features/grid/layout";
+import { computeGridLayout, GRID_GAP, GRID_PADDING } from "@/features/grid/layout/layout";
 import type { GalleryItem } from "@/features/grid/items";
-import { SECTION_HEADER_HEIGHT } from "@/features/grid/SectionHeader";
+import { SECTION_HEADER_HEIGHT } from "@/features/grid/layout/layout";
 import { useAppShortcuts } from "@/app/shortcuts/use-app-shortcuts";
 import { trashImages } from "@/lib/bindings";
 import { trashSelection } from "@/features/trash/actions";
 import { useTrashConfirmStore } from "@/features/trash/trash-confirm-store";
-import { resetUnplayablePreviews } from "@/features/grid/HoverPreview";
+import { resetUnplayablePreviews } from "@/features/grid/tiles/HoverPreview";
 import { installHoverLifecycle } from "@/lib/hover";
 import { INITIAL_UI_STATE, useUIStore } from "@/stores/ui-store";
 import type { ImageMeta } from "@/types/gallery";

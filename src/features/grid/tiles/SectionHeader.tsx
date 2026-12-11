@@ -1,7 +1,5 @@
 import { basename, formatCount, joinPath } from "@/lib/format";
 
-export const SECTION_HEADER_HEIGHT = 32;
-
 interface SectionHeaderProps {
   /** The open folder, and the section's directory relative to it ("" for the folder itself). */
   rootPath: string;

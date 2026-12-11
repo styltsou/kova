@@ -6,10 +6,10 @@ import { useThumbnailRetry } from "@/components/shared/media/use-thumbnail-retry
 import { formatDuration } from "@/lib/format";
 import { thumbnailUrl, thumbnailBucket } from "@/lib/media/urls";
 import { useIsLifted } from "@/features/drag/drag-store";
-import { HoverPreview } from "@/features/grid/HoverPreview";
-import type { PreviewPositionReader } from "@/features/grid/HoverPreview";
-import { SelectionCheck } from "@/features/grid/SelectionCheck";
-import { TileContextMenu } from "@/features/grid/TileContextMenu";
+import { HoverPreview } from "@/features/grid/tiles/HoverPreview";
+import type { PreviewPositionReader } from "@/features/grid/tiles/HoverPreview";
+import { SelectionCheck } from "@/features/grid/tiles/SelectionCheck";
+import { TileContextMenu } from "@/features/grid/tiles/TileContextMenu";
 import { FLOATING_GLASS } from "@/lib/glass";
 import { cn } from "@/lib/utils";
 import { isVideoKind, type FileEntry, type ImageMeta } from "@/types/gallery";

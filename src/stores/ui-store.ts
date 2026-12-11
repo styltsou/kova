@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { steppedThumbnailSize } from "@/features/grid/layout";
+import { steppedThumbnailSize } from "@/features/grid/layout/layout";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { parentPath, basename } from "@/lib/format";
 import { defaultDirection } from "@/lib/sort";

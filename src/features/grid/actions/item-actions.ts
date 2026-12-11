@@ -11,8 +11,8 @@ import {
 import { flattenFolderNow } from "@/features/folders/actions";
 import { useFolderActionStore } from "@/features/folders/folder-action-store";
 import type { ActionStep } from "@/features/palette/action-step";
-import { duplicatePhotos } from "@/features/grid/copy-actions";
-import { copyPhotos, mediaNoun } from "@/features/grid/copy-photo";
+import { duplicatePhotos } from "@/features/grid/actions/copy-actions";
+import { copyPhotos, mediaNoun } from "@/features/grid/actions/copy-photo";
 import { describeTrashRequest, requestTrash, trashPhotos } from "@/features/trash/actions";
 import { TRASH_CONFIRM_THRESHOLD } from "@/features/trash/trash-confirm-store";
 import { useToastStore } from "@/features/trash/toast-store";

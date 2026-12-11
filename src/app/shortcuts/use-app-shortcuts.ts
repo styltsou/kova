@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { copyPhotos } from "@/features/grid/copy-photo";
-import { duplicatePhotos, pasteIntoFolder } from "@/features/grid/copy-actions";
+import { copyPhotos } from "@/features/grid/actions/copy-photo";
+import { duplicatePhotos, pasteIntoFolder } from "@/features/grid/actions/copy-actions";
 import { itemPath, type GalleryItem } from "@/features/grid/items";
 import { useEditStore } from "@/features/edit/edit-store";
 import { useFolderActionStore } from "@/features/folders/folder-action-store";

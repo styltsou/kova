@@ -136,7 +136,7 @@ describe("grid zoom steps", () => {
   });
 
   it("steps by whole columns once the grid has a width", async () => {
-    const { computeGridLayout } = await import("@/features/grid/layout");
+    const { computeGridLayout } = await import("@/features/grid/layout/layout");
     const columns = () =>
       computeGridLayout(useUIStore.getState().gridWidth, useUIStore.getState().thumbnailSize)
         .columns;

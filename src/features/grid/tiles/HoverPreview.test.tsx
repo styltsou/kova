@@ -5,8 +5,8 @@ import {
   isPreviewUnplayable,
   PREVIEW_START_TIMEOUT_MS,
   resetUnplayablePreviews,
-} from "@/features/grid/HoverPreview";
-import type { PreviewPositionReader } from "@/features/grid/HoverPreview";
+} from "@/features/grid/tiles/HoverPreview";
+import type { PreviewPositionReader } from "@/features/grid/tiles/HoverPreview";
 import { invalidateVideoBaseUrl } from "@/lib/media/video-server";
 
 vi.mock("@/lib/media/video-server", () => ({

@@ -12,7 +12,11 @@ import { menuKeys, runMenuKey } from "@/components/shared/menus/menu-keys";
 import { menuContentClass, menuItemClass } from "@/components/shared/menus/menu-styles";
 import { useFolderActionStore } from "@/features/folders/folder-action-store";
 import { itemPath, type GalleryItem } from "@/features/grid/items";
-import { menuLabel, selectionActions, type SelectedItems } from "@/features/grid/item-actions";
+import {
+  menuLabel,
+  selectionActions,
+  type SelectedItems,
+} from "@/features/grid/actions/item-actions";
 import { useUIStore } from "@/stores/ui-store";
 
 /**
@@ -20,8 +24,6 @@ import { useUIStore } from "@/stores/ui-store";
  * are memoized) never re-render because the listing changed.
  */
 export const GalleryItemsContext = createContext<() => GalleryItem[]>(() => []);
-
-
 
 /**
  * A right-click on a tile outside the selection makes that tile the whole selection; on a tile
