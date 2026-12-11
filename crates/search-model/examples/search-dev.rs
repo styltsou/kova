@@ -211,7 +211,7 @@ fn main() -> CoreResult<()> {
                     result.coverage.kind,
                     result.stale_skipped,
                 );
-                for hit in result.hits.iter().take(5) {
+                for hit in &result.hits {
                     let name = hit.path.file_name().unwrap_or_default().to_string_lossy();
                     println!("  {:.3}  {name}", hit.score);
                 }

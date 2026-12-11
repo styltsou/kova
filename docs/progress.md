@@ -706,7 +706,8 @@ Plan: [`model-switching-plan.md`](proposals/local-retrieval/model-switching-plan
 - [x] S1 EmbeddingGemma 2 runtime (`crates/search-model/src/gemma.rs`, 140 image tokens, 768
       dims). Opt-in parity test against the T1 spike (`KOVA_GEMMA_SRC`, `KOVA_GEMMA_REF`):
       queries cosine 1.000000, images ≥ 0.9993 (JPEG decoder difference; PNGs exact), ~3 s per
-      image, 401 MB resident while loaded.
+      image, 401 MB resident while loaded. Real HTTPS download verified (517 MB, 298 s); a real
+      pass on the 69-image Pictures folder took 241 s, 851 MB peak, 96 MB after idle unload.
 - [x] S2 switching in the search service: the choice file `<config>/kova/search-model` (also the
       journal of models to delete), one pass that indexes the model in use and then the incoming
       one, commit when the incoming stage finished, cancel, start-up cleanup, model-pinned search.
@@ -717,8 +718,10 @@ Plan: [`model-switching-plan.md`](proposals/local-retrieval/model-switching-plan
       `src/test/integration/search-switch.test.tsx`.
 - [ ] **S4 gate:** the human switches SigLIP 2 Base → EmbeddingGemma 2 on a small folder in the
       native Linux window, searches while it indexes, and switches back. Record memory and timing.
-- [ ] EmbeddingGemma 2's close-match floor is measured on one small library (see
-      `docs/decisions.md`); check it again on a larger one.
+- [x] EmbeddingGemma 2's close-match floor: 0.665, measured on the 69-image Pictures folder
+      (`docs/decisions.md`, 2026-12-12). Short queries about people ("a selfie") find nothing with
+      it there, while SigLIP 2 finds them: for the human to judge at S4. Re-check on a larger
+      library.
 - [ ] Unmeasured: memory with both models loaded during a switch (at most two are loaded; the
       unused one unloads after the idle time).
 

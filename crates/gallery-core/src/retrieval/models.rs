@@ -137,8 +137,10 @@ pub const EMBEDDINGGEMMA2: ModelSpec = ModelSpec {
     ],
     // The export's own 768 values; T1 saw no loss at 512, but nothing to gain from cutting.
     dims: 768,
-    // Provisional until measured (model-switching-plan.md §3.3).
-    close_match_floor: 0.0,
+    // Measured on the same library on 2026-12-12: clear matches scored 0.67–0.77, subjects not in
+    // the library at most 0.660 (always a screenshot). Short queries about people scored 0.62–0.63
+    // and fall below it. Re-check on a larger library (docs/decisions.md, 2026-12-12).
+    close_match_floor: 0.665,
     // model @ revision / weights / image tokens / preprocessing version
     profile_key: "embeddinggemma2@daa72c5/q8/t140/pre1",
     license: "Apache-2.0",

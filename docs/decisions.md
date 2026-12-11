@@ -1376,3 +1376,37 @@ not be searchable for hours).
 locked": setting WAL mode ignores SQLite's busy timeout. Kova now retries that step for up to 5 s,
 and creating a model profile is insert-or-keep. Found by a switching test that failed about one
 run in 30; a test now opens a fresh catalog from eight threads at once.
+
+## 2026-12-12 — EmbeddingGemma 2's close-match floor is 0.665 (provisional)
+
+**Decision:** Measured as decision D5 of the model-switching plan asks, the way SigLIP 2's 0.08 was
+set. Needs the human's review at the S4 gate, because it shows a weakness SigLIP 2 does not have.
+
+**Context:** The human's Pictures folder, read-only, catalog in a scratch folder: 69 images (mostly
+screenshots). Real download over HTTPS (517 MB, 298 s), pass 241 s (~3.5 s per image), 851 MB peak
+memory, 96 MB after idle unload. Top scores (dot products of unit vectors), next to SigLIP 2's on
+the same images:
+
+| Query | EmbeddingGemma 2 | SigLIP 2 | Note |
+|---|---|---|---|
+| "a snowy forest", "a sunset over a city", "snow" | 0.695, 0.708, 0.679 | 0.121, 0.117, 0.120 | same photos first; next unrelated result 0.627–0.641 |
+| "a city skyline at dusk", "a colorful gradient wallpaper" | 0.738, 0.766 | 0.127, 0.154 | same photos first |
+| "a screenshot of a code editor", "a table comparing features", "a breadcrumb path in a file manager" | 0.712, 0.704, 0.692 | 0.156, 0.104, 0.125 | screenshots |
+| "giraffe", "dog", "food", "a car", "an airplane" (not in the library) | 0.633–0.660 | 0.049–0.080 | always a screenshot |
+| "a selfie" | 0.653 (screenshots) | 0.114 (a selfie) | the selfie photos rank 5th and 8th at 0.62 |
+| "a person smoking" | 0.631 | 0.080 | the photo SigLIP ranks first is not in the top 10 |
+
+Clear matches scored 0.67–0.77 and subjects not in the library at most 0.660. 0.665 sits in that
+gap, which is narrower than SigLIP's: EmbeddingGemma 2 gives every text query a high baseline
+score for screenshots (it reads text in images), so noise lands just under real matches.
+
+**Alternatives considered:** A lower floor (about 0.62) would show the selfies, but also show
+screenshots for every subject that is not in the library. A floor relative to each query's scores
+(how far the best result stands above the rest) separates better here, but cannot be calibrated
+on 69 images; it is a later option for both models.
+
+**Consequences:** With EmbeddingGemma 2, short queries about people ("a selfie", "a person
+smoking") find nothing in this library where SigLIP 2 finds the right photo; scenes, gradients and
+screenshots work, as in T1. T1's Hit@5 of 1.00 came from longer queries written from the images.
+The human should try such queries at the S4 gate before EmbeddingGemma 2 is offered without
+caveat; its summary in Settings says it is best with screenshots and text in photos.
