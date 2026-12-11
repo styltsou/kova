@@ -144,6 +144,34 @@ describe("switching the AI Search model (model-switching-plan.md §1)", () => {
     );
   });
 
+  it("names the new model in the title bar while preparing photos for it", async () => {
+    vi.mocked(searchStatus).mockImplementation(async () => {
+      const status = twoModels(true, {
+        role: "incoming",
+        state: "installed",
+        progress: { ready: 1_200, unusable: 0, total: 3_000 },
+      });
+      return {
+        ...status,
+        activity: {
+          ...status.activity,
+          progress: {
+            stage: "embedding",
+            model: GEMMA.id,
+            modelName: GEMMA.name,
+            ready: 1_200,
+            total: 3_000,
+          },
+        },
+      };
+    });
+    renderApp();
+    await findHeading("Pictures");
+    expect(
+      await screen.findByText("Preparing photos for EmbeddingGemma 2: 1,200 of 3,000"),
+    ).toBeInTheDocument();
+  });
+
   it("lets setup choose the model, SigLIP 2 Base pre-selected", async () => {
     vi.mocked(searchStatus).mockImplementation(async () => twoModels(false));
     const user = renderApp();

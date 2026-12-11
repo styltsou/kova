@@ -1337,3 +1337,42 @@ commands at 780, 900 (sidebar open) and 1260 wide, light and dark; not yet in th
 The palette's Search tab uses the same component when a typed search finds nothing (asked by the
 human the same day; it had kept the older, smaller muted lines), with its title as a paragraph,
 since the palette's list is a listbox.
+
+## 2026-12-12 — Switching search models: one choice file as the journal; complete means indexed
+
+**Decision:** Plan approved by the human on 2026-12-10 ("Approve as recommended",
+`docs/proposals/local-retrieval/model-switching-plan.md` §6): EmbeddingGemma 2 at 140 image tokens
+and 768 dimensions (D1, D2); unavailable folders do not hold a switch up (D3); the model in use keeps
+indexing new photos during a switch (D4); its floor is measured on the human's Pictures folder,
+read-only (D5); wording as proposed (D6). Built as planned, with these details:
+
+- The model choice is one small file, `<config>/kova/search-model` (`active`, `incoming`, and
+  `remove` lines), written atomically. It is also the journal: Kova deletes only a model a `remove`
+  line names, and drops the line only after the files and vectors are gone, so a crash anywhere
+  leaves either the old state or a cleanup that finishes at the next start. A damaged file stops
+  AI Search with a message and deletes nothing; choosing a model in Settings rewrites it.
+- A switch is complete when a pass ran the incoming model's stage to its end. Photos that could not
+  be read and folders that are unavailable do not hold it up (D3), the same rule a normal pass uses
+  to call a folder up to date.
+- One pass checks and identifies photos once, then indexes the model in use first (new photos stay
+  searchable, D4) and the incoming one second. At most two models are in memory; a model unused
+  during a pass unloads after the idle time.
+- A search uses one model from embedding the query to ranking. If the switch completes meanwhile,
+  the search runs again with the new model (up to three tries), so a result never mixes models.
+  Reading never creates a model's vector profile, so a late reader cannot bring a deleted one back.
+- **Use** switches at once, with no index to keep, when the model in use has no vectors (not set
+  up, or nothing indexed yet); then the old model is deleted straight away.
+
+**Context:** PRD §2.2 asks that the old index keeps answering until the new one is complete and is
+then removed. Writing the journal into the same file as the choice makes "which model answers" and
+"what may be deleted" change together in one atomic rename.
+
+**Alternatives considered:** A table in the search catalog (the catalog can be rebuilt when its
+schema changes; the choice must outlive that). Completion as "every photo has a vector" (an
+unplugged drive would block a switch forever). Indexing the incoming model only (new photos would
+not be searchable for hours).
+
+**Consequences:** Opening a new catalog from two connections at once could fail with "database is
+locked": setting WAL mode ignores SQLite's busy timeout. Kova now retries that step for up to 5 s,
+and creating a model profile is insert-or-keep. Found by a switching test that failed about one
+run in 30; a test now opens a fresh catalog from eight threads at once.

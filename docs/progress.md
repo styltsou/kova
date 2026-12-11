@@ -713,7 +713,7 @@ Plan: [`model-switching-plan.md`](proposals/local-retrieval/model-switching-plan
       11 Rust tests in `retrieval/switch_tests.rs`. Fixed on the way: two connections opening a
       new catalog at once could fail with "database is locked".
 - [x] S3 commands (`search_use_model`, `search_cancel_switch`; install and remove take an id), the
-      `search-model-changed` event, Settings rows, setup choice, toast, tooltip. 6 Vitest tests in
+      `search-model-changed` event, Settings rows, setup choice, toast, tooltip. 7 Vitest tests in
       `src/test/integration/search-switch.test.tsx`.
 - [ ] **S4 gate:** the human switches SigLIP 2 Base → EmbeddingGemma 2 on a small folder in the
       native Linux window, searches while it indexes, and switches back. Record memory and timing.
