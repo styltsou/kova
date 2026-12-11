@@ -156,7 +156,10 @@ function SetupContent({ onDone }: { onDone: () => void }) {
           {offerChoice && status ? (
             <div role="radiogroup" aria-label="Search model" className="mt-1.5 flex flex-col gap-1">
               {status.models.map((entry) => (
-                <label key={entry.id} className="flex cursor-pointer items-start gap-2 py-1 text-xs">
+                <label
+                  key={entry.id}
+                  className="flex cursor-pointer items-start gap-2 py-1 text-xs"
+                >
                   <input
                     type="radio"
                     name="search-model"

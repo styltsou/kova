@@ -2,13 +2,7 @@ import { formatBytes } from "@/lib/format";
 import type { InstallProgress, SearchModel } from "@/types/search";
 import { percent } from "@/features/search/settings/percent";
 
-type ModelStatusKind =
-  | "installed"
-  | "indexing"
-  | "downloading"
-  | "partial"
-  | "damaged"
-  | "absent";
+type ModelStatusKind = "installed" | "indexing" | "downloading" | "partial" | "damaged" | "absent";
 
 export const MODEL_LOOK: Record<ModelStatusKind, { label: string; dot: string }> = {
   installed: { label: "Installed", dot: "bg-emerald-500" },
@@ -50,7 +44,12 @@ export function modelStatus(model: SearchModel, install: InstallProgress | null)
     const p = model.progress;
     const done = p ? p.ready + p.unusable : 0;
     if (!p || p.total === 0) {
-      return { kind: "indexing", detail: "Waiting to index your photos", size: null, progress: null };
+      return {
+        kind: "indexing",
+        detail: "Waiting to index your photos",
+        size: null,
+        progress: null,
+      };
     }
     return {
       kind: "indexing",

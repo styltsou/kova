@@ -25,9 +25,7 @@ export async function installSearchModel(
   });
   refreshSearchStatus();
   try {
-    await searchInstallModel(model.id, (progress) =>
-      useInstallStore.getState().set({ progress }),
-    );
+    await searchInstallModel(model.id, (progress) => useInstallStore.getState().set({ progress }));
     useInstallStore.getState().set({ progress: null, error: null, errorModel: null });
     useToastStore.getState().show(
       model.role === "incoming"
