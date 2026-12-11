@@ -16,7 +16,6 @@ import {
   Pencil,
   Pin,
   PinOff,
-  RefreshCw,
   RotateCcw,
   RotateCw,
   Search,
@@ -47,7 +46,6 @@ import {
 import { TRASH_CONFIRM_THRESHOLD } from "@/features/trash/trash-confirm-store";
 import { errorMessage, searchAddFolder } from "@/lib/bindings";
 import { basename, formatCount, isPathInside, parentPath, toastName } from "@/lib/format";
-import { queryClient } from "@/lib/query-client";
 import { useUIStore } from "@/stores/ui-store";
 import { isVideoKind, type FileEntry } from "@/types/gallery";
 import type { SearchStatus } from "@/types/search";
@@ -254,16 +252,6 @@ function folderGroup(
       label: pinned ? "Unpin folder" : "Pin folder",
       icon: pinned ? PinOff : Pin,
       run: () => useUIStore.getState().togglePinned(folder),
-    },
-    {
-      id: "refresh",
-      label: "Refresh",
-      icon: RefreshCw,
-      keys: "F5",
-      run: () => {
-        if (useUIStore.getState().viewMode === "allPhotos") useUIStore.getState().refreshTree();
-        else void queryClient.invalidateQueries({ queryKey: ["folder", folder] });
-      },
     },
   ];
   if (status && !covered) {

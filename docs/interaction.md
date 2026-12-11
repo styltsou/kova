@@ -4,7 +4,7 @@ These behaviours were **decided by the human** while using the app. They are pro
 decisions, not implementation details. Do not change them without explicit approval, and when
 one does change, update this file and the tests listed beside it in the same change.
 
-Last updated: 2026-12-09 (folder card counts).
+Last updated: 2026-12-11 (Refresh is F5 only).
 
 ## Hover and window focus (2026-12-10)
 
@@ -152,7 +152,7 @@ They only move grid *focus* to the photo being shown, so closing returns to that
 | Ctrl+Z | Undo the last file action: move to Trash, quick rotate, a saved edit, folder rename or flatten (works in the viewer too, and after the toast is gone) |
 | Ctrl+A | Select everything |
 | Alt+←/→ | Back / forward through folder history |
-| F5 | Refresh (in All photos: search the tree again) |
+| F5 | Refresh (in All photos: search the tree again). F5 only: no menu or palette entry (2026-12-11) |
 | Ctrl+1 | Toggle Flat view |
 | Ctrl+2 | Toggle Layout: Grid / Masonry |
 | Ctrl+, | Open Settings (also **Settings…** in the main menu); Escape closes it |
@@ -334,7 +334,8 @@ search.
   of folders only gets just Move to Trash, and a mixed one gets rotate and Move to Trash), the current folder, navigation, and view
   settings. In the viewer only the photo's actions, appearance and Settings. Some commands appear
   only once something is typed (zoom, videos). Rename folder is visible in This folder; Paste is
-  omitted from the palette (2026-12-11, requested by the human). Actions that open a picker, a step
+  omitted from the palette (2026-12-11, requested by the human). Refresh is omitted from the palette
+  and the main menu (2026-12-11); F5 still refreshes. Actions that open a picker, a step
   or a dialog (Sort by, Change theme, rename, new folder, open folder, AI Search setup) have no "…"
   in their name; while highlighted they show a filled chevron button on the right, in place of any
   key chips. **Change theme** is also found by typing light, dark or system.
@@ -439,7 +440,7 @@ Checking emptiness runs in Rust independently of the card's 256-folder preview l
 Flat view skip rules, excluding hidden entries, and stops when it finds media. Checks run
 two at a time, with safety budgets of 50,000 folders, 1,000,000 entries and five seconds per tree;
 an incomplete check keeps the folder visible. In-app file actions and returning to the window
-(after 30 seconds) refresh these checks, as do **Refresh** and **F5**. Direct counts on cards still
+(after 30 seconds) refresh these checks, as does **F5**. Direct counts on cards still
 describe their own contents.
 
 ## Grid zoom
@@ -819,8 +820,9 @@ type-to-jump. Items with no shortcut of their own show none.
   Trash. Copy path, Show in Files and Flatten folder have none.
 - Empty gallery space: Ctrl+2 Masonry layout, Ctrl+1 Flat view, Ctrl+V Paste. New folder has
   none.
-- Main menu: Ctrl+O Open folder, F5 Refresh, Ctrl+2 Masonry layout, Ctrl+1 Flat view, Ctrl+ /
+- Main menu: Ctrl+O Open folder, Ctrl+2 Masonry layout, Ctrl+1 Flat view, Ctrl+ /
   Ctrl− / Ctrl+0 zoom, Ctrl+, Settings, Ctrl+/ Keyboard shortcuts. New folder has none.
+  Refresh has no main-menu entry (F5 only, 2026-12-11).
 
 - **Duplicate** (Ctrl+D, the **Duplicate** item in a photo's context menu and the palette)
   copies each photo or video next to itself. Ctrl+D and the palette act on the selection, or the

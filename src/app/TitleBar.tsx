@@ -1,5 +1,4 @@
 import { useRef, type MouseEvent, type ReactNode } from "react";
-import { useQueryClient } from "@tanstack/react-query";
 import {
   ArrowDown,
   ArrowLeft,
@@ -13,7 +12,6 @@ import {
   Maximize2,
   Menu,
   Minus,
-  RefreshCw,
   Search,
   Settings,
   Square,
@@ -88,7 +86,6 @@ export function TitleBar({
   onSidebarHoverChange,
   viewerToolsRef,
 }: TitleBarProps) {
-  const queryClient = useQueryClient();
   const leadingRef = useRef<HTMLDivElement>(null);
   const sidebarCollapsed = useUIStore((state) => state.sidebarCollapsed);
   const sidebarPeek = useUIStore((state) => state.sidebarPeek);
@@ -108,7 +105,6 @@ export function TitleBar({
   const layout = useUIStore((state) => state.layout);
   const showEmptyFolders = useUIStore((state) => state.showEmptyFolders);
   const setShowEmptyFolders = useUIStore((state) => state.setShowEmptyFolders);
-  const refreshTree = useUIStore((state) => state.refreshTree);
   const setSettingsOpen = useUIStore((state) => state.setSettingsOpen);
   const setAboutOpen = useUIStore((state) => state.setAboutOpen);
   const setShortcutsOpen = useUIStore((state) => state.setShortcutsOpen);
@@ -216,21 +212,6 @@ export function TitleBar({
             >
               <FolderPlus />
               New folder…
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              disabled={!currentFolder}
-              data-menu-keys={menuKeys("F5")}
-              onSelect={() => {
-                if (allPhotos) refreshTree();
-                else {
-                  void queryClient.invalidateQueries({ queryKey: ["folder", currentFolder] });
-                  void queryClient.invalidateQueries({ queryKey: ["folder-summary"] });
-                }
-              }}
-            >
-              <RefreshCw />
-              Refresh
-              <Shortcut keys="F5" className="ml-auto pl-4" variant="plain" />
             </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuCheckboxItem

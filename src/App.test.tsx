@@ -1182,39 +1182,34 @@ describe("application shell", () => {
     expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
     await user.click(menu);
     expect(await screen.findByRole("menuitem", { name: /^Open folder/ })).toBeInTheDocument();
+    // Refresh is F5 only; it has no menu or palette entry (2026-12-11).
+    expect(screen.queryByRole("menuitem", { name: /^Refresh/ })).not.toBeInTheDocument();
   });
 
-  it.each(["keyboard", "menu"])(
-    "rechecks hidden empty trees on Refresh from the %s",
-    async (source) => {
-      useUIStore.setState({
-        currentFolder: "/home/user/Albums",
-        history: ["/home/user/Albums"],
-        showEmptyFolders: false,
-      });
-      const user = renderApp();
-      await findHeading("Albums");
-      await waitFor(() =>
-        expect(folderHasMedia).toHaveBeenCalledWith("/home/user/Albums/Blank", false),
-      );
-      await waitFor(() =>
-        expect(screen.queryByRole("button", { name: "Folder Blank" })).not.toBeInTheDocument(),
-      );
+  it("rechecks hidden empty trees on F5", async () => {
+    useUIStore.setState({
+      currentFolder: "/home/user/Albums",
+      history: ["/home/user/Albums"],
+      showEmptyFolders: false,
+    });
+    const user = renderApp();
+    await findHeading("Albums");
+    await waitFor(() =>
+      expect(folderHasMedia).toHaveBeenCalledWith("/home/user/Albums/Blank", false),
+    );
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: "Folder Blank" })).not.toBeInTheDocument(),
+    );
 
-      // A photo was added several levels below Blank by another application.
-      const original = vi.mocked(folderHasMedia).getMockImplementation();
-      onTestFinished(() => {
-        if (original) vi.mocked(folderHasMedia).mockImplementation(original);
-      });
-      vi.mocked(folderHasMedia).mockResolvedValue(true);
-      if (source === "keyboard") await user.keyboard("{F5}");
-      else {
-        await user.click(screen.getByRole("button", { name: "Main menu" }));
-        await user.click(await screen.findByRole("menuitem", { name: /^Refresh/ }));
-      }
-      expect(await screen.findByRole("button", { name: "Folder Blank" })).toBeInTheDocument();
-    },
-  );
+    // A photo was added several levels below Blank by another application.
+    const original = vi.mocked(folderHasMedia).getMockImplementation();
+    onTestFinished(() => {
+      if (original) vi.mocked(folderHasMedia).mockImplementation(original);
+    });
+    vi.mocked(folderHasMedia).mockResolvedValue(true);
+    await user.keyboard("{F5}");
+    expect(await screen.findByRole("button", { name: "Folder Blank" })).toBeInTheDocument();
+  });
 
   it("shows a folder's photos as prints inside its card, with its name and counts", async () => {
     useUIStore.setState({
@@ -3877,6 +3872,8 @@ describe("command palette (docs/interaction.md)", () => {
     expect(within(actions).getByRole("option", { name: /New folder/ })).toBeInTheDocument();
     expect(within(actions).getByRole("option", { name: /Rename folder/ })).toBeInTheDocument();
     expect(within(actions).queryByRole("option", { name: /^Paste/ })).toBeNull();
+    // Refresh is F5 only; it has no palette or menu entry (2026-12-11).
+    expect(within(actions).queryByRole("option", { name: /^Refresh/ })).toBeNull();
     expect(within(actions).queryByRole("option", { name: /Rotate right/ })).not.toBeInTheDocument();
     await user.keyboard("{Backspace}");
     await screen.findByRole("dialog", { name: "Search" });
@@ -3983,11 +3980,11 @@ describe("command palette (docs/interaction.md)", () => {
     await user.click(within(dialog).getByRole("option", { name: /New folder/ }));
     expect(within(dialog).getByRole("textbox", { name: "Folder name" })).toHaveFocus();
     await user.click(queryField);
-    await user.type(queryField, "refresh");
+    await user.type(queryField, "settings");
     expect(within(dialog).getByRole("combobox")).toBe(queryField);
-    expect(queryField).toHaveValue("refresh");
+    expect(queryField).toHaveValue("settings");
     expect(within(dialog).queryByRole("textbox", { name: "Folder name" })).toBeNull();
-    expect(within(dialog).getByRole("option", { name: /Refresh/ })).toBeInTheDocument();
+    expect(within(dialog).getByRole("option", { name: /Settings/ })).toBeInTheDocument();
     expect(createFolder).not.toHaveBeenCalled();
   });
 
