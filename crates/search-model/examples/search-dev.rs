@@ -89,7 +89,9 @@ fn main() -> CoreResult<()> {
             };
             let service = SearchService::start(config, Arc::new(Loader), |_| {})?;
             let start = Instant::now();
-            let handle = service.install(fetcher, Arc::new(AtomicBool::new(false)), |p| {
+            // Make it the model in use first (at once when nothing is indexed yet).
+            println!("{:?}", service.use_model(spec.id)?);
+            let handle = service.install(spec, fetcher, Arc::new(AtomicBool::new(false)), |p| {
                 eprint!(
                     "\r{:?} {:>5.1} / {:.1} MB   ",
                     p.phase,
@@ -129,7 +131,7 @@ fn main() -> CoreResult<()> {
         }
         Some("remove-model") => {
             let service = SearchService::start(config, Arc::new(Loader), |_| {})?;
-            service.remove_model()?;
+            service.remove_model(spec)?;
             service.shutdown();
             println!("model and its vectors removed");
         }

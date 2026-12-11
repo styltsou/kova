@@ -8,7 +8,7 @@
 //!   [`super::folders`], and photos are never touched.
 
 use std::path::{Path, PathBuf};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, params};
 
@@ -227,14 +227,23 @@ impl Catalog {
     }
 
     fn init(conn: Connection) -> CoreResult<Self> {
-        conn.execute_batch(
-            // The busy timeout first: switching to WAL needs a moment of exclusive access, and
-            // without the timeout a connection opened while another writes fails at once.
-            "PRAGMA busy_timeout = 5000;
-             PRAGMA journal_mode = WAL;
-             PRAGMA synchronous = NORMAL;",
-        )
-        .map_err(db_error)?;
+        conn.busy_timeout(Duration::from_secs(5))
+            .map_err(db_error)?;
+        // Switching a new catalog to WAL needs it to itself for a moment, and SQLite does not
+        // apply the busy timeout to that: two connections opening a fresh catalog at once (the
+        // worker and a status read at first launch) would otherwise fail with "locked".
+        let deadline = Instant::now() + Duration::from_secs(5);
+        loop {
+            match conn.execute_batch("PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;") {
+                Ok(()) => break,
+                Err(rusqlite::Error::SqliteFailure(e, _))
+                    if e.code == rusqlite::ErrorCode::DatabaseBusy && Instant::now() < deadline =>
+                {
+                    std::thread::sleep(Duration::from_millis(10));
+                }
+                Err(error) => return Err(db_error(error)),
+            }
+        }
         let version = |conn: &Connection| -> CoreResult<i64> {
             conn.query_row("PRAGMA user_version", [], |row| row.get(0))
                 .map_err(db_error)
@@ -264,30 +273,27 @@ impl Catalog {
     /// The id of a model profile, created on first use. `key` names everything that makes vectors
     /// comparable (model, revision, preprocessing version); `dims` is the vector length.
     pub fn profile(&self, key: &str, dims: usize) -> CoreResult<i64> {
-        if let Some((id, stored)) = self
+        // Insert-or-keep, then read: two connections creating it at once get the same row.
+        self.conn
+            .execute(
+                "INSERT OR IGNORE INTO profile (key, dims) VALUES (?1, ?2)",
+                params![key, dims as i64],
+            )
+            .map_err(db_error)?;
+        let (id, stored) = self
             .conn
             .query_row(
                 "SELECT id, dims FROM profile WHERE key = ?1",
                 params![key],
                 |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?)),
             )
-            .optional()
-            .map_err(db_error)?
-        {
-            if stored != dims as i64 {
-                return Err(CoreError::Internal(format!(
-                    "search profile {key} has {stored} dimensions, not {dims}"
-                )));
-            }
-            return Ok(id);
-        }
-        self.conn
-            .execute(
-                "INSERT INTO profile (key, dims) VALUES (?1, ?2)",
-                params![key, dims as i64],
-            )
             .map_err(db_error)?;
-        Ok(self.conn.last_insert_rowid())
+        if stored != dims as i64 {
+            return Err(CoreError::Internal(format!(
+                "search profile {key} has {stored} dimensions, not {dims}"
+            )));
+        }
+        Ok(id)
     }
 
     // ---- Single-writer lease -------------------------------------------------------------
@@ -762,6 +768,8 @@ pub(crate) fn collect_garbage(tx: &Transaction<'_>) -> CoreResult<()> {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
     use super::*;
 
     #[test]
@@ -794,6 +802,33 @@ mod tests {
         );
         assert!(catalog.profile("siglip2-base-224@dedd1e3/v1", 512).is_err());
         assert_ne!(catalog.profile("other", 768).unwrap(), a);
+    }
+
+    #[test]
+    fn many_connections_can_open_a_new_catalog_at_once() {
+        for _ in 0..20 {
+            let dir = tempfile::tempdir().unwrap();
+            let path = Arc::new(dir.path().join("search.sqlite3"));
+            let barrier = Arc::new(std::sync::Barrier::new(8));
+            let openers: Vec<_> = (0..8)
+                .map(|_| {
+                    let (path, barrier) = (Arc::clone(&path), Arc::clone(&barrier));
+                    std::thread::spawn(move || {
+                        barrier.wait();
+                        let catalog = Catalog::open(&path).map_err(|e| e.to_string())?;
+                        catalog.profile("p", 4).map_err(|e| e.to_string())
+                    })
+                })
+                .collect();
+            let ids: Vec<i64> = openers
+                .into_iter()
+                .map(|t| t.join().unwrap().unwrap())
+                .collect();
+            assert!(
+                ids.iter().all(|&id| id == ids[0]),
+                "one schema, one profile"
+            );
+        }
     }
 
     #[test]
