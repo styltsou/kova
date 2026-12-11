@@ -3,11 +3,11 @@ import { act, fireEvent, render as renderUI, waitFor } from "@testing-library/re
 import type { ReactElement } from "react";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { GalleryView } from "@/features/grid/GalleryView";
 import {
-  GalleryView,
   HOVER_PLAY_DELAY_MS,
   HOVER_PRELOAD_DELAY_MS,
-} from "@/features/grid/GalleryView";
+} from "@/features/grid/interaction/use-hover-preview";
 import { computeGridLayout, GRID_GAP, GRID_PADDING } from "@/features/grid/layout/layout";
 import type { GalleryItem } from "@/features/grid/items";
 import { SECTION_HEADER_HEIGHT } from "@/features/grid/layout/layout";

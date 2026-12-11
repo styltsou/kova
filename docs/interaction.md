@@ -140,7 +140,7 @@ They only move grid *focus* to the photo being shown, so closing returns to that
 | --- | --- |
 | Arrows, Home, End | Move focus (Shift extends the selection). In folder sections Up/Down skip headers. In the Masonry layout Up/Down move to the neighbouring tile in the same column; Left/Right/Home/End and Shift ranges keep the flat item order |
 | Enter | Open the focused photo or folder (also in selection mode) |
-| Space | Toggle the focused item. Exactly once; key-up activation is cancelled so the button's click does not toggle it back (unverified in WebKit; see `handleKeyUp` in `GalleryView.tsx`) |
+| Space | Toggle the focused item. Exactly once; key-up activation is cancelled so the button's click does not toggle it back (unverified in WebKit; see `handleGridKeyUp` in `src/features/grid/interaction/grid-keyboard.ts`) |
 | Esc | Clear the selection |
 | Delete | Move the selection to Trash, photos and folders together (nothing happens without a selection). A selection with a folder, or 20 or more photos, asks first (see Trash confirmation) |
 | R / Shift+R | Quick-rotate clockwise / counter-clockwise: the selected photos, or the focused one when nothing is selected. Videos are skipped: a single video shows "Videos can't be rotated or edited"; in a mixed selection the photos rotate and a toast says how many videos were skipped |
