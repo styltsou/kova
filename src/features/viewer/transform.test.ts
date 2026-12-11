@@ -13,6 +13,18 @@ const container = { width: 1000, height: 600 };
 const image = { width: 4000, height: 3000 };
 
 describe("viewer transform", () => {
+  it("keeps rail fit geometry stable while allowing a large photo to reach the full viewport edges", () => {
+    const box = { width: 1000, height: 600 };
+    const photo = { width: 1000, height: 1000 };
+    const overflow = { top: 40, bottom: 84 };
+    const fitted = { scale: fitScale(box, photo), offset: { x: 0, y: 0 } };
+    expect(zoomAt(fitted, 0.6001, { x: 0, y: 0 }, box, photo, overflow).offset.y).toBe(0);
+    const top = clampOffset({ x: 0, y: 9999 }, 1, box, photo, overflow).y;
+    const bottom = clampOffset({ x: 0, y: -9999 }, 1, box, photo, overflow).y;
+    expect(box.height / 2 + top - photo.height / 2).toBe(-40);
+    expect(box.height / 2 + bottom + photo.height / 2).toBe(box.height + 84);
+    expect(fitScale(box, photo)).toBe(fitted.scale);
+  });
   it("fits large images and never upscales small ones", () => {
     expect(fitScale(container, image)).toBeCloseTo(0.2);
     expect(fitScale(container, { width: 100, height: 80 })).toBe(1);

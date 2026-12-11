@@ -1,6 +1,6 @@
 import { useCallback, useState } from "react";
 import type { MouseEvent } from "react";
-import { ImageOff } from "lucide-react";
+import { ImageOff, Play } from "lucide-react";
 import { VideoPlaceholderIcon } from "@/components/shared/media/VideoPlaceholderIcon";
 import { useThumbnailRetry } from "@/components/shared/media/use-thumbnail-retry";
 import { formatDuration } from "@/lib/format";
@@ -199,12 +199,21 @@ export function ImageTile({
             </span>
           ) : null}
 
-          {video && durationMs != null ? (
+          {video ? (
             <span
               data-testid="video-badge"
-              className={cn(GLASS_PILL, "ml-auto shrink-0 tabular-nums")}
+              className={cn(
+                GLASS_PILL,
+                "ml-auto shrink-0 tabular-nums",
+                // A play glyph alone is a circle: same height as the duration pill, no text padding.
+                durationMs == null && "flex size-7 items-center justify-center p-0",
+              )}
             >
-              {formatDuration(durationMs)}
+              {durationMs != null ? (
+                formatDuration(durationMs)
+              ) : (
+                <Play aria-hidden="true" className="size-3 fill-current" />
+              )}
             </span>
           ) : null}
         </span>

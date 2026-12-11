@@ -20,16 +20,27 @@ export function ThumbnailRail({
   images,
   index,
   onSelect,
+  zoomed = false,
 }: {
   images: FileEntry[];
   index: number;
   onSelect: (path: string) => void;
+  zoomed?: boolean;
 }) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const initialScroll = useRef(true);
   const wheelTarget = useRef<number | null>(null);
   const animation = useRef<{ stop: () => void } | null>(null);
   const [edges, setEdges] = useState({ left: false, right: false });
+  const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const hideTimer = useRef<number | undefined>(undefined);
+  const tucked = zoomed && !hovered && !focused;
+  const reveal = () => {
+    window.clearTimeout(hideTimer.current);
+    setHovered(true);
+  };
+  useEffect(() => () => window.clearTimeout(hideTimer.current), []);
   const stopScroll = useCallback(() => {
     animation.current?.stop();
     animation.current = null;
@@ -138,50 +149,92 @@ export function ThumbnailRail({
   }, [scrollTo, stopScroll]);
 
   return (
-    <div className="relative flex shrink-0 justify-center px-3 py-2">
-      <div className={cn(FLOATING_GLASS, "max-w-full rounded-xl p-1.5")}>
-        <div
-          ref={scrollRef}
-          role="group"
-          aria-label="Thumbnail rail"
-          className="max-w-full overflow-x-auto overscroll-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-          style={{
-            width: Math.min(Math.max(0, images.length * STRIDE - GAP), MAX_WIDTH),
-            maskImage: `linear-gradient(to right, ${edges.left ? "transparent, black 14px" : "black 0px"}, ${edges.right ? "black calc(100% - 14px), transparent" : "black 100%"})`,
-          }}
-        >
-          <div className="relative h-14" style={{ width: virtualizer.getTotalSize() }}>
-            {virtualizer.getVirtualItems().map((item) => {
-              const image = images[item.index];
-              if (!image) return null;
-              return (
-                <button
-                  key={image.path}
-                  type="button"
-                  aria-label={image.name}
-                  aria-current={item.index === index ? "true" : undefined}
-                  title={image.name}
-                  onClick={() => onSelect(image.path)}
-                  className={cn(
-                    "absolute top-0 size-14 overflow-hidden rounded-md bg-muted outline-none after:pointer-events-none after:absolute after:inset-0 after:rounded-md focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset",
-                  )}
-                  style={{ left: item.start }}
-                >
-                  <img
-                    src={thumbnailUrl(image.path, image.modifiedAtMs, BUCKET_SMALL)}
-                    alt=""
-                    draggable={false}
-                    className={cn("size-full object-cover", item.index !== index && "opacity-60")}
-                  />
-                  {isVideoKind(image.kind) ? (
-                    <Play
-                      aria-hidden="true"
-                      className="absolute right-1 bottom-1 size-4 fill-white text-white drop-shadow-md"
+    <div
+      data-testid="thumbnail-rail-dock"
+      data-state={tucked ? "tucked" : "open"}
+      className="pointer-events-none relative z-20 h-[84px] shrink-0"
+      onPointerEnter={(event) => {
+        if (event.buttons === 0 && event.pointerType !== "touch") reveal();
+      }}
+      onPointerLeave={() => {
+        window.clearTimeout(hideTimer.current);
+        hideTimer.current = window.setTimeout(() => setHovered(false), 150);
+      }}
+      onFocusCapture={() => setFocused(true)}
+      onBlurCapture={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false);
+      }}
+    >
+      <button
+        type="button"
+        aria-label="Show thumbnail rail"
+        aria-expanded={!tucked}
+        aria-hidden={!zoomed}
+        tabIndex={zoomed ? 0 : -1}
+        onClick={reveal}
+        className={cn(
+          "absolute bottom-0 left-1/2 h-6 max-w-full -translate-x-1/2 outline-none",
+          tucked ? "pointer-events-auto" : "pointer-events-none",
+        )}
+        style={{ width: Math.min(images.length * STRIDE + 32, MAX_WIDTH + 36) }}
+      />
+      <div
+        className={cn(
+          "pointer-events-none relative flex justify-center px-3 py-2 transition-transform duration-[125ms] ease-[var(--ease-out)] motion-reduce:transition-none",
+          tucked ? "translate-y-[calc(100%-20px)]" : "translate-y-0",
+        )}
+      >
+        <div className={cn(FLOATING_GLASS, "pointer-events-auto max-w-full rounded-xl p-1.5")}>
+          <div
+            ref={scrollRef}
+            role="group"
+            aria-label="Thumbnail rail"
+            className="max-w-full overflow-x-auto overscroll-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+            style={{
+              width: Math.min(Math.max(0, images.length * STRIDE - GAP), MAX_WIDTH),
+              maskImage: `linear-gradient(to right, ${edges.left ? "transparent, black 14px" : "black 0px"}, ${edges.right ? "black calc(100% - 14px), transparent" : "black 100%"})`,
+            }}
+          >
+            <div className="relative h-14" style={{ width: virtualizer.getTotalSize() }}>
+              {virtualizer.getVirtualItems().map((item) => {
+                const image = images[item.index];
+                if (!image) return null;
+                return (
+                  <button
+                    key={image.path}
+                    type="button"
+                    aria-label={image.name}
+                    aria-current={item.index === index ? "true" : undefined}
+                    title={image.name}
+                    onClick={() => onSelect(image.path)}
+                    className={cn(
+                      "absolute top-0 size-14 overflow-hidden rounded-md bg-muted outline-none after:pointer-events-none after:absolute after:inset-0 after:rounded-md focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset",
+                    )}
+                    style={{ left: item.start }}
+                  >
+                    <img
+                      src={thumbnailUrl(image.path, image.modifiedAtMs, BUCKET_SMALL)}
+                      alt=""
+                      draggable={false}
+                      className={cn("size-full object-cover", item.index !== index && "opacity-60")}
                     />
-                  ) : null}
-                </button>
-              );
-            })}
+                    {isVideoKind(image.kind) ? (
+                      <span
+                        aria-hidden="true"
+                        className={cn(
+                          FLOATING_GLASS,
+                          "absolute top-1/2 left-1/2 flex size-5 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full text-foreground",
+                          // Dim with its thumbnail: the marker belongs to the tile, not on top of it.
+                          item.index !== index && "opacity-60",
+                        )}
+                      >
+                        <Play className="size-2.5 fill-current" />
+                      </span>
+                    ) : null}
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </div>
       </div>

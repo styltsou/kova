@@ -17,6 +17,46 @@ vi.mock("@/lib/tauri/dialog", () => ({
 }));
 
 describe("viewer", () => {
+  it("tucks the rail above fit, reveals on hover or focus, and restores it at fit", async () => {
+    useUIStore.getState().setShowThumbnailRail(true);
+    const { user, viewer } = await openFirstPhoto();
+    const image = within(viewer).getByRole("img", { name: "IMG_2.jpg" });
+    Object.defineProperties(image, {
+      naturalWidth: { configurable: true, value: 800 },
+      naturalHeight: { configurable: true, value: 600 },
+    });
+    fireEvent.load(image);
+    await waitFor(() =>
+      expect(within(viewer).getByLabelText("Zoom level")).toHaveTextContent("100%"),
+    );
+    const dock = within(viewer).getByTestId("thumbnail-rail-dock");
+    const media = within(viewer).getByTestId("viewer-media-area");
+    expect(dock).toHaveAttribute("data-state", "open");
+    fireEvent.wheel(image, { deltaY: -1 });
+    expect(dock).toHaveAttribute("data-state", "open");
+    fireEvent.wheel(image, { deltaY: -99 });
+    expect(dock).toHaveAttribute("data-state", "tucked");
+    expect(media).toHaveClass("top-10");
+    expect(media.parentElement).toHaveClass("overflow-visible");
+    const reveal = within(viewer).getByRole("button", { name: "Show thumbnail rail" });
+    fireEvent.pointerEnter(reveal, { pointerType: "mouse", buttons: 0 });
+    expect(dock).toHaveAttribute("data-state", "open");
+    fireEvent.pointerLeave(dock);
+    expect(dock).toHaveAttribute("data-state", "open");
+    await waitFor(() => expect(dock).toHaveAttribute("data-state", "tucked"));
+    fireEvent.focus(reveal);
+    expect(dock).toHaveAttribute("data-state", "open");
+    fireEvent.blur(reveal, { relatedTarget: null });
+    expect(dock).toHaveAttribute("data-state", "tucked");
+    await user.keyboard("0");
+    expect(dock).toHaveAttribute("data-state", "open");
+    expect(within(viewer).getByLabelText("Zoom level")).toHaveTextContent("100%");
+    expect(media.parentElement).toHaveClass("overflow-hidden");
+    fireEvent.wheel(image, { deltaY: -100 });
+    expect(dock).toHaveAttribute("data-state", "tucked");
+    await user.keyboard("{ArrowRight}");
+    expect(dock).toHaveAttribute("data-state", "open");
+  });
   // Name order is beach, IMG_2, IMG_10; "first" is IMG_2, the one the helper clicks.
   async function openFirstPhoto() {
     const user = renderApp();

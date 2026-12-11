@@ -495,8 +495,13 @@ is not verified to cover native pinch on those platforms.
 - **Show thumbnail rail** (Settings → Viewer, default off): a compact, horizontally scrollable
   glass strip below the image shows the current viewer order, including videos and search results.
   The current item stays undimmed and is kept in view as the viewer changes; its neighbours are
-  dimmed, while keyboard focus has a ring. Clicking a thumbnail opens it. The strip stays visible
-  while enabled, independently of the controls that hide, and is hidden in edit mode. It shows up
+  dimmed, while keyboard focus has a ring. Clicking a thumbnail opens it. At Fit the strip stays
+  visible independently of the controls that hide. Above Fit (with a 0.5% tolerance) it tucks below
+  the bottom edge, leaving a 12 px glass lip and a 24 px reveal target. Hovering or keyboard focus
+  reveals it over the photo; leaving waits 150 ms before tucking it away. The movement is a 125 ms
+  ease-out transform, immediate with reduced motion. Returning to Fit or changing photos restores
+  the full rail. Zoomed photos can extend and pan behind it to the viewport edges, without changing
+  their fit scale or moving when the rail reveals. Videos retain the visible rail; edit mode hides it. It shows up
   to about ten and a half 56 px thumbnails, shrinks with the window, and fades its edges when more
   items are available. The scrollbar is hidden; a wheel or trackpad scrolls the strip. Wheel
   scrolling and automatic movement to the current item are smooth unless reduced motion is set;

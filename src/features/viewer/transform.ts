@@ -38,15 +38,24 @@ export function fitTransform(): ViewTransform {
 }
 
 /** Keep the image covering the container: centred when smaller, edge-bound when larger. */
-export function clampOffset(offset: Point, scale: number, container: Size, image: Size): Point {
+export function clampOffset(
+  offset: Point,
+  scale: number,
+  container: Size,
+  image: Size,
+  overflow: { top: number; bottom: number } = { top: 0, bottom: 0 },
+): Point {
   const limit = (imageSide: number, containerSide: number) =>
     Math.max(0, (imageSide * scale - containerSide) / 2);
 
   const maxX = limit(image.width, container.width);
-  const maxY = limit(image.height, container.height);
+  const extraY = (image.height * scale - container.height) / 2;
   return {
     x: Math.min(maxX, Math.max(-maxX, offset.x)),
-    y: Math.min(maxY, Math.max(-maxY, offset.y)),
+    y: Math.min(
+      Math.max(0, extraY - overflow.top),
+      Math.max(Math.min(0, -extraY + overflow.bottom), offset.y),
+    ),
   };
 }
 
@@ -60,6 +69,7 @@ export function zoomAt(
   anchor: Point,
   container: Size,
   image: Size,
+  overflow?: { top: number; bottom: number },
 ): ViewTransform {
   const scale = clampZoom(nextScale);
   const ratio = scale / current.scale;
@@ -71,6 +81,7 @@ export function zoomAt(
     scale,
     container,
     image,
+    overflow,
   );
   return { scale, offset };
 }

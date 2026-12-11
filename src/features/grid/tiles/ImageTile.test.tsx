@@ -145,9 +145,10 @@ describe("ImageTile", () => {
     expect(screen.queryByTestId("video-badge")).not.toBeInTheDocument();
   });
 
-  it("omits the duration pill while the duration is unknown", () => {
+  it("shows the play glyph in the pill while the duration is unknown", () => {
     render(videoTile(undefined));
-    expect(screen.queryByTestId("video-badge")).not.toBeInTheDocument();
+    expect(screen.getByTestId("video-badge").querySelector("svg")).toBeInTheDocument();
+    expect(screen.getByTestId("video-badge")).not.toHaveTextContent(/\d/);
   });
 
   it("replaces the filename pill with a full-name tooltip on compact tiles", async () => {
