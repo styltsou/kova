@@ -492,6 +492,17 @@ is not verified to cover native pinch on those platforms.
 - Fit by default; zoom 10%–800% (scroll wheel, Ctrl+wheel, trackpad pinch, `+`/`-`, double-click toggles fit and 100%, `0`
   fits); zoom anchors at the pointer; drag pans. There is no fit button.
 - Left/Right and Page Up/Down step with no wraparound; two neighbours each way are preloaded.
+- **Show thumbnail rail** (Settings → Viewer, default off): a compact, horizontally scrollable
+  glass strip below the image shows the current viewer order, including videos and search results.
+  The current item stays undimmed and is kept in view as the viewer changes; its neighbours are
+  dimmed, while keyboard focus has a ring. Clicking a thumbnail opens it. The strip stays visible
+  while enabled, independently of the controls that hide, and is hidden in edit mode. It shows up
+  to about ten and a half 56 px thumbnails, shrinks with the window, and fades its edges when more
+  items are available. The scrollbar is hidden; a wheel or trackpad scrolls the strip. Wheel
+  scrolling and automatic movement to the current item are smooth unless reduced motion is set;
+  horizontal trackpad scrolling follows the gesture. Both ends have the same inset. A 40 px inset
+  above the photo balances the space taken by the rail; the floating controls keep their normal
+  positions.
 - `I` toggles the info panel (file facts, and camera/lens/exposure when the file has EXIF).
 - **Background** (Settings → Viewer background, added 2026-12-08): **Plain** (default) is the app
   canvas. **Blurred photo** fills the space around the photo or video with the grid's cached
@@ -761,7 +772,8 @@ is not verified to cover native pinch on those platforms.
   a glow. The dialog surface itself is `background` — the app canvas — lifted by the scrim, a
   hairline ring and a soft shadow, rather than by a lighter `popover` fill.
 - **General**: **Appearance** (System / Light / Dark; the title bar carries no theme button).
-- **Viewer**: **Viewer background**, Plain (default) / Blurred photo (see Viewer).
+- **Viewer**: **Viewer background**, Plain (default) / Blurred photo, and **Show thumbnail rail**
+  (default off; see Viewer).
 - **Videos**: **Show videos** (default on; off hides videos in both views) and **Play videos on
   hover** (default on).
 - **AI Search** (see AI Search above, `docs/proposals/local-retrieval/`): before setup, a short

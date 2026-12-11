@@ -1,0 +1,190 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useVirtualizer } from "@tanstack/react-virtual";
+import { Play } from "lucide-react";
+import { animate } from "motion/react";
+import { BUCKET_SMALL, thumbnailUrl } from "@/lib/urls";
+import { FLOATING_GLASS } from "@/lib/glass";
+import { cn } from "@/lib/utils";
+import { isVideoKind, type FileEntry } from "@/types/gallery";
+
+const TILE_SIZE = 56;
+const GAP = 4;
+const STRIDE = TILE_SIZE + GAP;
+// Half a tile at the edge hints that the strip continues, without a visible scrollbar.
+const MAX_WIDTH = 10.5 * STRIDE;
+const SCROLL_DURATION = 0.18;
+const SCROLL_EASE = [0.23, 1, 0.32, 1] as const;
+
+/** A bounded, virtualized window into the same ordered list the viewer navigates. */
+export function ThumbnailRail({
+  images,
+  index,
+  onSelect,
+}: {
+  images: FileEntry[];
+  index: number;
+  onSelect: (path: string) => void;
+}) {
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const initialScroll = useRef(true);
+  const wheelTarget = useRef<number | null>(null);
+  const animation = useRef<{ stop: () => void } | null>(null);
+  const [edges, setEdges] = useState({ left: false, right: false });
+  const stopScroll = useCallback(() => {
+    animation.current?.stop();
+    animation.current = null;
+    wheelTarget.current = null;
+  }, []);
+  const scrollTo = useCallback((element: HTMLDivElement, target: number) => {
+    animation.current?.stop();
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      element.scrollTo({ left: target, behavior: "auto" });
+      animation.current = null;
+      wheelTarget.current = null;
+      return;
+    }
+    animation.current = animate(element.scrollLeft, target, {
+      duration: SCROLL_DURATION,
+      ease: SCROLL_EASE,
+      onUpdate: (position) => {
+        element.scrollLeft = position;
+      },
+      onComplete: () => {
+        animation.current = null;
+        wheelTarget.current = null;
+      },
+    });
+  }, []);
+  const virtualizer = useVirtualizer({
+    count: images.length,
+    horizontal: true,
+    getScrollElement: () => scrollRef.current,
+    estimateSize: () => TILE_SIZE,
+    gap: GAP,
+    overscan: 2,
+    initialRect: { width: MAX_WIDTH, height: 56 },
+    initialOffset: Math.max(0, (index - 5) * STRIDE),
+    useFlushSync: false,
+  });
+
+  useEffect(() => {
+    const element = scrollRef.current;
+    if (!element) return;
+    stopScroll();
+    if (initialScroll.current) virtualizer.scrollToIndex(index, { align: "center" });
+    else {
+      const offset = virtualizer.getOffsetForIndex(index, "center");
+      if (offset) scrollTo(element, offset[0]);
+    }
+    initialScroll.current = false;
+  }, [index, scrollTo, stopScroll, virtualizer]);
+
+  useEffect(() => stopScroll, [stopScroll]);
+
+  useEffect(() => {
+    const element = scrollRef.current;
+    if (!element) return;
+    const update = () => {
+      const left = element.scrollLeft > 1;
+      const right = element.scrollLeft + element.clientWidth < element.scrollWidth - 1;
+      setEdges((old) => (old.left === left && old.right === right ? old : { left, right }));
+    };
+    update();
+    element.addEventListener("scroll", update, { passive: true });
+    const observer = new ResizeObserver(update);
+    observer.observe(element);
+    return () => {
+      element.removeEventListener("scroll", update);
+      observer.disconnect();
+    };
+  }, [images.length]);
+
+  useEffect(() => {
+    const element = scrollRef.current;
+    if (!element) return;
+    const wheel = (event: WheelEvent) => {
+      if (
+        event.ctrlKey ||
+        event.metaKey ||
+        event.altKey ||
+        Math.abs(event.deltaX) >= Math.abs(event.deltaY)
+      ) {
+        stopScroll();
+        return;
+      }
+      event.preventDefault();
+      const multiplier =
+        event.deltaMode === WheelEvent.DOM_DELTA_LINE
+          ? 16
+          : event.deltaMode === WheelEvent.DOM_DELTA_PAGE
+            ? element.clientWidth
+            : 1;
+      const target = Math.max(
+        0,
+        Math.min(
+          element.scrollWidth - element.clientWidth,
+          (wheelTarget.current ?? element.scrollLeft) + event.deltaY * multiplier,
+        ),
+      );
+      wheelTarget.current = target;
+      scrollTo(element, target);
+    };
+    element.addEventListener("wheel", wheel, { passive: false });
+    element.addEventListener("pointerdown", stopScroll);
+    return () => {
+      element.removeEventListener("wheel", wheel);
+      element.removeEventListener("pointerdown", stopScroll);
+    };
+  }, [scrollTo, stopScroll]);
+
+  return (
+    <div className="relative flex shrink-0 justify-center px-3 py-2">
+      <div className={cn(FLOATING_GLASS, "max-w-full rounded-xl p-1.5")}>
+        <div
+          ref={scrollRef}
+          role="group"
+          aria-label="Thumbnail rail"
+          className="max-w-full overflow-x-auto overscroll-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          style={{
+            width: Math.min(Math.max(0, images.length * STRIDE - GAP), MAX_WIDTH),
+            maskImage: `linear-gradient(to right, ${edges.left ? "transparent, black 14px" : "black 0px"}, ${edges.right ? "black calc(100% - 14px), transparent" : "black 100%"})`,
+          }}
+        >
+          <div className="relative h-14" style={{ width: virtualizer.getTotalSize() }}>
+            {virtualizer.getVirtualItems().map((item) => {
+              const image = images[item.index];
+              if (!image) return null;
+              return (
+                <button
+                  key={image.path}
+                  type="button"
+                  aria-label={image.name}
+                  aria-current={item.index === index ? "true" : undefined}
+                  title={image.name}
+                  onClick={() => onSelect(image.path)}
+                  className={cn(
+                    "absolute top-0 size-14 overflow-hidden rounded-md bg-muted outline-none after:pointer-events-none after:absolute after:inset-0 after:rounded-md focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset",
+                  )}
+                  style={{ left: item.start }}
+                >
+                  <img
+                    src={thumbnailUrl(image.path, image.modifiedAtMs, BUCKET_SMALL)}
+                    alt=""
+                    draggable={false}
+                    className={cn("size-full object-cover", item.index !== index && "opacity-60")}
+                  />
+                  {isVideoKind(image.kind) ? (
+                    <Play
+                      aria-hidden="true"
+                      className="absolute right-1 bottom-1 size-4 fill-white text-white drop-shadow-md"
+                    />
+                  ) : null}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

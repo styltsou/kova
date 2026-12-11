@@ -105,6 +105,8 @@ function GeneralSettings() {
 function ViewerSettings() {
   const viewerBackdrop = useUIStore((state) => state.viewerBackdrop);
   const setViewerBackdrop = useUIStore((state) => state.setViewerBackdrop);
+  const showThumbnailRail = useUIStore((state) => state.showThumbnailRail);
+  const setShowThumbnailRail = useUIStore((state) => state.setShowThumbnailRail);
   return (
     <SettingsGroup>
       <SettingsRow
@@ -117,6 +119,17 @@ function ViewerSettings() {
           value={viewerBackdrop}
           options={BACKDROP_OPTIONS}
           onValueChange={setViewerBackdrop}
+        />
+      </SettingsRow>
+      <SettingsRow
+        label="Show thumbnail rail"
+        htmlFor="setting-thumbnail-rail"
+        description="Show nearby photos and videos at the bottom of the viewer."
+      >
+        <Switch
+          id="setting-thumbnail-rail"
+          checked={showThumbnailRail}
+          onCheckedChange={setShowThumbnailRail}
         />
       </SettingsRow>
     </SettingsGroup>

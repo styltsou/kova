@@ -1481,14 +1481,16 @@ describe("viewer", () => {
     const level = within(viewer).getByLabelText("Zoom level");
     await waitFor(() => expect(level).toHaveTextContent("100%"));
 
-    const stage = image.parentElement;
-    expect(stage).not.toBeNull();
-    const zoomIn = new WheelEvent("wheel", { deltaY: -100, cancelable: true });
-    act(() => stage?.dispatchEvent(zoomIn));
+    const zoomIn = new WheelEvent("wheel", { deltaY: -100, cancelable: true, bubbles: true });
+    act(() => image.dispatchEvent(zoomIn));
     expect(zoomIn.defaultPrevented).toBe(true);
     expect(level).toHaveTextContent("128%");
 
-    act(() => stage?.dispatchEvent(new WheelEvent("wheel", { deltaY: 100, cancelable: true })));
+    act(() =>
+      image.dispatchEvent(
+        new WheelEvent("wheel", { deltaY: 100, cancelable: true, bubbles: true }),
+      ),
+    );
     expect(level).toHaveTextContent("100%");
   });
 
@@ -3319,6 +3321,85 @@ describe("videos in the grid", () => {
     await user.click(select);
     await user.click(await screen.findByRole("option", { name: "Blurred photo" }));
     expect(useUIStore.getState().viewerBackdrop).toBe("blur");
+  });
+
+  it("enables the thumbnail rail from Settings and navigates the viewer", async () => {
+    const width = vi
+      .spyOn(HTMLElement.prototype, "clientWidth", "get")
+      .mockImplementation(function (this: HTMLElement) {
+        return this.getAttribute("aria-label") === "Thumbnail rail" ? 240 : 0;
+      });
+    const height = vi
+      .spyOn(HTMLElement.prototype, "clientHeight", "get")
+      .mockImplementation(function (this: HTMLElement) {
+        return this.getAttribute("aria-label") === "Thumbnail rail" ? 56 : 0;
+      });
+    onTestFinished(() => {
+      width.mockRestore();
+      height.mockRestore();
+    });
+    const user = renderApp();
+    await findHeading("Pictures");
+    await user.click(await screen.findByRole("button", { name: /^IMG_2\.jpg/ }));
+    const viewer = await screen.findByRole("dialog", { name: "Viewing IMG_2.jpg" });
+    expect(within(viewer).queryByRole("group", { name: "Thumbnail rail" })).not.toBeInTheDocument();
+    await user.keyboard("{Control>},{/Control}");
+    const dialog = await screen.findByRole("dialog", { name: "Settings" });
+    await user.click(within(dialog).getByRole("tab", { name: "Viewer" }));
+    const toggle = within(dialog).getByRole("switch", { name: "Show thumbnail rail" });
+    expect(toggle).not.toBeChecked();
+    await user.click(toggle);
+    await user.keyboard("{Escape}");
+    const rail = within(viewer).getByRole("group", { name: "Thumbnail rail" });
+    const mediaArea = within(viewer).getByTestId("viewer-media-area");
+    expect(mediaArea).toHaveClass("top-10");
+    expect(mediaArea).not.toContainElement(
+      within(viewer).getByRole("button", { name: "Back to grid" }),
+    );
+    expect(mediaArea).not.toContainElement(within(viewer).getByRole("group", { name: "Zoom" }));
+    expect(rail.style.width).toBe("236px");
+    Object.defineProperty(rail, "scrollWidth", { configurable: true, value: 480 });
+    const scrollTo = vi.fn((options: ScrollToOptions) => {
+      rail.scrollLeft = options.left ?? 0;
+    });
+    Object.defineProperty(rail, "scrollTo", { configurable: true, value: scrollTo });
+    fireEvent.scroll(rail);
+    expect(rail.style.maskImage).toContain("black calc(100% - 14px), transparent");
+    fireEvent.wheel(rail, { deltaY: 60 });
+    fireEvent.wheel(rail, { deltaY: 60 });
+    await waitFor(() => expect(rail.scrollLeft).toBe(120));
+    const query = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const originalMatchMedia = window.matchMedia;
+    window.matchMedia = vi.fn().mockReturnValue({ ...query, matches: true });
+    onTestFinished(() => {
+      window.matchMedia = originalMatchMedia;
+    });
+    fireEvent.wheel(rail, { deltaY: 60 });
+    expect(scrollTo).toHaveBeenLastCalledWith({ left: 180, behavior: "auto" });
+    fireEvent.scroll(rail);
+    expect(rail.style.maskImage).toContain("transparent, black 14px");
+    expect(within(rail).getByRole("button", { name: "IMG_2.jpg" })).toHaveAttribute(
+      "aria-current",
+      "true",
+    );
+    await user.click(within(rail).getByRole("button", { name: "IMG_10.jpg" }));
+    const next = await screen.findByRole("dialog", { name: "Viewing IMG_10.jpg" });
+    expect(within(next).getByRole("button", { name: "IMG_10.jpg" })).toHaveAttribute(
+      "aria-current",
+      "true",
+    );
+    await user.keyboard("e");
+    const editor = await screen.findByRole("dialog", { name: "Editing IMG_10.jpg" });
+    expect(within(editor).queryByRole("group", { name: "Thumbnail rail" })).not.toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    await screen.findByRole("dialog", { name: "Viewing IMG_10.jpg" });
+    expect(screen.getByRole("group", { name: "Thumbnail rail" })).toBeInTheDocument();
+    await user.keyboard("{Control>},{/Control}");
+    const reopenedSettings = await screen.findByRole("dialog", { name: "Settings" });
+    await user.click(within(reopenedSettings).getByRole("switch", { name: "Show thumbnail rail" }));
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("group", { name: "Thumbnail rail" })).not.toBeInTheDocument();
+    expect(within(viewer).getByTestId("viewer-media-area")).not.toHaveClass("top-10");
   });
 
   it("R on a mixed selection rotates the photos and says how many videos were skipped", async () => {

@@ -23,6 +23,7 @@ import { usePaletteStore } from "@/features/palette/palette-store";
 import { rotatePhotos, trashPhotos } from "@/features/trash/actions";
 import { useToastStore } from "@/features/trash/toast-store";
 import { InfoPanel } from "@/features/viewer/InfoPanel";
+import { ThumbnailRail } from "@/features/viewer/ThumbnailRail";
 import type { VideoKeyHandler } from "@/features/viewer/VideoPlayer";
 import { VideoView } from "@/features/viewer/VideoView";
 import { ZOOM_STEP, clampOffset, fitScale, formatZoom, zoomAt } from "@/features/viewer/transform";
@@ -83,15 +84,17 @@ export function Viewer({ path, images, metadata, toolsSlot }: ViewerProps) {
   const [placeholderShown, setPlaceholderShown] = useState(false);
   const thumbnailSize = useUIStore((state) => state.thumbnailSize);
   const backdrop = useUIStore((state) => state.viewerBackdrop);
+  const showThumbnailRail = useUIStore((state) => state.showThumbnailRail);
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
 
   const [measureRef, container] = useElementSize<HTMLDivElement>();
   const stageRef = useRef<HTMLDivElement | null>(null);
-  const setStageRef = useCallback(
+  const mediaAreaRef = useRef<HTMLDivElement | null>(null);
+  const setMediaAreaRef = useCallback(
     (node: HTMLDivElement | null) => {
       measureRef(node);
-      stageRef.current = node;
+      mediaAreaRef.current = node;
     },
     [measureRef],
   );
@@ -369,7 +372,7 @@ export function Viewer({ path, images, metadata, toolsSlot }: ViewerProps) {
       if (!image || event.deltaY === 0) return;
 
       event.preventDefault();
-      const rect = stage.getBoundingClientRect();
+      const rect = (mediaAreaRef.current ?? stage).getBoundingClientRect();
       const anchor = {
         x: event.clientX - rect.left - rect.width / 2,
         y: event.clientY - rect.top - rect.height / 2,
@@ -465,7 +468,7 @@ export function Viewer({ path, images, metadata, toolsSlot }: ViewerProps) {
       return;
     }
     if (fit >= 1) return;
-    const rect = event.currentTarget.getBoundingClientRect();
+    const rect = (mediaAreaRef.current ?? event.currentTarget).getBoundingClientRect();
     zoomTo(1, {
       x: event.clientX - rect.left - rect.width / 2,
       y: event.clientY - rect.top - rect.height / 2,
@@ -520,7 +523,7 @@ export function Viewer({ path, images, metadata, toolsSlot }: ViewerProps) {
         <BlurredBackdrop src={placeholderSrc} />
       ) : null}
       <div
-        ref={setStageRef}
+        ref={stageRef}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={endDrag}
@@ -531,83 +534,92 @@ export function Viewer({ path, images, metadata, toolsSlot }: ViewerProps) {
           zoomed ? "cursor-grab active:cursor-grabbing" : "cursor-default",
         )}
       >
-        {!entry ? (
-          <ViewerMessage
-            title="This image is no longer available"
-            body="It was moved or deleted while it was open."
-            onClose={closeViewer}
-          />
-        ) : isVideo ? (
-          <VideoView
-            key={entry.path}
-            entry={entry}
-            codec={meta?.codec}
-            placeholderSrc={placeholderSrc ?? ""}
-            controls={chromeVisible}
-            videoRef={videoRef}
-            keysRef={videoKeys}
-          />
-        ) : failed ? (
-          <ViewerMessage
-            title="This image can't be displayed"
-            body="The file may be damaged or use an encoding Kova can't show yet."
-            onClose={closeViewer}
-          />
-        ) : (
-          <>
-            {!natural && placeholderSrc ? (
+        <div
+          ref={setMediaAreaRef}
+          data-testid="viewer-media-area"
+          className={cn(
+            "absolute inset-0",
+            showThumbnailRail && !editing && entry && !isVideo && "top-10",
+          )}
+        >
+          {!entry ? (
+            <ViewerMessage
+              title="This image is no longer available"
+              body="It was moved or deleted while it was open."
+              onClose={closeViewer}
+            />
+          ) : isVideo ? (
+            <VideoView
+              key={entry.path}
+              entry={entry}
+              codec={meta?.codec}
+              placeholderSrc={placeholderSrc ?? ""}
+              controls={chromeVisible}
+              videoRef={videoRef}
+              keysRef={videoKeys}
+            />
+          ) : failed ? (
+            <ViewerMessage
+              title="This image can't be displayed"
+              body="The file may be damaged or use an encoding Kova can't show yet."
+              onClose={closeViewer}
+            />
+          ) : (
+            <>
+              {!natural && placeholderSrc ? (
+                <img
+                  key={placeholderSrc}
+                  src={placeholderSrc}
+                  alt=""
+                  aria-hidden="true"
+                  data-testid="viewer-placeholder"
+                  draggable={false}
+                  onLoad={() => setPlaceholderShown(true)}
+                  style={placeholderStyle}
+                  className={cn(
+                    "pointer-events-none absolute",
+                    placeholderStyle
+                      ? "left-1/2 top-1/2 max-w-none"
+                      : "inset-0 size-full object-contain",
+                    placeholderShown ? "opacity-100" : "opacity-0",
+                  )}
+                />
+              ) : null}
               <img
-                key={placeholderSrc}
-                src={placeholderSrc}
-                alt=""
-                aria-hidden="true"
-                data-testid="viewer-placeholder"
+                key={src}
+                src={src ?? undefined}
+                alt={entry.name}
                 draggable={false}
-                onLoad={() => setPlaceholderShown(true)}
-                style={placeholderStyle}
+                decoding="async"
+                onLoad={(event) => {
+                  // Reveal only once decoded, so the swap from the placeholder is a single frame
+                  // with no blank or half-painted image in between.
+                  const image = event.currentTarget;
+                  const size = { width: image.naturalWidth, height: image.naturalHeight };
+                  const decoded =
+                    typeof image.decode === "function" ? image.decode() : Promise.resolve();
+                  void decoded.catch(() => undefined).then(() => setNatural(size));
+                }}
+                onError={() => setFailedSrc(src)}
+                style={imageStyle}
                 className={cn(
-                  "pointer-events-none absolute",
-                  placeholderStyle
-                    ? "left-1/2 top-1/2 max-w-none"
-                    : "inset-0 size-full object-contain",
-                  placeholderShown ? "opacity-100" : "opacity-0",
+                  "absolute left-1/2 top-1/2 max-w-none origin-center will-change-transform",
+                  "bg-[length:var(--checker)_var(--checker)] [background-image:conic-gradient(color-mix(in_oklab,currentColor_7%,transparent)_25%,transparent_0_50%,color-mix(in_oklab,currentColor_7%,transparent)_0_75%,transparent_0)]",
+                  natural ? "opacity-100" : "opacity-0",
                 )}
               />
-            ) : null}
-            <img
-              key={src}
-              src={src ?? undefined}
-              alt={entry.name}
-              draggable={false}
-              decoding="async"
-              onLoad={(event) => {
-                // Reveal only once decoded, so the swap from the placeholder is a single frame
-                // with no blank or half-painted image in between.
-                const image = event.currentTarget;
-                const size = { width: image.naturalWidth, height: image.naturalHeight };
-                const decoded =
-                  typeof image.decode === "function" ? image.decode() : Promise.resolve();
-                void decoded.catch(() => undefined).then(() => setNatural(size));
-              }}
-              onError={() => setFailedSrc(src)}
-              style={imageStyle}
-              className={cn(
-                "absolute left-1/2 top-1/2 max-w-none origin-center will-change-transform",
-                "bg-[length:var(--checker)_var(--checker)] [background-image:conic-gradient(color-mix(in_oklab,currentColor_7%,transparent)_25%,transparent_0_50%,color-mix(in_oklab,currentColor_7%,transparent)_0_75%,transparent_0)]",
-                natural ? "opacity-100" : "opacity-0",
-              )}
-            />
-          </>
-        )}
+            </>
+          )}
 
-        {entry && !isVideo && !failed && !natural && !placeholderShown ? (
-          <span
-            role="status"
-            className="pointer-events-none absolute inset-0 flex items-center justify-center text-xs text-muted-foreground"
-          >
-            Loading image…
-          </span>
-        ) : null}
+          {entry && !isVideo && !failed && !natural && !placeholderShown ? (
+            <span
+              role="status"
+              className="pointer-events-none absolute inset-0 flex items-center justify-center text-xs text-muted-foreground"
+            >
+              Loading image…
+            </span>
+          ) : null}
+        </div>
 
         {/* Floating controls, in glass over the photo; they hide with the pointer, like the
             video bar. */}
@@ -734,6 +746,9 @@ export function Viewer({ path, images, metadata, toolsSlot }: ViewerProps) {
           copyIcon={<Copy className="size-3.5" aria-hidden="true" />}
         />
       </div>
+      {showThumbnailRail && !editing && entry ? (
+        <ThumbnailRail images={images} index={index} onSelect={openViewer} />
+      ) : null}
       {editing && entry ? (
         <EditMode
           entry={entry}

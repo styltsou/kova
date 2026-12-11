@@ -169,4 +169,19 @@ describe("grid zoom steps", () => {
     };
     expect(merged.viewerBackdrop).toBe("plain");
   });
+
+  it("persists the thumbnail rail preference and defaults invalid or older settings to off", async () => {
+    expect(INITIAL_UI_STATE.showThumbnailRail).toBe(false);
+    useUIStore.getState().setShowThumbnailRail(true);
+    const saved = localStorage.getItem("kova-ui");
+    useUIStore.setState({ showThumbnailRail: false });
+    localStorage.setItem("kova-ui", saved ?? "");
+    await useUIStore.persist.rehydrate();
+    expect(useUIStore.getState().showThumbnailRail).toBe(true);
+    const merge = useUIStore.persist.getOptions().merge;
+    expect(merge?.({}, useUIStore.getState())).toMatchObject({ showThumbnailRail: false });
+    expect(merge?.({ showThumbnailRail: "yes" }, useUIStore.getState())).toMatchObject({
+      showThumbnailRail: false,
+    });
+  });
 });

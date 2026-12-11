@@ -77,6 +77,8 @@ export interface UIState {
   shortcutsOpen: boolean;
   viewerBackdrop: ViewerBackdrop;
   setViewerBackdrop: (backdrop: ViewerBackdrop) => void;
+  showThumbnailRail: boolean;
+  setShowThumbnailRail: (show: boolean) => void;
   pinnedFolders: string[];
   recentFolders: string[];
   /** Photos opened in the viewer, newest first: where each visit started and where it ended. */
@@ -181,6 +183,7 @@ export const INITIAL_UI_STATE = {
   aboutOpen: false,
   shortcutsOpen: false,
   viewerBackdrop: "plain" as ViewerBackdrop,
+  showThumbnailRail: false,
   pinnedFolders: [] as string[],
   recentFolders: [] as string[],
   recentPhotos: [] as FileEntry[],
@@ -212,6 +215,7 @@ export const useUIStore = create<UIState>()(
       setShowEmptyFolders: (showEmptyFolders) => set({ showEmptyFolders }),
       setPlayVideosOnHover: (playVideosOnHover) => set({ playVideosOnHover }),
       setViewerBackdrop: (viewerBackdrop) => set({ viewerBackdrop }),
+      setShowThumbnailRail: (showThumbnailRail) => set({ showThumbnailRail }),
       setVideoVolume: (volume) =>
         set({ videoVolume: Number.isFinite(volume) ? Math.min(1, Math.max(0, volume)) : 1 }),
       setVideoMuted: (videoMuted) => set({ videoMuted }),
@@ -476,6 +480,7 @@ export const useUIStore = create<UIState>()(
         videoVolume: state.videoVolume,
         videoMuted: state.videoMuted,
         viewerBackdrop: state.viewerBackdrop,
+        showThumbnailRail: state.showThumbnailRail,
       }),
       // Version 3 added the All photos settings, 4 the layout and 5 the video settings; everything
       // saved earlier is kept. Version 6 resets the video volume: version 5 could save a volume
@@ -514,6 +519,10 @@ export const useUIStore = create<UIState>()(
           viewerBackdrop: isViewerBackdrop(saved?.viewerBackdrop)
             ? saved.viewerBackdrop
             : INITIAL_UI_STATE.viewerBackdrop,
+          showThumbnailRail:
+            typeof saved?.showThumbnailRail === "boolean"
+              ? saved.showThumbnailRail
+              : INITIAL_UI_STATE.showThumbnailRail,
         };
       },
     },
