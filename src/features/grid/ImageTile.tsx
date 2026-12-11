@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { MouseEvent } from "react";
-import { ImageOff, Play } from "lucide-react";
+import { ImageOff } from "lucide-react";
 import { VideoPlaceholderIcon } from "@/features/grid/VideoPlaceholderIcon";
 import { formatDuration } from "@/lib/format";
 import { thumbnailUrl, thumbnailBucket } from "@/lib/urls";
@@ -20,7 +20,11 @@ import { isVideoKind, type FileEntry, type ImageMeta } from "@/types/gallery";
  * as visible. A thumbnail that fails every time shows "Preview unavailable".
  */
 /** Frosted glass, like the folder card's front: the name pill and the video duration badge. */
-const GLASS_PILL = cn("rounded-full font-medium text-foreground", FLOATING_GLASS);
+const GLASS_PILL = cn(
+  "rounded-full px-4 py-1.5 text-xs font-medium leading-4 text-foreground",
+  FLOATING_GLASS,
+);
+const NAME_PILL_MIN_SIZE = 240;
 
 export const THUMBNAIL_RETRY_DELAYS_MS = [400, 1500] as const;
 
@@ -64,6 +68,10 @@ export function ImageTile({
   onPreviewEnd,
 }: ImageTileProps) {
   const video = isVideoKind(entry.kind);
+  const compact = (bucketSize ?? tileSize) < NAME_PILL_MIN_SIZE;
+  const caption = captionFolder
+    ? `${captionFolder.slice(captionFolder.lastIndexOf("/") + 1)} · ${entry.name}`
+    : entry.name;
   const lifted = useIsLifted(entry.path);
   const src = thumbnailUrl(entry.path, entry.modifiedAtMs, thumbnailBucket(bucketSize ?? tileSize));
   // The state remembers which URL it belongs to, so a new URL starts unloaded without a reset
@@ -84,6 +92,7 @@ export function ImageTile({
   const previewOn = video && previewing && !failed;
   // Mounted while loading too; it plays and shows only once the grid says so.
   const previewMounted = video && (previewing || preloading) && !failed;
+  const durationMs = previewOn && remainingMs !== null ? remainingMs : meta?.durationMs;
 
   const imgRef = useCallback(
     (img: HTMLImageElement | null) => {
@@ -103,7 +112,10 @@ export function ImageTile({
   };
 
   return (
-    <TileContextMenu path={entry.path}>
+    <TileContextMenu
+      path={entry.path}
+      tooltip={compact ? <span className="break-all">{caption}</span> : null}
+    >
       <button
         type="button"
         data-gallery-index={index}
@@ -180,41 +192,34 @@ export function ImageTile({
         {/* The bottom row: the name on the left, a video's duration on the right. The name shortens
           to leave the badge room. */}
         <span className="pointer-events-none absolute inset-x-2 bottom-2 flex items-end gap-1.5">
-          <span
-            aria-hidden="true"
-            className={cn(
-              GLASS_PILL,
-              // Equal padding centres Geist's capitals and lowercase evenly in WebKitGTK (measured
-              // natively; Chromium draws it half a pixel lower, so do not tune this in a browser).
-              "min-w-0 truncate px-4 py-1.5 text-xs leading-4",
-              // Rises in from below the tile's edge and drops back out, a little faster. With
-              // reduced motion it only fades.
-              "translate-y-[calc(100%+0.5rem)] opacity-0 motion-reduce:translate-y-0",
-              "[transition:opacity_150ms_ease,translate_150ms_ease]",
-              "group-hover:translate-y-0 group-hover:opacity-100 group-hover:[transition:opacity_180ms_var(--ease-out),translate_220ms_var(--ease-out)]",
-              "group-focus-visible:translate-y-0 group-focus-visible:opacity-100",
-              selected && "translate-y-0 opacity-100",
-            )}
-          >
-            {captionFolder
-              ? `${captionFolder.slice(captionFolder.lastIndexOf("/") + 1)} · ${entry.name}`
-              : entry.name}
-          </span>
-
-          {video ? (
+          {!compact ? (
             <span
-              data-testid="video-badge"
+              aria-hidden="true"
+              data-testid="filename-pill"
               className={cn(
                 GLASS_PILL,
-                "ml-auto flex shrink-0 items-center gap-1 px-3 py-1.5 text-[11px] leading-4 tabular-nums",
+                // Equal padding centres Geist's capitals and lowercase evenly in WebKitGTK (measured
+                // natively; Chromium draws it half a pixel lower, so do not tune this in a browser).
+                "min-w-0 truncate",
+                // Rises in from below the tile's edge and drops back out, a little faster. With
+                // reduced motion it only fades.
+                "translate-y-[calc(100%+0.5rem)] opacity-0 motion-reduce:translate-y-0",
+                "[transition:opacity_150ms_ease,translate_150ms_ease]",
+                "group-hover:translate-y-0 group-hover:opacity-100 group-hover:[transition:opacity_180ms_var(--ease-out),translate_220ms_var(--ease-out)]",
+                "group-focus-visible:translate-y-0 group-focus-visible:opacity-100",
+                selected && "translate-y-0 opacity-100",
               )}
             >
-              <Play className="size-2.5 fill-current" aria-hidden="true" />
-              {previewOn && remainingMs !== null
-                ? formatDuration(remainingMs)
-                : meta?.durationMs != null
-                  ? formatDuration(meta.durationMs)
-                  : null}
+              {caption}
+            </span>
+          ) : null}
+
+          {video && durationMs != null ? (
+            <span
+              data-testid="video-badge"
+              className={cn(GLASS_PILL, "ml-auto shrink-0 tabular-nums")}
+            >
+              {formatDuration(durationMs)}
             </span>
           ) : null}
         </span>

@@ -58,9 +58,10 @@ the user asks, and once something is checked a click means "select".
 
 ### Video tiles
 
-- A video tile is a photo tile plus a small play glyph and the duration (`0:42`, `1:03:10`) on a
-  frosted glass pill bottom-right, the same glass as the name pill (the duration is left out until
-  it is known). The two share the bottom row; the name shortens to leave the badge room.
+- A video tile shows only the duration (`0:42`, `1:03:10`) on a frosted glass pill bottom-right,
+  with no play glyph. It has the same 12 px text, 16 px line height and padding as the name pill
+  (2026-12-11). The pill is left out until the duration is known. The two share the bottom row;
+  the name shortens to leave the badge room.
 - If no frame can be made, the tile shows a neutral film icon and "No preview", never a blank or
   broken tile. This fallback appears immediately while the thumbnail loads and retries, and is
   replaced when a frame arrives (2026-12-11). In gallery tiles the icon is 32 px and the text is
@@ -80,7 +81,10 @@ the user asks, and once something is checked a click means "select".
   the ring is drawn by `::after` above the image; an inset ring on the button itself paints under
   the `<img>` and is invisible.
 - Photos also show their name (12 px) on a frosted glass pill at the bottom left, like the folder
-  card's front (changed 2026-12-06; it was a bottom gradient). The pill rises in from below the
+  card's front (changed 2026-12-06; it was a bottom gradient). Below 240 px on the shorter side,
+  photo and video tiles omit the name pill, even when selected, and show the full caption in the
+  shared glass tooltip on hover or keyboard focus instead (2026-12-11). Larger tiles keep the
+  pill. The pill rises in from below the
   tile's edge over 220ms with the strong ease-out and drops back out over 150ms; with reduced
   motion it only fades. It stays up on a selected tile and on keyboard focus. Folders darken their
   back panel and lift their prints (see the folder card below). Neither reveals the check.

@@ -1,5 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, fireEvent, render, waitFor } from "@testing-library/react";
+import { act, fireEvent, render as renderUI, waitFor } from "@testing-library/react";
+import type { ReactElement } from "react";
+import { TooltipProvider } from "@/components/ui/tooltip";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   GalleryView,
@@ -30,6 +32,7 @@ vi.mock("@/lib/video-server", () => ({
 }));
 
 const FOLDER = "/home/user/Many";
+const render = (ui: ReactElement) => renderUI(ui, { wrapper: TooltipProvider });
 const items: GalleryItem[] = Array.from({ length: 400 }, (_, index) => ({
   kind: "image",
   entry: {
@@ -46,8 +49,8 @@ const observers = new Set<() => void>();
 
 class ControllableResizeObserver {
   private readonly callback: () => void;
-  constructor(callback: () => void) {
-    this.callback = callback;
+  constructor(callback: (entries: ResizeObserverEntry[]) => void) {
+    this.callback = () => callback([]);
   }
   observe() {
     observers.add(this.callback);

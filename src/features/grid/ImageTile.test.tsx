@@ -1,5 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render as renderUI, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import type { ReactElement } from "react";
+import { TooltipProvider } from "@/components/ui/tooltip";
 import { ImageTile, THUMBNAIL_RETRY_DELAYS_MS } from "@/features/grid/ImageTile";
 import type { FileEntry, ImageMeta } from "@/types/gallery";
 
@@ -7,12 +10,14 @@ function entry(modifiedAtMs = 1): FileEntry {
   return { kind: "jpeg", path: "/photos/a.jpg", name: "a.jpg", modifiedAtMs, size: 10 };
 }
 
-function tile(modifiedAtMs = 1) {
+const render = (ui: ReactElement) => renderUI(ui, { wrapper: TooltipProvider });
+
+function tile(modifiedAtMs = 1, tileSize = 160) {
   return (
     <ImageTile
       entry={entry(modifiedAtMs)}
       meta={undefined}
-      tileSize={160}
+      tileSize={tileSize}
       index={0}
       selected={false}
       selectionMode={false}
@@ -132,16 +137,27 @@ describe("ImageTile", () => {
   it("shows the duration pill on a video tile and leaves it out of a photo tile", () => {
     const { unmount } = render(videoTile(63_000));
     expect(screen.getByTestId("video-badge")).toHaveTextContent("1:03");
+    expect(screen.getByTestId("video-badge").querySelector("svg")).toBeNull();
     unmount();
     render(tile());
     expect(screen.queryByTestId("video-badge")).not.toBeInTheDocument();
   });
 
-  it("shows a play glyph but no time while the duration is unknown", () => {
+  it("omits the duration pill while the duration is unknown", () => {
     render(videoTile(undefined));
-    const badge = screen.getByTestId("video-badge");
-    expect(badge).toHaveTextContent("");
-    expect(badge.querySelector("svg")).not.toBeNull();
+    expect(screen.queryByTestId("video-badge")).not.toBeInTheDocument();
+  });
+
+  it("replaces the filename pill with a full-name tooltip on compact tiles", async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(tile(1, 180));
+    expect(screen.queryByTestId("filename-pill")).not.toBeInTheDocument();
+    await user.hover(screen.getByRole("button", { name: "a.jpg" }));
+    expect(await screen.findByRole("tooltip")).toHaveTextContent("a.jpg");
+    await user.unhover(screen.getByRole("button", { name: "a.jpg" }));
+    rerender(tile(1, 240));
+    expect(screen.getByTestId("filename-pill")).toHaveTextContent("a.jpg");
+    expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
   });
 
   it("shows the video fallback immediately, including while a failed request retries", () => {

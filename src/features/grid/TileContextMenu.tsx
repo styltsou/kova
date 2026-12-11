@@ -7,6 +7,7 @@ import {
   ContextMenuTrigger,
 } from "@/components/ui/context-menu";
 import { Shortcut } from "@/components/ui/kbd";
+import { Tip } from "@/components/ui/tooltip";
 import { menuKeys, runMenuKey } from "@/components/shared/menu-keys";
 import { useFolderActionStore } from "@/features/folders/folder-action-store";
 import { itemPath, type GalleryItem } from "@/features/grid/items";
@@ -52,12 +53,22 @@ function selectedItems(items: GalleryItem[], selectedPaths: string[]): SelectedI
 }
 
 /** A photo's, video's or folder's context menu in the grid. */
-export function TileContextMenu({ path, children }: { path: string; children: ReactNode }) {
+export function TileContextMenu({
+  path,
+  children,
+  tooltip,
+}: {
+  path: string;
+  children: ReactNode;
+  tooltip?: ReactNode;
+}) {
   return (
     <ContextMenu>
-      <ContextMenuTrigger asChild onContextMenu={() => selectForMenu(path)}>
-        {children}
-      </ContextMenuTrigger>
+      <Tip label={tooltip} side="top">
+        <ContextMenuTrigger asChild onContextMenu={() => selectForMenu(path)}>
+          {children}
+        </ContextMenuTrigger>
+      </Tip>
       <ContextMenuContent className={menuContentClass} onKeyDown={runMenuKey}>
         <TileMenuItems />
       </ContextMenuContent>
