@@ -145,12 +145,10 @@ fn the_old_index_answers_until_the_new_one_is_complete_then_it_is_deleted() {
     assert_eq!(status.incoming_model, None);
     assert_eq!(s.vectors(s.b), 3);
     // The old model and its vectors are gone; the photos and folders are not.
-    wait_for(&service, "A deleted", |_| !s.installed(s.a));
+    wait_for(&service, "A deleted", |_| {
+        !s.installed(s.a) && s.choice_text() == "kova-search-model 1\nactive fake-model-b\n"
+    });
     assert!(!s.has_profile(s.a));
-    assert_eq!(
-        s.choice_text(),
-        "kova-search-model 1\nactive fake-model-b\n"
-    );
     assert_eq!(fs::read_dir(&s.w.photos).unwrap().count(), 3);
     assert_eq!(hits(&service, 3), 3, "B answers now");
     service.shutdown();
@@ -184,11 +182,10 @@ fn a_model_with_nothing_to_keep_is_replaced_at_once() {
     let service = s.start();
     assert_eq!(service.use_model(s.b.id).unwrap(), UseOutcome::Switched);
     assert_eq!(service.active_model().unwrap().id, s.b.id);
-    wait_for(&service, "A deleted", |_| !s.installed(s.a));
-    assert_eq!(
-        s.choice_text(),
-        "kova-search-model 1\nactive fake-model-b\n"
-    );
+    // A's files go first, then the line recording that they are to be deleted.
+    wait_for(&service, "A deleted", |_| {
+        !s.installed(s.a) && s.choice_text() == "kova-search-model 1\nactive fake-model-b\n"
+    });
     // Choosing the model in use changes nothing.
     assert_eq!(service.use_model(s.b.id).unwrap(), UseOutcome::Unchanged);
     service.shutdown();
@@ -205,12 +202,13 @@ fn cancelling_a_switch_deletes_only_the_incoming_model() {
 
     assert!(service.cancel_switch().unwrap());
     wait_for(&service, "B deleted", |_| !s.installed(s.b));
-    wait_for(&service, "B's vectors deleted", |_| !s.has_profile(s.b));
+    wait_for(&service, "B's vectors deleted", |_| {
+        !s.has_profile(s.b) && s.choice_text() == "kova-search-model 1\nactive fake-model\n"
+    });
     assert!(s.installed(s.a));
     assert_eq!(s.vectors(s.a), 3);
     assert_eq!(service.active_model().unwrap().id, s.a.id);
     assert_eq!(service.status().switches, 0);
-    assert_eq!(s.choice_text(), "kova-search-model 1\nactive fake-model\n");
     assert!(!service.cancel_switch().unwrap(), "nothing left to cancel");
     service.shutdown();
 }
