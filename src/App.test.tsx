@@ -2242,40 +2242,29 @@ describe("editing", () => {
     ).toBeInTheDocument();
   });
 
-  it("Ctrl+S asks, and Escape returns to editing without saving", async () => {
-    const { user } = await openEditor();
-    await user.keyboard("v");
-
-    await user.keyboard("{Control>}s{/Control}");
-    expect(await screen.findByRole("dialog", { name: "Save changes" })).toBeInTheDocument();
-    await user.keyboard("{Escape}");
-
-    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Save changes" })).toBeNull());
-    expect(screen.getByRole("dialog", { name: "Editing IMG_2.jpg" })).toBeInTheDocument();
-    expect(saveEdit).not.toHaveBeenCalled();
-  });
-
-  it("Ctrl+S remembers the choice when asked to", async () => {
-    const { user } = await openEditor();
-    await user.keyboard("v");
-    await user.keyboard("{Control>}s{/Control}");
-    await user.click(await screen.findByRole("checkbox", { name: "Remember my choice" }));
-    await user.click(screen.getByRole("button", { name: "Replace" }));
-
-    await waitFor(() => expect(saveEdit).toHaveBeenCalledTimes(1));
-    expect(useUIStore.getState().saveShortcut).toBe("replace");
-  });
-
-  it("Ctrl+S saves straight away once a choice is set", async () => {
-    useUIStore.getState().setSaveShortcut("copy");
+  it("Ctrl+S saves over the original straight away, like Enter", async () => {
     const { user } = await openEditor();
     await user.keyboard("v");
 
     await user.keyboard("{Control>}s{/Control}");
 
     await waitFor(() =>
+      expect(saveEdit).toHaveBeenCalledWith(img2, expect.anything(), "replace", 3000),
+    );
+    expect(saveEdit).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("dialog", { name: "Save changes" })).toBeNull();
+  });
+
+  it("Ctrl+Shift+S saves a copy straight away", async () => {
+    const { user } = await openEditor();
+    await user.keyboard("v");
+
+    await user.keyboard("{Control>}{Shift>}s{/Shift}{/Control}");
+
+    await waitFor(() =>
       expect(saveEdit).toHaveBeenCalledWith(img2, expect.anything(), "copy", 3000),
     );
+    expect(saveEdit).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole("dialog", { name: "Save changes" })).toBeNull();
   });
 

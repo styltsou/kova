@@ -29,7 +29,6 @@ import {
   type EditSession,
   type Snapshot,
 } from "@/features/edit/edit-store";
-import { SaveChoiceDialog } from "@/features/edit/SaveChoiceDialog";
 import { cssTransform } from "@/features/edit/transform";
 import { saveEditedPhoto } from "@/features/trash/actions";
 import { SegmentedControl } from "@/components/shared/segmented-control";
@@ -80,7 +79,6 @@ export function EditMode({ entry, onExit }: EditModeProps) {
 
   const [measureRef, stage] = useElementSize<HTMLDivElement>();
   const [dragging, setDragging] = useState(false);
-  const [asking, setAsking] = useState(false);
   const drag = useRef<Drag | null>(null);
 
   // Leaving edit mode for any reason (including the viewer closing) drops the session. In the
@@ -126,27 +124,16 @@ export function EditMode({ entry, onExit }: EditModeProps) {
     onExit();
   }, [onExit, store]);
 
-  // Ctrl+S does what Settings says, asking first unless a choice was remembered.
-  const saveByShortcut = useCallback(() => {
-    const current = store.getState().session;
-    if (!current || current.saving || !isDirty(current) || !outputPixels(current)) return;
-    const preference = useUIStore.getState().saveShortcut;
-    if (preference === "ask") setAsking(true);
-    else void save(preference);
-  }, [save, store]);
-
-  // Keyboard: Esc cancels, Enter saves, R / Shift+R rotate, M / Shift+M mirror (flip horizontally
-  // / vertically; H and V too), arrows nudge the crop
-  // (Shift = 10 px), Ctrl+Z / Ctrl+Shift+Z undo and redo edit steps. Captured and stopped so the
-  // viewer and grid never see these keys.
+  // Keyboard: Esc cancels, Enter / Ctrl+S saves over the original, Ctrl+Shift+S saves a copy,
+  // R / Shift+R rotate, M / Shift+M mirror (flip horizontally / vertically; H and V too), arrows
+  // nudge the crop (Shift = 10 px), Ctrl+Z / Ctrl+Shift+Z undo and redo edit steps. Captured and
+  // stopped so the viewer and grid never see these keys.
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       const current = store.getState().session;
       if (!current) return;
-      // A dialog above edit mode (Settings, keyboard shortcuts, the Ctrl+S question) owns the
-      // keyboard while open.
-      if (asking || useUIStore.getState().settingsOpen || useUIStore.getState().shortcutsOpen)
-        return;
+      // A dialog above edit mode (Settings, keyboard shortcuts) owns the keyboard while open.
+      if (useUIStore.getState().settingsOpen || useUIStore.getState().shortcutsOpen) return;
 
       const modifier = event.ctrlKey || event.metaKey;
       const key = event.key.toLowerCase();
@@ -168,7 +155,7 @@ export function EditMode({ entry, onExit }: EditModeProps) {
       }
       if (modifier && key === "s") {
         claim();
-        saveByShortcut();
+        void save(event.shiftKey ? "copy" : "replace");
         return;
       }
       if (modifier || event.altKey) return;
@@ -217,7 +204,7 @@ export function EditMode({ entry, onExit }: EditModeProps) {
 
     window.addEventListener("keydown", handleKeyDown, true);
     return () => window.removeEventListener("keydown", handleKeyDown, true);
-  }, [asking, cancel, save, saveByShortcut, store]);
+  }, [cancel, save, store]);
 
   const geometry = useMemo(() => {
     if (!session) return null;
@@ -362,20 +349,22 @@ export function EditMode({ entry, onExit }: EditModeProps) {
             Cancel
           </button>
 
-          <button
-            type="button"
-            onClick={() => void save("copy")}
-            disabled={!canSave}
-            className={cn(
-              FLOATING_GLASS,
-              FLOATING_GLASS_HOVER,
-              "inline-flex h-9 items-center rounded-full px-4 pb-0.5 text-[13px] font-medium whitespace-nowrap text-foreground outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-40",
-            )}
-          >
-            Save as copy
-          </button>
+          <Tip label="Save as copy" shortcut="Ctrl Shift S">
+            <button
+              type="button"
+              onClick={() => void save("copy")}
+              disabled={!canSave}
+              className={cn(
+                FLOATING_GLASS,
+                FLOATING_GLASS_HOVER,
+                "inline-flex h-9 items-center rounded-full px-4 pb-0.5 text-[13px] font-medium whitespace-nowrap text-foreground outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-40",
+              )}
+            >
+              Save as copy
+            </button>
+          </Tip>
 
-          <Tip label={dirty ? "Save" : "No changes to save"} shortcut="Enter">
+          <Tip label={dirty ? "Save" : "No changes to save"} shortcut="Ctrl S or Enter">
             <button
               type="button"
               onClick={() => void save("replace")}
@@ -488,17 +477,6 @@ export function EditMode({ entry, onExit }: EditModeProps) {
           </ToolButton>
         </div>
       </div>
-
-      {asking ? (
-        <SaveChoiceDialog
-          onClose={() => setAsking(false)}
-          onChoose={(mode, remember) => {
-            setAsking(false);
-            if (remember) useUIStore.getState().setSaveShortcut(mode);
-            void save(mode);
-          }}
-        />
-      ) : null}
     </div>
   );
 }

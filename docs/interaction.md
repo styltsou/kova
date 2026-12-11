@@ -4,7 +4,7 @@ These behaviours were **decided by the human** while using the app. They are pro
 decisions, not implementation details. Do not change them without explicit approval, and when
 one does change, update this file and the tests listed beside it in the same change.
 
-Last updated: 2026-12-11 (Refresh is F5 only).
+Last updated: 2026-12-11 (Refresh is F5 only; shortcuts dialog search, headings and emphasis).
 
 ## Hover and window focus (2026-12-10)
 
@@ -168,12 +168,33 @@ re-register as the listing changes and their order is not stable.
 ### Keyboard shortcuts dialog
 
 - **Ctrl+/**, **Keyboard shortcuts** in the main menu, or the palette's **Keyboard shortcuts**
-  opens a modal listing the grid, viewer and video shortcuts, grouped. It layers above the grid,
-  the viewer and edit mode, and owns the keyboard while it is open; Escape, the close button or
-  Ctrl+/ dismisses it. Settings, the search setup dialog and the command palette take their keys
-  first. The header stays fixed while the list scrolls. It appears in one frame, without the
-  entrance zoom and fade other dialogs use, because it is reached from the keyboard and opened
-  repeatedly (decided 2026-12-09).
+  opens a modal listing every shortcut, grouped in balanced columns (**General**, **Photos** and
+  **Grid view** left, **Photo & video viewer**, **Video controls** and **Editing** right, with
+  **Editing** last; stacked in that order on narrow windows). On wide windows (1280px and up) it
+  widens and uses three columns instead (**General** with **Grid view**, **Photos** with **Photo
+  & video viewer**, **Video controls** with **Editing**). Keys are drawn as keycaps in a fixed
+  right-aligned column. It is
+  anchored 8vh from the top, at the command palette's place, not centred (decided 2026-12-11), so
+  the header and search field stay put as filtering shrinks the list below them. It layers above
+  the grid, the viewer and edit mode, and owns the keyboard while it is open; Escape, the close
+  button or Ctrl+/ dismisses it. Settings, the search setup dialog and the command palette take
+  their keys first. The header stays fixed while the list scrolls. It appears in one frame,
+  without the entrance zoom and fade other dialogs use, because it is reached from the keyboard
+  and opened repeatedly (decided 2026-12-09).
+- **Search** (decided 2026-12-11): a field under the title takes the focus on opening and filters
+  the list by group heading, action name or keys (`rotate`, `ctrl+k`, `left` or `ctrl k` all
+  work; separators are ignored). Groups with no matches are hidden, and a query with no matches
+  says so. The field's clear button (shown only with text) restores the full list and keeps the
+  focus. Each opening starts unfiltered. Escape still closes the dialog with text in the field.
+  Any text turns the context emphasis below off, so a deliberate match is never dimmed.
+- **Context emphasis** (decided 2026-12-11): in the unfiltered list, the groups that do not apply
+  where the dialog was opened are de-emphasized at reduced opacity, never hidden. Each surface
+  keeps the groups above it: from the grid, **Editing**, **Photo & video viewer** and **Video
+  controls** are dimmed; from the viewer, **Editing** and **Grid view** are dimmed, plus **Video
+  controls** unless the open file is a video; while editing, **Grid view**, **Photo & video
+  viewer** and **Video controls** are dimmed. **General** and **Photos** stay full throughout,
+  because the palette, Settings, Open folder, Edit, Rotate, Delete and Undo work in the viewer
+  too.
 
 ## AI Search
 
@@ -739,8 +760,7 @@ is not verified to cover native pinch on those platforms.
   later siblings into the backdrop, so a sibling dialog's white surface was blurred outward into
   a glow. The dialog surface itself is `background` — the app canvas — lifted by the scrim, a
   hairline ring and a soft shadow, rather than by a lighter `popover` fill.
-- **General**: **Appearance** (System / Light / Dark; the title bar carries no theme button) and
-  **When saving edits with Ctrl+S** (Ask, the default / Replace / Save as copy).
+- **General**: **Appearance** (System / Light / Dark; the title bar carries no theme button).
 - **Viewer**: **Viewer background**, Plain (default) / Blurred photo (see Viewer).
 - **Videos**: **Show videos** (default on; off hides videos in both views) and **Play videos on
   hover** (default on).
@@ -1029,10 +1049,13 @@ touched by previewing.
 - Tools: rotate left/right, flip horizontal/vertical, a draggable crop frame with eight handles,
   aspect presets (Free, Original, 1:1, 4:3, 3:2, 16:9), undo/redo of edit steps, and Reset.
   Presets are landscape on a wide image and portrait on a tall one; rotating a locked crop swaps it.
-- Keys in edit mode: **Enter** saves over the original, **Ctrl+S** saves as chosen (below),
-  **Esc** cancels (unsaved changes are discarded without a prompt), **R / Shift+R** rotate, **M / Shift+M** mirror (flip horizontally / vertically; **H** / **V** too, added 2026-12-09), **arrows** nudge the
-  crop 1 px (**Shift**: 10 px), **Ctrl+Z / Ctrl+Shift+Z** undo / redo an *edit step*. Nothing else
-  reaches the viewer or the grid while editing. Space is deliberately not bound to save: it would
+- Keys in edit mode: **Enter / Ctrl+S** save over the original, **Ctrl+Shift+S** saves a copy
+  (below), **Esc** cancels (unsaved changes are discarded without a prompt), **R / Shift+R**
+  rotate, **M / Shift+M** mirror (flip horizontally / vertically; **H** / **V** too, added
+  2026-12-09), **arrows** nudge the
+  crop 1 px (**Shift**: 10 px), **Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y** undo / redo an *edit step*.
+  Nothing else reaches the viewer or the grid while editing. Space is deliberately not bound to
+  save: it would
   also activate a focused toolbar button.
 - The rule-of-thirds guides appear only while dragging the crop. The output size is always shown.
 - The edit chrome is glass, like the viewer's, grouped by job (changed 2026-12-07):
@@ -1052,9 +1075,10 @@ touched by previewing.
   (Ctrl+Z later). **Save as copy** writes `name-edited.ext` (`-2`, `-3`, … if taken) and never
   overwrites anything; it is not undoable because nothing was lost. The viewer then moves to the
   copy.
-- **Ctrl+S** asks "Replace" or "Save as copy" (Cancel or Escape returns to editing). **Remember
-  my choice** (off by default) makes Ctrl+S do that from then on. **Settings → When saving edits
-  with Ctrl+S** (Ask / Replace / Save as copy) changes it. Enter and the buttons never ask.
+- **Ctrl+S and Enter** save over the original; **Ctrl+Shift+S** saves a copy. Neither asks, and
+  there is no Settings choice for them (changed 2026-12-11, replacing the Ctrl+S chooser dialog
+  and its remembered-choice preference). The buttons do the same: **Save** replaces, **Save as
+  copy** copies.
 - A save is refused if the file changed on disk since editing began, and a failed save keeps the
   edit open so nothing is lost.
 - Saving keeps the format. Metadata that could not be kept is reported in the toast, not hidden.

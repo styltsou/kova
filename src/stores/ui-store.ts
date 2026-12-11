@@ -3,7 +3,7 @@ import { steppedThumbnailSize } from "@/features/grid/layout";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { parentPath, basename } from "@/lib/format";
 import { defaultDirection } from "@/lib/sort";
-import type { FileEntry, SaveMode, SortDirection, SortKey, ThemeMode } from "@/types/gallery";
+import type { FileEntry, SortDirection, SortKey, ThemeMode } from "@/types/gallery";
 
 export const MIN_SIDEBAR_WIDTH = 200;
 export const MAX_SIDEBAR_WIDTH = 400;
@@ -26,8 +26,6 @@ const MAX_HISTORY = 50;
 
 export type ViewMode = "folders" | "allPhotos";
 export type GridLayoutMode = "grid" | "masonry";
-/** What Ctrl+S does in edit mode. */
-export type SaveShortcut = "ask" | SaveMode;
 /** What fills the viewer around the photo: the app canvas, or a blurred copy of the photo. */
 export type ViewerBackdrop = "plain" | "blur";
 
@@ -77,8 +75,6 @@ export interface UIState {
   aboutOpen: boolean;
   /** The keyboard shortcuts dialog is open. Transient: never persisted. */
   shortcutsOpen: boolean;
-  saveShortcut: SaveShortcut;
-  setSaveShortcut: (saveShortcut: SaveShortcut) => void;
   viewerBackdrop: ViewerBackdrop;
   setViewerBackdrop: (backdrop: ViewerBackdrop) => void;
   pinnedFolders: string[];
@@ -184,7 +180,6 @@ export const INITIAL_UI_STATE = {
   settingsOpen: false,
   aboutOpen: false,
   shortcutsOpen: false,
-  saveShortcut: "ask" as SaveShortcut,
   viewerBackdrop: "plain" as ViewerBackdrop,
   pinnedFolders: [] as string[],
   recentFolders: [] as string[],
@@ -229,7 +224,6 @@ export const useUIStore = create<UIState>()(
       setSettingsOpen: (settingsOpen) => set({ settingsOpen }),
       setAboutOpen: (aboutOpen) => set({ aboutOpen }),
       setShortcutsOpen: (shortcutsOpen) => set({ shortcutsOpen }),
-      setSaveShortcut: (saveShortcut) => set({ saveShortcut }),
       setThumbnailSize: (size) => set({ thumbnailSize: clampThumbnailSize(size) }),
       scaleThumbnailSize: (factor) =>
         set((state) => ({
@@ -481,7 +475,6 @@ export const useUIStore = create<UIState>()(
         playVideosOnHover: state.playVideosOnHover,
         videoVolume: state.videoVolume,
         videoMuted: state.videoMuted,
-        saveShortcut: state.saveShortcut,
         viewerBackdrop: state.viewerBackdrop,
       }),
       // Version 3 added the All photos settings, 4 the layout and 5 the video settings; everything
@@ -503,8 +496,13 @@ export const useUIStore = create<UIState>()(
           : {}),
       }),
       merge: (persisted, current) => {
-        const { showHidden: _obsolete, ...saved } = (persisted ?? {}) as Partial<UIState> & {
+        const {
+          showHidden: _obsolete,
+          saveShortcut: _obsoleteSaveShortcut,
+          ...saved
+        } = (persisted ?? {}) as Partial<UIState> & {
           showHidden?: unknown;
+          saveShortcut?: unknown;
         };
         return {
           ...current,

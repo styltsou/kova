@@ -1,5 +1,5 @@
 import * as React from "react";
-import { ArrowLeft, ArrowRight, ArrowUp } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp } from "lucide-react";
 import { cn } from "cn";
 
 function Kbd({
@@ -36,6 +36,7 @@ const ARROWS: Record<string, { label: string; icon: typeof ArrowUp }> = {
   "←": { label: "Left arrow", icon: ArrowLeft },
   "→": { label: "Right arrow", icon: ArrowRight },
   "↑": { label: "Up arrow", icon: ArrowUp },
+  "↓": { label: "Down arrow", icon: ArrowDown },
 };
 
 /**
@@ -43,7 +44,8 @@ const ARROWS: Record<string, { label: string; icon: typeof ArrowUp }> = {
  * between keys ("I or Esc") offers either, as plain text rather than a keycap.
  *
  * `plain` writes it as muted text instead ("Ctrl+Shift+Z"), as desktop menus do: menus list many
- * shortcuts down one edge, where keycaps would read as a second column.
+ * shortcuts down one edge, where keycaps would read as a second column. Arrow keys keep their
+ * drawn icons there too, for the same reason the keycap form draws them.
  */
 function Shortcut({
   keys,
@@ -56,14 +58,6 @@ function Shortcut({
 }) {
   if (variant === "plain") {
     const parts = keys.split(" ");
-    const text = parts
-      .map((key, index) => {
-        if (index === 0 || key === "or" || parts[index - 1] === "or")
-          return index === 0 ? key : ` ${key}`;
-        // "Ctrl++" is hard to read: a plus or minus key gets a space instead of a joining "+".
-        return key === "+" || key === "−" ? ` ${key}` : `+${key}`;
-      })
-      .join("");
     return (
       <span
         data-slot="shortcut"
@@ -71,27 +65,55 @@ function Shortcut({
         // brighten their items' children on focus, so the colour is forced here.
         className={cn("text-xs tracking-wide text-muted-foreground/80! tabular-nums", className)}
       >
-        {text}
+        {parts.map((key, index) => {
+          // Text stays in fragments under this span, not wrapped per token: a span boundary
+          // eats a leading space ("Ctrl +" would announce as "Ctrl+").
+          if (key === "or")
+            return <React.Fragment key={index}>{index === 0 ? "or" : " or"}</React.Fragment>;
+          // "Ctrl++" is hard to read: a plus or minus key gets a space instead of a joining "+".
+          const separator =
+            index === 0 || parts[index - 1] === "or"
+              ? index === 0
+                ? ""
+                : " "
+              : key === "+" || key === "−"
+                ? " "
+                : "+";
+          const arrow = ARROWS[key];
+          return arrow ? (
+            <React.Fragment key={index}>
+              {separator}
+              <span role="img" aria-label={arrow.label}>
+                <arrow.icon aria-hidden="true" className="inline-block size-3.5 align-[-2px]" />
+              </span>
+            </React.Fragment>
+          ) : (
+            <React.Fragment key={index}>
+              {separator}
+              {key}
+            </React.Fragment>
+          );
+        })}
       </span>
     );
   }
   return (
     <KbdGroup className={className}>
-      {keys.split(" ").map((key) => {
+      {keys.split(" ").map((key, index) => {
         if (key === "or") {
           return (
-            <span key="or" className="text-[11px] opacity-70">
+            <span key={index} className="text-[11px] opacity-70">
               or
             </span>
           );
         }
         const arrow = ARROWS[key];
         return arrow ? (
-          <Kbd key={key} aria-label={arrow.label}>
+          <Kbd key={index} aria-label={arrow.label}>
             <arrow.icon aria-hidden="true" className="size-3" />
           </Kbd>
         ) : (
-          <Kbd key={key}>{key}</Kbd>
+          <Kbd key={index}>{key}</Kbd>
         );
       })}
     </KbdGroup>

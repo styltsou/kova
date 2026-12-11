@@ -13,7 +13,7 @@ import { Switch } from "@/components/ui/switch";
 import { SettingsGroup, SettingsRow } from "@/app/settings-ui";
 import { CloudSettings } from "@/features/cloud/CloudSettings";
 import { SearchSettings } from "@/features/search/SearchSettings";
-import { useUIStore, type SaveShortcut, type ViewerBackdrop } from "@/stores/ui-store";
+import { useUIStore, type ViewerBackdrop } from "@/stores/ui-store";
 import type { ThemeMode } from "@/types/gallery";
 
 interface Option<T extends string> {
@@ -25,12 +25,6 @@ const THEME_OPTIONS: readonly Option<ThemeMode>[] = [
   { value: "system", label: "System" },
   { value: "light", label: "Light" },
   { value: "dark", label: "Dark" },
-];
-
-const SAVE_OPTIONS: readonly Option<SaveShortcut>[] = [
-  { value: "ask", label: "Ask" },
-  { value: "replace", label: "Replace" },
-  { value: "copy", label: "Save as copy" },
 ];
 
 const BACKDROP_OPTIONS: readonly Option<ViewerBackdrop>[] = [
@@ -90,8 +84,6 @@ function OptionSelect<T extends string>({
 function GeneralSettings() {
   const theme = useUIStore((state) => state.theme);
   const setTheme = useUIStore((state) => state.setTheme);
-  const saveShortcut = useUIStore((state) => state.saveShortcut);
-  const setSaveShortcut = useUIStore((state) => state.setSaveShortcut);
   return (
     <SettingsGroup>
       <SettingsRow
@@ -104,18 +96,6 @@ function GeneralSettings() {
           value={theme}
           options={THEME_OPTIONS}
           onValueChange={setTheme}
-        />
-      </SettingsRow>
-      <SettingsRow
-        label="When saving edits with Ctrl+S"
-        htmlFor="setting-save"
-        description="Replace keeps the original in the Trash."
-      >
-        <OptionSelect
-          id="setting-save"
-          value={saveShortcut}
-          options={SAVE_OPTIONS}
-          onValueChange={setSaveShortcut}
         />
       </SettingsRow>
     </SettingsGroup>
