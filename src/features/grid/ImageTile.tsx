@@ -68,7 +68,8 @@ export function ImageTile({
   onPreviewEnd,
 }: ImageTileProps) {
   const video = isVideoKind(entry.kind);
-  const compact = (bucketSize ?? tileSize) < NAME_PILL_MIN_SIZE;
+  // Masonry shares a column width; thumbnail bucketSize varies with each image's height.
+  const compact = tileSize < NAME_PILL_MIN_SIZE;
   const caption = captionFolder
     ? `${captionFolder.slice(captionFolder.lastIndexOf("/") + 1)} · ${entry.name}`
     : entry.name;

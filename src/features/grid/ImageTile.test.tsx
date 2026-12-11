@@ -12,12 +12,13 @@ function entry(modifiedAtMs = 1): FileEntry {
 
 const render = (ui: ReactElement) => renderUI(ui, { wrapper: TooltipProvider });
 
-function tile(modifiedAtMs = 1, tileSize = 160) {
+function tile(modifiedAtMs = 1, tileSize = 160, bucketSize?: number) {
   return (
     <ImageTile
       entry={entry(modifiedAtMs)}
       meta={undefined}
       tileSize={tileSize}
+      bucketSize={bucketSize}
       index={0}
       selected={false}
       selectionMode={false}
@@ -158,6 +159,23 @@ describe("ImageTile", () => {
     rerender(tile(1, 240));
     expect(screen.getByTestId("filename-pill")).toHaveTextContent("a.jpg");
     expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+  });
+
+  it("keeps the same caption mode across different masonry heights", () => {
+    const { rerender } = render(
+      <>
+        {tile(1, 300, 90)}
+        {tile(1, 300, 300)}
+      </>,
+    );
+    expect(screen.getAllByTestId("filename-pill")).toHaveLength(2);
+    rerender(
+      <>
+        {tile(1, 180, 90)}
+        {tile(1, 180, 180)}
+      </>,
+    );
+    expect(screen.queryByTestId("filename-pill")).not.toBeInTheDocument();
   });
 
   it("shows the video fallback immediately, including while a failed request retries", () => {

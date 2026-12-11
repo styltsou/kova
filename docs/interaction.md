@@ -81,9 +81,17 @@ the user asks, and once something is checked a click means "select".
   the ring is drawn by `::after` above the image; an inset ring on the button itself paints under
   the `<img>` and is invisible.
 - Photos also show their name (12 px) on a frosted glass pill at the bottom left, like the folder
-  card's front (changed 2026-12-06; it was a bottom gradient). Below 240 px on the shorter side,
+  card's front (changed 2026-12-06; it was a bottom gradient). Below 240 px in column width,
   photo and video tiles omit the name pill, even when selected, and show the full caption in the
-  shared glass tooltip on hover or keyboard focus instead (2026-12-11). Larger tiles keep the
+  shared glass tooltip on hover or keyboard focus instead (2026-12-11). All tiles switch together,
+  including short masonry tiles. Pointer tooltips follow just above the cursor, kept within the
+  window; keyboard tooltips stay anchored to the tile. The first pointer tooltip waits 600 ms;
+  subsequent tooltips open instantly within a 500 ms handoff window. Cursor labels have no
+  entrance/exit motion and centre using their own width immediately, avoiding a position jump
+  between items or across the grid gaps (2026-12-11). One shared pointer tooltip stays mounted
+  across items and remains visible for up to 100 ms in a gap; it follows the cursor through that
+  gap, then updates its caption in place on the next tile. Leaving longer hides it. Click,
+  scroll, Escape, window blur and unmounting its tile dismiss it immediately. Larger tiles keep the
   pill. The pill rises in from below the
   tile's edge over 220ms with the strong ease-out and drops back out over 150ms; with reduced
   motion it only fades. It stays up on a selected tile and on keyboard focus. Folders darken their

@@ -16,7 +16,9 @@ export function AppProviders({ children }: AppProvidersProps) {
       {/* `strict`: components must use `m.*`, so the full `motion.*` bundle cannot creep back. */}
       <LazyMotion features={loadMotionFeatures} strict>
         <MotionConfig reducedMotion="user">
-          <TooltipProvider delayDuration={350}>{children}</TooltipProvider>
+          <TooltipProvider delayDuration={600} skipDelayDuration={500}>
+            {children}
+          </TooltipProvider>
         </MotionConfig>
       </LazyMotion>
     </QueryClientProvider>

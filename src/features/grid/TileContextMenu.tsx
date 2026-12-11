@@ -64,7 +64,7 @@ export function TileContextMenu({
 }) {
   return (
     <ContextMenu>
-      <Tip label={tooltip} side="top">
+      <Tip label={tooltip} side="top" followCursor>
         <ContextMenuTrigger asChild onContextMenu={() => selectForMenu(path)}>
           {children}
         </ContextMenuTrigger>
