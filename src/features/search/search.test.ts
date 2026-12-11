@@ -172,7 +172,8 @@ describe("search model rows", () => {
     attribution: "Google",
     state: "installed",
     downloadedBytes: 0,
-    active: true,
+    role: "active",
+    progress: null,
     ...overrides,
   });
 
@@ -200,6 +201,7 @@ describe("search model rows", () => {
 
   it("shows a running download over the model's own state", () => {
     const install = {
+      model: "siglip2-base-224",
       phase: "downloading" as const,
       doneBytes: 100 * 1024 * 1024,
       totalBytes: 400 * 1024 * 1024,

@@ -699,6 +699,29 @@ gate** for review in the native window.
       new frontend tests; no Rust changes.
 - [ ] Human reviews T6 in the native Linux window before T7 (checklist below).
 
+### Model switching and EmbeddingGemma 2 (approved 2026-12-10, built 2026-12-12)
+
+Plan: [`model-switching-plan.md`](proposals/local-retrieval/model-switching-plan.md).
+
+- [x] S1 EmbeddingGemma 2 runtime (`crates/search-model/src/gemma.rs`, 140 image tokens, 768
+      dims). Opt-in parity test against the T1 spike (`KOVA_GEMMA_SRC`, `KOVA_GEMMA_REF`):
+      queries cosine 1.000000, images ≥ 0.9993 (JPEG decoder difference; PNGs exact), ~3 s per
+      image, 401 MB resident while loaded.
+- [x] S2 switching in the search service: the choice file `<config>/kova/search-model` (also the
+      journal of models to delete), one pass that indexes the model in use and then the incoming
+      one, commit when the incoming stage finished, cancel, start-up cleanup, model-pinned search.
+      11 Rust tests in `retrieval/switch_tests.rs`. Fixed on the way: two connections opening a
+      new catalog at once could fail with "database is locked".
+- [x] S3 commands (`search_use_model`, `search_cancel_switch`; install and remove take an id), the
+      `search-model-changed` event, Settings rows, setup choice, toast, tooltip. 6 Vitest tests in
+      `src/test/integration/search-switch.test.tsx`.
+- [ ] **S4 gate:** the human switches SigLIP 2 Base → EmbeddingGemma 2 on a small folder in the
+      native Linux window, searches while it indexes, and switches back. Record memory and timing.
+- [ ] EmbeddingGemma 2's close-match floor is measured on one small library (see
+      `docs/decisions.md`); check it again on a larger one.
+- [ ] Unmeasured: memory with both models loaded during a switch (at most two are loaded; the
+      unused one unloads after the idle time).
+
 ### Next: T7, Linux folder opening (not started)
 
 Technical plan §9 and PRD §7. A way to choose **Open with Kova** on a folder in the file manager,
@@ -752,8 +775,6 @@ quality report). T9 (indexing while Kova is closed) is optional and not in this 
 - [ ] Settings: verify contents thoroughly, rebuild index, clear search index, disable search and
       remove its data, storage used, **Locate folder…** (PRD §4, §8).
 - [ ] Undoing a Trash re-prepares the photo: its stored vector is dropped when it is trashed.
-- [ ] The second model (EmbeddingGemma 2, "Best quality") and model switching (PRD §2.2). No task
-      is scheduled for it.
 - [ ] Porting gaps (search): Windows file IDs for move detection, WTF-8 path keys, a real-path
       check without `/proc`, no-follow opens outside Linux glibc, background priority, free-space
       check and memory trim outside Linux glibc, ONNX Runtime binaries for Windows/macOS.

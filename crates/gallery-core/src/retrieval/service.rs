@@ -1224,7 +1224,9 @@ impl PassHost for WorkerHost<'_> {
 
     fn model(&mut self, spec: &'static ModelSpec) -> CoreResult<&mut dyn Embedder> {
         self.current = Some(spec);
-        Ok(self.models.get(self.shared, spec)?)
+        // Shorten the trait object's lifetime from `'static` to this borrow.
+        let model: &mut dyn Embedder = self.models.get(self.shared, spec)?;
+        Ok(model)
     }
 }
 

@@ -4,8 +4,8 @@ use std::path::PathBuf;
 
 use gallery_core::MediaKind;
 use gallery_core::retrieval::{
-    AddOutcome, Coverage, CoverageKind, FolderState, Hit, InstallState, ModelSpec, NameResults,
-    Phase, Progress, Runtime, Snapshot, Stage, Status,
+    AddOutcome, Coverage, CoverageKind, FolderState, Hit, InstallState, ModelProgress, ModelSpec,
+    NameResults, Phase, Progress, Runtime, Snapshot, Stage, Status, UseOutcome, models,
 };
 use serde::Serialize;
 
@@ -21,6 +21,11 @@ pub struct SearchActivityDto {
     pub paused: bool,
     pub progress: Option<PassProgressDto>,
     pub last_error: Option<String>,
+    /// The model searches use, and the one being prepared to replace it (ids).
+    pub active_model: &'static str,
+    pub incoming_model: Option<&'static str>,
+    /// Switches completed since launch: a change means a new model now answers searches.
+    pub switches: u64,
 }
 
 impl SearchActivityDto {
@@ -30,7 +35,11 @@ impl SearchActivityDto {
             && self.runtime_error == other.runtime_error
             && self.paused == other.paused
             && self.last_error == other.last_error
-            && self.progress.as_ref().map(|p| p.stage) == other.progress.as_ref().map(|p| p.stage)
+            && self.active_model == other.active_model
+            && self.incoming_model == other.incoming_model
+            && self.switches == other.switches
+            && self.progress.as_ref().map(|p| (p.stage, p.model))
+                == other.progress.as_ref().map(|p| (p.stage, p.model))
     }
 }
 
@@ -54,10 +63,15 @@ impl From<&Status> for SearchActivityDto {
                     Stage::Identifying => "identifying",
                     Stage::Embedding => "embedding",
                 },
+                model: p.model,
+                model_name: models::by_id(p.model).map_or("", |m| m.name),
                 ready: p.ready,
                 total: p.total,
             }),
             last_error: status.last_error.clone(),
+            active_model: status.active_model,
+            incoming_model: status.incoming_model,
+            switches: status.switches,
         }
     }
 }
@@ -67,6 +81,9 @@ impl From<&Status> for SearchActivityDto {
 pub struct PassProgressDto {
     /// checking | identifying | embedding
     pub stage: &'static str,
+    /// The model this stage prepares photos for (id and display name).
+    pub model: &'static str,
+    pub model_name: &'static str,
     pub ready: u64,
     pub total: Option<u64>,
 }
@@ -84,12 +101,32 @@ pub struct SearchModelDto {
     pub state: &'static str,
     /// For `partial`: what a resumed download keeps.
     pub downloaded_bytes: u64,
-    /// The model search uses: the one Download, Cancel and Remove act on.
-    pub active: bool,
+    /// active (searches use it) | incoming (being prepared to replace it) | none
+    pub role: &'static str,
+    /// For the incoming model: how much of the library it has prepared.
+    pub progress: Option<ModelProgressDto>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModelProgressDto {
+    pub ready: u64,
+    pub unusable: u64,
+    pub total: u64,
+}
+
+impl From<ModelProgress> for ModelProgressDto {
+    fn from(p: ModelProgress) -> Self {
+        Self {
+            ready: p.ready,
+            unusable: p.unusable,
+            total: p.total,
+        }
+    }
 }
 
 impl SearchModelDto {
-    pub fn new(spec: &'static ModelSpec, state: InstallState, active: bool) -> Self {
+    pub fn new(spec: &'static ModelSpec, state: InstallState, role: &'static str) -> Self {
         let (state, downloaded_bytes) = match state {
             InstallState::Absent => ("absent", 0),
             InstallState::Partial { downloaded } => ("partial", downloaded),
@@ -105,9 +142,28 @@ impl SearchModelDto {
             attribution: spec.attribution,
             state,
             downloaded_bytes,
-            active,
+            role,
+            progress: None,
         }
     }
+}
+
+/// What choosing a model did: unchanged | switched (at once) | switching (prepared in the
+/// background; the current model answers until it is done).
+pub fn use_outcome_str(outcome: UseOutcome) -> &'static str {
+    match outcome {
+        UseOutcome::Unchanged => "unchanged",
+        UseOutcome::Switched => "switched",
+        UseOutcome::Switching => "switching",
+    }
+}
+
+/// Sent as `search-model-changed` when a switch completes.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModelChangedDto {
+    pub id: &'static str,
+    pub name: &'static str,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -353,15 +409,18 @@ impl From<AddOutcome> for AddFolderOutcomeDto {
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct InstallProgressDto {
+    /// The model being downloaded.
+    pub model: &'static str,
     /// downloading | verifying | activating
     pub phase: &'static str,
     pub done_bytes: u64,
     pub total_bytes: u64,
 }
 
-impl From<Progress> for InstallProgressDto {
-    fn from(progress: Progress) -> Self {
+impl InstallProgressDto {
+    pub fn new(model: &'static ModelSpec, progress: Progress) -> Self {
         Self {
+            model: model.id,
             phase: match progress.phase {
                 Phase::Downloading => "downloading",
                 Phase::Verifying => "verifying",

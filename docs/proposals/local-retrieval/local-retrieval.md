@@ -97,6 +97,9 @@ After T1 ([results](t1-results.md)), search models are interchangeable:
 - Switching models in Settings downloads the new model and builds its index in the background. The
   old index keeps answering searches until the new one is complete; then the old model and its
   vectors are removed.
+- Built on 2026-12-12 ([model-switching-plan.md](model-switching-plan.md), approved 2026-12-10):
+  EmbeddingGemma 2 is offered next to SigLIP 2 Base, chosen in setup or with **Use** in Settings.
+  The setup estimate and "measures it on a few of the user's photos" are still not built.
 
 ## 3. Terms and boundaries
 

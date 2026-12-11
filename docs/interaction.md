@@ -265,7 +265,8 @@ Searching everything (global search) will get its own design later.
   close it. Navigating away does not restore the folder's selection; Escape and the search
   button do.
 - **Setup dialog:** what search does and that nothing is uploaded; the model, its download size,
-  licence and attribution; the folders to search (Pictures and the open folder, each with its
+  licence and attribution (when no model is downloaded yet, every model Kova offers is a choice,
+  each with its summary and size, SigLIP 2 Base pre-selected: decided 2026-12-10); the folders to search (Pictures and the open folder, each with its
   full path; the open folder is not pre-ticked when it is Home or a filesystem root, and not
   listed when Pictures covers it; **Add another folder…**). Nothing is read until **Download …
   and set up** / **Set up AI Search** (the dialog is titled **Set up AI Search**); **Not now**
@@ -273,6 +274,8 @@ Searching everything (global search) will get its own design later.
   toast says "AI Search is ready. Kova indexes your photos in the background."
 - **Background work** shows only in the title bar's activity spinner and its tooltip
   ("Downloading the search model: 120 MB of 393 MB", "Preparing photos for search: 1,200 of 3,000").
+  While switching models it names the new one ("Downloading EmbeddingGemma 2: …", "Preparing
+  photos for EmbeddingGemma 2: 1,200 of 3,000").
 
 ## Command palette
 
@@ -792,8 +795,19 @@ is not verified to cover native pinch on those platforms.
     download** / **Cancel** are text buttons; removing is a red trash button (tooltip **Remove
     model**) that asks once in the row: **Remove** / **Keep**, with the detail line saying the
     model and its index are deleted and photos and folder choices are kept. A download shows a bar
-    in the row; a download or loading error shows as a red line under it. Only the model in use has
-    actions: there is no model switching yet, and Kova offers one model today.
+    in the row; a download or loading error shows as a red line under it.
+  - **Switching models** (decided 2026-12-10, `model-switching-plan.md`): every model not in use
+    has **Use**, which asks once in the row: "Downloads 517 MB and indexes your photos again, which
+    can take hours. SigLIP 2 Base keeps answering searches until it's done, then it's removed."
+    **Switch** / **Keep**. When the model in use has nothing indexed, the switch is immediate and
+    the line says "Downloads 517 MB and uses it for AI Search instead of SigLIP 2 Base." While a
+    switch runs, the new model's row shows its download, then "Indexing 1,200 of 3,000 photos" with
+    a bar, and a red trash button **Cancel switch** that asks once ("Deletes EmbeddingGemma 2 and
+    what it has indexed. SigLIP 2 Base stays in use." **Cancel switch** / **Keep**). The model in
+    use loses its trash button meanwhile, and **Use** is hidden. Folder rows keep showing the index
+    that answers searches. Searching works throughout; pausing indexing pauses the switch. When it
+    completes, a toast says "AI Search now uses EmbeddingGemma 2." and the old model's row goes
+    back to Not downloaded with **Use**.
   - **Searchable folders** (the separate Indexing card was merged into it on 2026-12-10, decided by
     the human). Each fact shows in one place: a folder's state lives in its row, and the title row
     carries only what belongs to no single folder. On the right of the title, two icon buttons

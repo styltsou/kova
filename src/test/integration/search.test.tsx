@@ -499,7 +499,13 @@ describe("AI Search (docs/interaction.md)", () => {
         ...status,
         activity: {
           ...status.activity,
-          progress: { stage: "embedding" as const, ready: 4, total: 10 },
+          progress: {
+            stage: "embedding" as const,
+            model: "siglip2-base-224",
+            modelName: "SigLIP 2 Base",
+            ready: 4,
+            total: 10,
+          },
         },
         coverage: searchData.coverage("full", 6),
       };

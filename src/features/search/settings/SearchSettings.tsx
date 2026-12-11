@@ -24,6 +24,7 @@ export function SearchSettings() {
   const status = statusQuery.data;
   const install = useInstallStore((state) => state.progress);
   const installError = useInstallStore((state) => state.error);
+  const installErrorModel = useInstallStore((state) => state.errorModel);
 
   if (statusQuery.isError) {
     return <p className={settingsHint}>{errorMessage(statusQuery.error)}</p>;
@@ -80,8 +81,15 @@ export function SearchSettings() {
             <ModelRow
               key={entry.id}
               model={entry}
-              install={entry.active ? install : null}
-              error={entry.active ? (installError ?? activity.runtimeError) : null}
+              active={model}
+              switching={activity.incomingModel !== null}
+              activeHasIndex={model.state === "installed" && coverage.searched > 0}
+              install={install?.model === entry.id ? install : null}
+              anyInstall={install !== null}
+              error={
+                (installErrorModel === entry.id ? installError : null) ??
+                (entry.role === "active" ? activity.runtimeError : null)
+              }
             />
           ))}
         </ul>

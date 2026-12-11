@@ -10,6 +10,9 @@ export type SearchStage = "checking" | "identifying" | "embedding";
 
 export interface PassProgress {
   stage: SearchStage;
+  /** The model this stage prepares photos for: its id and name. */
+  model: string;
+  modelName: string;
   /** Photos prepared so far, across all searchable folders. */
   ready: number;
   /** Known while embedding: photos that will be prepared in all. */
@@ -24,6 +27,11 @@ export interface SearchActivity {
   paused: boolean;
   progress: PassProgress | null;
   lastError: string | null;
+  /** The model searches use, and the one being prepared to replace it (ids). */
+  activeModel: string;
+  incomingModel: string | null;
+  /** Switches completed since launch. */
+  switches: number;
 }
 
 export type SearchModelState = "absent" | "partial" | "installed" | "damaged";
@@ -40,8 +48,28 @@ export interface SearchModel {
   state: SearchModelState;
   /** For `partial`: what a resumed download keeps. */
   downloadedBytes: number;
-  /** The model search uses: the one Download, Cancel and Remove act on. */
-  active: boolean;
+  /** `active`: searches use it. `incoming`: being prepared to replace it. */
+  role: SearchModelRole;
+  /** For the incoming model: how much of the library it has prepared. */
+  progress: ModelProgress | null;
+}
+
+export type SearchModelRole = "active" | "incoming" | "none";
+
+export interface ModelProgress {
+  ready: number;
+  unusable: number;
+  /** Photos found in the searchable folders. */
+  total: number;
+}
+
+/** What choosing a model did: nothing, replaced it at once, or started preparing it. */
+export type UseModelOutcome = "unchanged" | "switched" | "switching";
+
+/** Sent as `search-model-changed` when a switch completes. */
+export interface SearchModelChanged {
+  id: string;
+  name: string;
 }
 
 export interface SearchFolder {
@@ -143,6 +171,8 @@ export type AddFolderOutcome =
 export type InstallPhase = "downloading" | "verifying" | "activating";
 
 export interface InstallProgress {
+  /** The model being downloaded. */
+  model: string;
   phase: InstallPhase;
   doneBytes: number;
   totalBytes: number;

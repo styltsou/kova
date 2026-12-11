@@ -146,7 +146,8 @@ pub const EMBEDDINGGEMMA2: ModelSpec = ModelSpec {
 };
 
 /// Every model Kova can install, in the order setup offers them.
-pub const MODELS: &[ModelSpec] = &[SIGLIP2_BASE];
+/// Every model Kova offers, in the order setup lists them; the first is the default.
+pub const MODELS: &[ModelSpec] = &[SIGLIP2_BASE, EMBEDDINGGEMMA2];
 
 pub fn by_id(id: &str) -> Option<&'static ModelSpec> {
     MODELS.iter().find(|m| m.id == id)
@@ -158,7 +159,7 @@ mod tests {
 
     #[test]
     fn entries_are_pinned_and_complete() {
-        for model in MODELS.iter().chain([&EMBEDDINGGEMMA2]) {
+        for model in MODELS {
             assert_eq!(model.revision.len(), 40, "{}: full commit id", model.id);
             assert!(model.revision.bytes().all(|b| b.is_ascii_hexdigit()));
             assert!(!model.artifacts.is_empty());

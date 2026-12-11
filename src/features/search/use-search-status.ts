@@ -1,11 +1,12 @@
 import { useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { create } from "zustand";
-import { isApiError, onSearchStatus, searchStatus } from "@/lib/bindings";
+import { isApiError, onSearchModelChanged, onSearchStatus, searchStatus } from "@/lib/bindings";
 import { queryClient } from "@/lib/query/query-client";
 import { formatBytes } from "@/lib/format";
 import { isTauri } from "@/lib/tauri/tauri";
 import { useSearchStore } from "@/features/search/search-store";
+import { useToastStore } from "@/features/trash/toast-store";
 import type { InstallProgress, SearchActivity, SearchStatus } from "@/types/search";
 
 export const SEARCH_STATUS_KEY = ["search-status"] as const;
@@ -36,12 +37,15 @@ export function isSearchReady(status: SearchStatus | undefined): boolean {
 interface InstallState {
   progress: InstallProgress | null;
   error: string | null;
-  set: (state: Partial<Pick<InstallState, "progress" | "error">>) => void;
+  /** The model whose download failed with `error`. */
+  errorModel: string | null;
+  set: (state: Partial<Pick<InstallState, "progress" | "error" | "errorModel">>) => void;
 }
 
 export const useInstallStore = create<InstallState>()((set) => ({
   progress: null,
   error: null,
+  errorModel: null,
   set: (state) => set(state),
 }));
 
@@ -83,9 +87,21 @@ export function useSearchEvents(): void {
       else stop = unlisten;
     });
 
+    // A switch completed: the new model answers searches from now on.
+    let stopChanged: (() => void) | undefined;
+    void onSearchModelChanged((model) => {
+      refreshSearchStatus();
+      useSearchStore.getState().markOutdated();
+      useToastStore.getState().show({ kind: "info", message: `AI Search now uses ${model.name}.` });
+    }).then((unlisten) => {
+      if (cancelled) unlisten();
+      else stopChanged = unlisten;
+    });
+
     return () => {
       cancelled = true;
       stop?.();
+      stopChanged?.();
     };
   }, []);
 }
@@ -93,18 +109,28 @@ export function useSearchEvents(): void {
 /** Search's background work in a few words for the title bar, or null when there is none. */
 export function useSearchWork(): string | null {
   const install = useInstallStore((state) => state.progress);
-  const activity = useSearchStatus().data?.activity;
+  const status = useSearchStatus().data;
+  const activity = status?.activity;
   if (install) {
-    if (install.phase !== "downloading") return "Installing the search model…";
+    // While switching, name the model: two are involved.
+    const name = activity?.incomingModel
+      ? status?.models.find((model) => model.id === install.model)?.name
+      : undefined;
+    const what = name ?? "the search model";
+    if (install.phase !== "downloading") return `Installing ${what}…`;
     return install.totalBytes > 0
-      ? `Downloading the search model: ${formatBytes(install.doneBytes)} of ${formatBytes(install.totalBytes)}`
-      : "Downloading the search model…";
+      ? `Downloading ${what}: ${formatBytes(install.doneBytes)} of ${formatBytes(install.totalBytes)}`
+      : `Downloading ${what}…`;
   }
   const progress = activity?.progress;
   if (!activity || !progress || activity.paused) return null;
   if (progress.stage === "checking") return "Checking searchable folders for changes…";
   if (progress.stage === "identifying") return "Looking at new photos for search…";
+  const what =
+    activity.incomingModel && progress.model === activity.incomingModel && progress.modelName
+      ? progress.modelName
+      : "search";
   return progress.total !== null
-    ? `Preparing photos for search: ${progress.ready.toLocaleString()} of ${progress.total.toLocaleString()}`
-    : `Preparing photos for search: ${progress.ready.toLocaleString()} ready`;
+    ? `Preparing photos for ${what}: ${progress.ready.toLocaleString()} of ${progress.total.toLocaleString()}`
+    : `Preparing photos for ${what}: ${progress.ready.toLocaleString()} ready`;
 }

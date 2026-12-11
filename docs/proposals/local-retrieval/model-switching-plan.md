@@ -1,12 +1,12 @@
 # Model switching and EmbeddingGemma 2 — plan
 
-Status: **plan for review, not approved.** Written 2026-12-10. No code has been written for it.
+Status: **approved on 2026-12-10** ("Approve as recommended": D1–D6 as recommended in §6). S1–S3
+built on 2026-12-12; **S4 waits at its gate**: the human switches models in the native Linux window.
 It implements the last two bullets of PRD §2.2 ([local-retrieval.md](local-retrieval.md)): a second
 catalog model, and switching between models without losing search while the new index is built.
 
-Builds on the Settings change of 2026-12-10 (every catalog model is a row, named by its own name,
-with `active` on the one in use; `ModelSpec` has `name` and `summary`). That change is still
-uncommitted in the main checkout; implementation starts after it is on `main`.
+Builds on the Settings change of 2026-12-10 (every catalog model is a row, named by its own name;
+`ModelSpec` has `name` and `summary`), on `main` as 220725c. The row's `active` flag became `role`.
 
 ## 1. What the user sees
 

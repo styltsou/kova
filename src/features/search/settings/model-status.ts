@@ -2,10 +2,17 @@ import { formatBytes } from "@/lib/format";
 import type { InstallProgress, SearchModel } from "@/types/search";
 import { percent } from "@/features/search/settings/percent";
 
-type ModelStatusKind = "installed" | "downloading" | "partial" | "damaged" | "absent";
+type ModelStatusKind =
+  | "installed"
+  | "indexing"
+  | "downloading"
+  | "partial"
+  | "damaged"
+  | "absent";
 
 export const MODEL_LOOK: Record<ModelStatusKind, { label: string; dot: string }> = {
   installed: { label: "Installed", dot: "bg-emerald-500" },
+  indexing: { label: "Switching to this model", dot: "bg-kova-accent animate-pulse" },
   downloading: { label: "Downloading", dot: "bg-kova-accent animate-pulse" },
   partial: { label: "Download incomplete", dot: "bg-amber-500" },
   damaged: { label: "Damaged", dot: "bg-destructive" },
@@ -18,7 +25,7 @@ interface ModelStatus {
   detail: string;
   /** The size, on the right of the detail line. */
   size: string | null;
-  /** Percent downloaded, when a bar should show. */
+  /** Percent downloaded or indexed, when a bar should show. */
   progress: number | null;
 }
 
@@ -38,6 +45,19 @@ export function modelStatus(model: SearchModel, install: InstallProgress | null)
         ? percent(install.doneBytes, install.totalBytes)
         : null;
     return { kind: "downloading", detail, size: null, progress };
+  }
+  if (model.role === "incoming" && model.state === "installed") {
+    const p = model.progress;
+    const done = p ? p.ready + p.unusable : 0;
+    if (!p || p.total === 0) {
+      return { kind: "indexing", detail: "Waiting to index your photos", size: null, progress: null };
+    }
+    return {
+      kind: "indexing",
+      detail: `Indexing ${done.toLocaleString()} of ${p.total.toLocaleString()} photos`,
+      size: null,
+      progress: percent(done, p.total),
+    };
   }
   switch (model.state) {
     case "installed":

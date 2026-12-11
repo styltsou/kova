@@ -27,9 +27,11 @@ import type {
   AddFolderOutcome,
   InstallProgress,
   SearchActivity,
+  SearchModelChanged,
   SearchResults,
   NameResults,
   SearchStatus,
+  UseModelOutcome,
 } from "@/types/search";
 import type {
   CloudAccount,
@@ -263,20 +265,45 @@ export function searchCheckNow(): Promise<void> {
   return invoke("search_check_now");
 }
 
-/** Resolves once the model is installed; `searchCancelInstall` rejects it with `cancelled`. */
-export function searchInstallModel(onProgress: (progress: InstallProgress) => void): Promise<void> {
+/**
+ * Download model `id` (the one in use or the one being switched to). Resolves once it is
+ * installed; `searchCancelInstall` rejects it with `cancelled`.
+ */
+export function searchInstallModel(
+  id: string,
+  onProgress: (progress: InstallProgress) => void,
+): Promise<void> {
   const channel = new Channel<InstallProgress>();
   channel.onmessage = onProgress;
-  return invoke("search_install_model", { onProgress: channel });
+  return invoke("search_install_model", { id, onProgress: channel });
 }
 
 export function searchCancelInstall(): Promise<void> {
   return invoke("search_cancel_install");
 }
 
-/** Delete the model and everything prepared with it; folder choices are kept. */
-export function searchRemoveModel(): Promise<void> {
-  return invoke("search_remove_model");
+/** Delete model `id` and everything prepared with it; folder choices are kept. */
+export function searchRemoveModel(id: string): Promise<void> {
+  return invoke("search_remove_model", { id });
+}
+
+/**
+ * Make model `id` the one searches use: at once when the current one has nothing prepared,
+ * otherwise once it has prepared every photo (the current one answers meanwhile).
+ */
+export function searchUseModel(id: string): Promise<UseModelOutcome> {
+  return invoke<UseModelOutcome>("search_use_model", { id });
+}
+
+/** Stop switching: delete the incoming model and its index. False when none was running. */
+export function searchCancelSwitch(): Promise<boolean> {
+  return invoke<boolean>("search_cancel_switch");
+}
+
+export function onSearchModelChanged(
+  handler: (model: SearchModelChanged) => void,
+): Promise<UnlistenFn> {
+  return listen<SearchModelChanged>("search-model-changed", (event) => handler(event.payload));
 }
 
 export function onSearchStatus(handler: (activity: SearchActivity) => void): Promise<UnlistenFn> {

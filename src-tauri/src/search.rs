@@ -10,11 +10,11 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use gallery_core::CoreError;
-use gallery_core::retrieval::models::SIGLIP2_BASE;
+use gallery_core::retrieval::models::{self, SIGLIP2_BASE};
 use gallery_core::retrieval::{Runtime, SearchService, ServiceConfig, Status};
 use tauri::{AppHandle, Emitter};
 
-use crate::dto::{ApiError, SearchActivityDto};
+use crate::dto::{ApiError, ModelChangedDto, SearchActivityDto};
 
 /// At most this often while a pass is running; changes of state are sent at once.
 const STATUS_EVENT_INTERVAL: Duration = Duration::from_millis(250);
@@ -160,6 +160,18 @@ impl StatusEvents {
                 !previous.same_state(&activity) || at.elapsed() >= STATUS_EVENT_INTERVAL
             }
         };
+        let switched = last
+            .as_ref()
+            .is_some_and(|(_, previous)| previous.switches != activity.switches);
+        if switched && let Some(model) = models::by_id(activity.active_model) {
+            let _ = self.app.emit(
+                "search-model-changed",
+                &ModelChangedDto {
+                    id: model.id,
+                    name: model.name,
+                },
+            );
+        }
         if due {
             let _ = self.app.emit("search-status", &activity);
             *last = Some((Instant::now(), activity));

@@ -5,13 +5,13 @@ use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
 use gallery_core::CoreError;
-use gallery_core::retrieval::MODELS;
+use gallery_core::retrieval::{ModelSpec, SearchService};
 use tauri::State;
 use tauri::ipc::Channel;
 
 use crate::dto::{
     AddFolderOutcomeDto, ApiError, InstallProgressDto, NameResultsDto, SearchActivityDto,
-    SearchFolderDto, SearchModelDto, SearchResultsDto, SearchStatusDto,
+    SearchFolderDto, SearchModelDto, SearchResultsDto, SearchStatusDto, use_outcome_str,
 };
 use crate::search::SearchState;
 
@@ -32,18 +32,33 @@ pub async fn search_status(state: State<'_, SearchState>) -> ApiResult<SearchSta
     let service = state.require()?;
     let installing = state.is_installing();
     blocking(move || {
-        let active = service.config().model;
-        let model = SearchModelDto::new(active, service.install_state(), true);
-        let models = MODELS
+        // A damaged model setting still lists the default, so Settings can offer a choice.
+        let choice = service.choice().ok();
+        let active = choice.as_ref().map_or(service.config().model, |c| c.active);
+        let incoming = choice.as_ref().and_then(|c| c.incoming);
+        let models = service
+            .offered()
             .iter()
-            .map(|spec| {
-                if spec.id == active.id {
-                    model.clone()
+            .map(|&spec| {
+                let role = if spec.id == active.id {
+                    "active"
+                } else if incoming.is_some_and(|i| i.id == spec.id) {
+                    "incoming"
                 } else {
-                    SearchModelDto::new(spec, service.model_state(spec), false)
+                    "none"
+                };
+                let mut dto = SearchModelDto::new(spec, service.model_state(spec), role);
+                if role == "incoming" {
+                    dto.progress = Some(service.model_progress(spec)?.into());
                 }
+                Ok(dto)
             })
-            .collect();
+            .collect::<Result<Vec<_>, CoreError>>()?;
+        let model = models
+            .iter()
+            .find(|m| m.role == "active")
+            .cloned()
+            .unwrap_or_else(|| SearchModelDto::new(active, service.model_state(active), "active"));
         Ok(SearchStatusDto {
             model,
             models,
@@ -147,23 +162,35 @@ pub fn search_check_now(state: State<'_, SearchState>) -> ApiResult<()> {
     Ok(())
 }
 
-/// Download, verify and activate the search model, reporting progress, then start preparing.
-/// Resolves when the model is installed; `search_cancel_install` ends it with `cancelled`,
-/// keeping what was downloaded.
+fn offered(service: &SearchService, id: &str) -> ApiResult<&'static ModelSpec> {
+    service
+        .offered()
+        .iter()
+        .copied()
+        .find(|spec| spec.id == id)
+        .ok_or_else(|| ApiError::from(CoreError::InvalidQuery(format!("no search model {id}"))))
+}
+
+/// Download, verify and activate a search model (the one in use or the one being switched to),
+/// reporting progress, then start preparing. Resolves when the model is installed;
+/// `search_cancel_install` ends it with `cancelled`, keeping what was downloaded.
 #[tauri::command]
 pub async fn search_install_model(
     state: State<'_, SearchState>,
+    id: String,
     on_progress: Channel<InstallProgressDto>,
 ) -> ApiResult<()> {
     let service = state.require()?;
+    let spec = offered(&service, &id)?;
     let cancel = Arc::new(AtomicBool::new(false));
     state.begin_install(Arc::clone(&cancel))?;
     let result = blocking(move || {
         let worker = service.install(
+            spec,
             Arc::new(search_model::HttpsFetcher::default()),
             cancel,
             move |progress| {
-                let _ = on_progress.send(progress.into());
+                let _ = on_progress.send(InstallProgressDto::new(spec, progress));
             },
         )?;
         worker
@@ -181,14 +208,42 @@ pub fn search_cancel_install(state: State<'_, SearchState>) {
     state.cancel_install();
 }
 
-/// Delete the model and everything prepared with it. Folder choices are kept.
+/// Delete a model and everything prepared with it. Folder choices are kept. Refused for the
+/// models taking part in a switch (use `search_cancel_switch`).
 #[tauri::command]
-pub async fn search_remove_model(state: State<'_, SearchState>) -> ApiResult<()> {
+pub async fn search_remove_model(state: State<'_, SearchState>, id: String) -> ApiResult<()> {
     let service = state.require()?;
+    let spec = offered(&service, &id)?;
     if state.is_installing() {
         return Err(ApiError::from(CoreError::SearchUnavailable(
             "Wait for the download to finish or cancel it first.".into(),
         )));
     }
-    blocking(move || service.remove_model()).await
+    blocking(move || service.remove_model(spec)).await
+}
+
+/// Make `id` the model searches use: at once when the current one has nothing prepared,
+/// otherwise once the new one has prepared every photo (the current one answers meanwhile).
+/// Returns unchanged | switched | switching.
+#[tauri::command]
+pub async fn search_use_model(state: State<'_, SearchState>, id: String) -> ApiResult<String> {
+    let service = state.require()?;
+    offered(&service, &id)?;
+    blocking(move || {
+        service
+            .use_model(&id)
+            .map(|outcome| use_outcome_str(outcome).to_owned())
+    })
+    .await
+}
+
+/// Stop switching: delete the incoming model and what was prepared with it. Returns false when
+/// no switch was running.
+#[tauri::command]
+pub async fn search_cancel_switch(state: State<'_, SearchState>) -> ApiResult<bool> {
+    let service = state.require()?;
+    if state.is_installing() {
+        state.cancel_install();
+    }
+    blocking(move || service.cancel_switch()).await
 }

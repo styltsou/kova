@@ -153,7 +153,8 @@ export const searchData = (() => {
     attribution: "Google",
     state: ready ? ("installed" as const) : ("absent" as const),
     downloadedBytes: 0,
-    active: true,
+    role: "active" as const,
+    progress: null,
   });
   return {
     coverage,
@@ -166,6 +167,9 @@ export const searchData = (() => {
         paused: false,
         progress: null,
         lastError: null,
+        activeModel: "siglip2-base-224",
+        incomingModel: null,
+        switches: 0,
       },
       folders: ready ? [{ path: pictures }] : [],
       coverage: coverage(ready ? "full" : "none"),
@@ -327,6 +331,9 @@ export function bindingsMock() {
     searchInstallModel: vi.fn(async () => undefined),
     searchCancelInstall: vi.fn(async () => undefined),
     searchRemoveModel: vi.fn(async () => undefined),
+    searchUseModel: vi.fn(async () => "switching" as const),
+    searchCancelSwitch: vi.fn(async () => true),
     onSearchStatus: vi.fn(async () => () => undefined),
+    onSearchModelChanged: vi.fn(async () => () => undefined),
   };
 }

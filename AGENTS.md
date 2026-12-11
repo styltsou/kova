@@ -34,7 +34,9 @@ feasibility) was approved on 2026-12-07. T3 (catalog, searchable folders, reconc
 background worker; new crate `crates/search-model`) was approved on 2026-12-07. T5 (search API and
 action integration) was approved on 2026-12-07. T6 (search, setup and settings UI; placement, entry,
 Escape order and setup dialog decided on 2026-12-07) is done (`t6-results.md`) and waits at its
-gate: the human reviews it in the native Linux window before T7.
+gate: the human reviews it in the native Linux window before T7. Model switching and EmbeddingGemma
+2 (`model-switching-plan.md`) were approved on 2026-12-10 and S1–S3 are built; S4 is a gate: the
+human switches models in the native Linux window.
 
 **Cloud storage** (`docs/proposals/cloud/cloud-storage.md`) was approved on 2026-12-09, starting
 with Dropbox and read-only browsing. It is built in the `cloud` worktree on a local branch. Build it

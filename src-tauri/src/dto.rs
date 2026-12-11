@@ -25,8 +25,8 @@ pub use launch::LaunchTargetDto;
 pub use listing::{FolderErrorDto, FolderListingDto, FolderSummaryDto, SpecialDirsDto};
 pub use metadata::{ExifDetailsDto, ImageMetaDto, MetadataProgressDto, ThumbProgressDto};
 pub use search::{
-    AddFolderOutcomeDto, InstallProgressDto, NameResultsDto, SearchActivityDto, SearchFolderDto,
-    SearchModelDto, SearchResultsDto, SearchStatusDto,
+    AddFolderOutcomeDto, InstallProgressDto, ModelChangedDto, NameResultsDto, SearchActivityDto,
+    SearchFolderDto, SearchModelDto, SearchResultsDto, SearchStatusDto, use_outcome_str,
 };
 pub use sort::SortOptionsDto;
 pub use tree::{OpenTreeResultDto, TreeInsertDto, TreeLiveOffReasonDto, TreeMessageDto, tree_row};

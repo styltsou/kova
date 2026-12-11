@@ -110,6 +110,8 @@ pub fn run() {
             commands::search::search_install_model,
             commands::search::search_cancel_install,
             commands::search::search_remove_model,
+            commands::search::search_use_model,
+            commands::search::search_cancel_switch,
             commands::cloud::cloud_status,
             commands::cloud::cloud_connect,
             commands::cloud::cloud_cancel_connect,

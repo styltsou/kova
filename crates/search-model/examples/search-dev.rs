@@ -24,7 +24,7 @@ use std::sync::atomic::AtomicBool;
 use std::time::{Duration, Instant};
 
 use gallery_core::retrieval::ModelSpec;
-use gallery_core::retrieval::models::{EMBEDDINGGEMMA2, MODELS, SIGLIP2_BASE};
+use gallery_core::retrieval::models::{self, SIGLIP2_BASE};
 use gallery_core::retrieval::{
     Catalog, Fetcher, Response, SearchFolders, SearchService, ServiceConfig, install,
 };
@@ -58,11 +58,7 @@ fn chosen_model() -> CoreResult<&'static ModelSpec> {
     let Ok(id) = std::env::var("KOVA_SEARCH_MODEL") else {
         return Ok(&SIGLIP2_BASE);
     };
-    MODELS
-        .iter()
-        .chain([&EMBEDDINGGEMMA2])
-        .find(|m| m.id == id)
-        .ok_or_else(|| CoreError::Internal(format!("no model {id}")))
+    models::by_id(&id).ok_or_else(|| CoreError::Internal(format!("no model {id}")))
 }
 
 fn main() -> CoreResult<()> {
