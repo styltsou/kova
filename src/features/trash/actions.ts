@@ -7,9 +7,9 @@ import {
   trashImages,
   undoFileActions,
 } from "@/lib/bindings";
-import { queryClient } from "@/lib/query-client";
+import { queryClient } from "@/lib/query/query-client";
 import { basename, formatCount, parentFolder, toastName } from "@/lib/format";
-import { queryKeys } from "@/lib/query-keys";
+import { queryKeys } from "@/lib/query/query-keys";
 import { useEditProgressStore } from "@/features/edit/progress-store";
 import { useSearchStore } from "@/features/search/search-store";
 import { useToastStore } from "@/features/trash/toast-store";

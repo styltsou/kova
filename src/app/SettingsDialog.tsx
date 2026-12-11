@@ -10,9 +10,9 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
-import { SettingsGroup, SettingsRow } from "@/app/settings-ui";
+import { SettingsGroup, SettingsRow } from "@/components/shared/settings/settings-ui";
 import { CloudSettings } from "@/features/cloud/CloudSettings";
-import { SearchSettings } from "@/features/search/SearchSettings";
+import { SearchSettings } from "@/features/search/settings/SearchSettings";
 import { useUIStore, type ViewerBackdrop } from "@/stores/ui-store";
 import type { ThemeMode } from "@/types/gallery";
 

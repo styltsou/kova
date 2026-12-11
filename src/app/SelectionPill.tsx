@@ -7,7 +7,7 @@ import type { GalleryItem } from "@/features/grid/items";
 import { requestTrash, trashRequestFor } from "@/features/trash/actions";
 import { formatCount } from "@/lib/format";
 import { ACCENT_GLASS, DESTRUCTIVE_GLASS } from "@/lib/glass";
-import { EASE_OUT } from "@/lib/motion";
+import { EASE_OUT } from "@/lib/motion/motion";
 import { cn } from "@/lib/utils";
 import { useUIStore } from "@/stores/ui-store";
 

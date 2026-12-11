@@ -35,7 +35,7 @@ import { SegmentedControl } from "@/components/shared/segmented-control";
 import { Tip } from "@/components/ui/tooltip";
 import { useElementSize } from "@/hooks/use-element-size";
 import { FLOATING_GLASS, FLOATING_GLASS_HOVER } from "@/lib/glass";
-import { mediaUrl } from "@/lib/urls";
+import { mediaUrl } from "@/lib/media/urls";
 import { cn } from "@/lib/utils";
 import { useUIStore } from "@/stores/ui-store";
 import type { FileEntry, SaveMode } from "@/types/gallery";

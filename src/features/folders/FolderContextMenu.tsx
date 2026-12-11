@@ -9,13 +9,13 @@ import {
   ContextMenuTrigger,
 } from "@/components/ui/context-menu";
 import { Shortcut } from "@/components/ui/kbd";
-import { MenuCheckShortcut } from "@/components/shared/menu-check-shortcut";
+import { MenuCheckShortcut } from "@/components/shared/menus/menu-check-shortcut";
 import { useFolderActionStore } from "@/features/folders/folder-action-store";
-import { menuContentClass, menuItemClass } from "@/features/grid/TileContextMenu";
+import { menuContentClass, menuItemClass } from "@/components/shared/menus/menu-styles";
 import { pasteIntoFolder } from "@/features/grid/copy-actions";
 import { setFlatView, setMasonry } from "@/features/grid/view-options";
 import { clipboardMedia } from "@/lib/bindings";
-import { menuKeys, runMenuKey } from "@/components/shared/menu-keys";
+import { menuKeys, runMenuKey } from "@/components/shared/menus/menu-keys";
 import { basename } from "@/lib/format";
 import { useUIStore } from "@/stores/ui-store";
 

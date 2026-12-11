@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useState } from "react";
 import type { MouseEvent } from "react";
 import { ImageOff } from "lucide-react";
-import { VideoPlaceholderIcon } from "@/features/grid/VideoPlaceholderIcon";
+import { VideoPlaceholderIcon } from "@/components/shared/media/VideoPlaceholderIcon";
+import { useThumbnailRetry } from "@/components/shared/media/use-thumbnail-retry";
 import { formatDuration } from "@/lib/format";
-import { thumbnailUrl, thumbnailBucket } from "@/lib/urls";
+import { thumbnailUrl, thumbnailBucket } from "@/lib/media/urls";
 import { useIsLifted } from "@/features/drag/drag-store";
 import { HoverPreview } from "@/features/grid/HoverPreview";
 import type { PreviewPositionReader } from "@/features/grid/HoverPreview";
@@ -25,8 +26,6 @@ const GLASS_PILL = cn(
   FLOATING_GLASS,
 );
 const NAME_PILL_MIN_SIZE = 240;
-
-export const THUMBNAIL_RETRY_DELAYS_MS = [400, 1500] as const;
 
 interface ImageTileProps {
   entry: FileEntry;
@@ -81,12 +80,7 @@ export function ImageTile({
   const [status, setStatus] = useState<{ src: string; value: "loaded" | "failed" } | null>(null);
   const loaded = status?.src === src && status.value === "loaded";
   const failed = status?.src === src && status.value === "failed";
-  const [retry, setRetry] = useState<{ src: string; count: number } | null>(null);
-  const retries = retry?.src === src ? retry.count : 0;
-  // The query only makes the webview request again; Rust ignores it.
-  const imgSrc = retries > 0 ? `${src}&retry=${retries}` : src;
-  const retryTimer = useRef<number | undefined>(undefined);
-  useEffect(() => () => window.clearTimeout(retryTimer.current), []);
+  const { imgSrc, onError } = useThumbnailRetry(src, () => setStatus({ src, value: "failed" }));
 
   // Time left while the preview plays; the duration pill counts down to it.
   const [remainingMs, setRemainingMs] = useState<number | null>(null);
@@ -101,16 +95,6 @@ export function ImageTile({
     },
     [src],
   );
-
-  const handleError = () => {
-    const delay = THUMBNAIL_RETRY_DELAYS_MS[retries];
-    if (delay === undefined) {
-      setStatus({ src, value: "failed" });
-      return;
-    }
-    window.clearTimeout(retryTimer.current);
-    retryTimer.current = window.setTimeout(() => setRetry({ src, count: retries + 1 }), delay);
-  };
 
   return (
     <TileContextMenu
@@ -170,7 +154,7 @@ export function ImageTile({
             decoding="async"
             loading="lazy"
             onLoad={() => setStatus({ src, value: "loaded" })}
-            onError={handleError}
+            onError={onError}
             className={cn(
               "absolute inset-0 size-full object-cover transition-opacity duration-150",
               loaded ? "opacity-100" : "opacity-0",

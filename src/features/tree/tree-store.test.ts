@@ -11,7 +11,7 @@ vi.mock("@/lib/bindings", () => ({
 }));
 
 import { closeTree, openTree, setTreeSort } from "@/lib/bindings";
-import { clearTreeListingCache, useTreeListing } from "@/hooks/use-tree-listing";
+import { clearTreeListingCache, useTreeListing } from "@/features/tree/use-tree-listing";
 
 const ROOT = "/pics";
 const row = (dir: number, name: string, size = 1): TreeRow => [

@@ -2,8 +2,8 @@ import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { listen } from "@tauri-apps/api/event";
 import { listFolder, specialDirs } from "@/lib/bindings";
-import { queryKeys } from "@/lib/query-keys";
-import { isTauri } from "@/lib/tauri";
+import { queryKeys } from "@/lib/query/query-keys";
+import { isTauri } from "@/lib/tauri/tauri";
 import type { ApiError, FolderErrorEvent, FolderListing, SortOptions } from "@/types/gallery";
 
 export function useSpecialDirs() {

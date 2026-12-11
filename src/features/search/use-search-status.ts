@@ -2,9 +2,9 @@ import { useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { create } from "zustand";
 import { isApiError, onSearchStatus, searchStatus } from "@/lib/bindings";
-import { queryClient } from "@/lib/query-client";
+import { queryClient } from "@/lib/query/query-client";
 import { formatBytes } from "@/lib/format";
-import { isTauri } from "@/lib/tauri";
+import { isTauri } from "@/lib/tauri/tauri";
 import { useSearchStore } from "@/features/search/search-store";
 import type { InstallProgress, SearchActivity, SearchStatus } from "@/types/search";
 

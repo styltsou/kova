@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { useFolderPreviewPaths, useVisibleFolderItems } from "@/hooks/use-folder-summary";
+import { useFolderPreviewPaths, useVisibleFolderItems } from "@/features/folders/use-folder-summary";
 import type { GalleryItem } from "@/features/grid/items";
 import { folderHasMedia, folderSummary } from "@/lib/bindings";
 import { INITIAL_UI_STATE, useUIStore } from "@/stores/ui-store";

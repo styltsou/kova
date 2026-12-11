@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { Play } from "lucide-react";
 import { animate } from "motion/react";
-import { BUCKET_SMALL, thumbnailUrl } from "@/lib/urls";
+import { BUCKET_SMALL, thumbnailUrl } from "@/lib/media/urls";
 import { FLOATING_GLASS } from "@/lib/glass";
 import { cn } from "@/lib/utils";
 import { isVideoKind, type FileEntry } from "@/types/gallery";

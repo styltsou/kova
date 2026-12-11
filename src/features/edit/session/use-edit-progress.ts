@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { useEditProgressStore } from "@/features/edit/progress-store";
-import { isTauri } from "@/lib/tauri";
+import { isTauri } from "@/lib/tauri/tauri";
 import type { EditProgress } from "@/types/gallery";
 
 /** Listen for batch-rotate progress from Rust and mirror it into the progress store. */

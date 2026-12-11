@@ -11,7 +11,7 @@ import {
 import { computeGridLayout, GRID_GAP, GRID_PADDING } from "@/features/grid/layout";
 import type { GalleryItem } from "@/features/grid/items";
 import { SECTION_HEADER_HEIGHT } from "@/features/grid/SectionHeader";
-import { useAppShortcuts } from "@/hooks/use-app-shortcuts";
+import { useAppShortcuts } from "@/app/shortcuts/use-app-shortcuts";
 import { trashImages } from "@/lib/bindings";
 import { trashSelection } from "@/features/trash/actions";
 import { useTrashConfirmStore } from "@/features/trash/trash-confirm-store";
@@ -26,7 +26,7 @@ vi.mock("@/lib/bindings", async (importOriginal) => ({
   trashImages: vi.fn(async () => ({ trashed: [], failed: [] })),
 }));
 
-vi.mock("@/lib/video-server", () => ({
+vi.mock("@/lib/media/video-server", () => ({
   videoBaseUrl: vi.fn(async () => "http://127.0.0.1:4000/tok"),
   invalidateVideoBaseUrl: vi.fn(),
 }));

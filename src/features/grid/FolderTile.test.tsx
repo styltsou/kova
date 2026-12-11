@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { FolderTile } from "@/features/grid/FolderTile";
-import { THUMBNAIL_RETRY_DELAYS_MS } from "@/features/grid/ImageTile";
+import { THUMBNAIL_RETRY_DELAYS_MS } from "@/components/shared/media/use-thumbnail-retry";
 import { folderSummary } from "@/lib/bindings";
 import type { FileEntry, FolderSummary } from "@/types/gallery";
 

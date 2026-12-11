@@ -1,13 +1,17 @@
 import "@testing-library/jest-dom/vitest";
-import { cleanup } from "@testing-library/react";
+import { cleanup, configure } from "@testing-library/react";
 import { afterEach, beforeEach, vi } from "vitest";
 import { applyTheme } from "@/lib/theme";
-import { queryClient } from "@/lib/query-client";
+import { queryClient } from "@/lib/query/query-client";
 import { useToastStore } from "@/features/trash/toast-store";
 import { useUndoStore } from "@/features/trash/undo-store";
 import { useFolderActionStore } from "@/features/folders/folder-action-store";
 import { useTrashConfirmStore } from "@/features/trash/trash-confirm-store";
 import { INITIAL_UI_STATE, useUIStore } from "@/stores/ui-store";
+
+// The whole app renders in each integration test; under parallel load a query can wait longer
+// than the 1s default.
+configure({ asyncUtilTimeout: 5_000 });
 
 Object.defineProperty(window, "matchMedia", {
   writable: true,

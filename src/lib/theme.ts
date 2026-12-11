@@ -1,5 +1,5 @@
 import type { ThemeMode } from "@/types/gallery";
-import { syncWindowBackground } from "@/lib/window";
+import { syncWindowBackground } from "@/lib/tauri/window";
 
 const DARK_QUERY = "(prefers-color-scheme: dark)";
 

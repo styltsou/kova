@@ -54,7 +54,7 @@ export function openDefault(path: string): Promise<void> {
 
 /**
  * The private video server's base URL, `http://127.0.0.1:{port}/{token}`. The server starts on
- * first use and stops when idle, so use `videoBaseUrl()` from `@/lib/video-server`, which caches
+ * first use and stops when idle, so use `videoBaseUrl()` from `@/lib/media/video-server`, which caches
  * this and re-asks after a failure.
  */
 export function videoBaseUrl(): Promise<string> {

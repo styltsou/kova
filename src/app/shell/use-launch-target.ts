@@ -3,7 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 import { useEditStore } from "@/features/edit/edit-store";
 import { useToastStore } from "@/features/trash/toast-store";
 import { launchTarget } from "@/lib/bindings";
-import { isTauri } from "@/lib/tauri";
+import { isTauri } from "@/lib/tauri/tauri";
 import { useUIStore } from "@/stores/ui-store";
 import type { LaunchTarget } from "@/types/gallery";
 

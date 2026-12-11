@@ -7,9 +7,9 @@ import {
   resetUnplayablePreviews,
 } from "@/features/grid/HoverPreview";
 import type { PreviewPositionReader } from "@/features/grid/HoverPreview";
-import { invalidateVideoBaseUrl } from "@/lib/video-server";
+import { invalidateVideoBaseUrl } from "@/lib/media/video-server";
 
-vi.mock("@/lib/video-server", () => ({
+vi.mock("@/lib/media/video-server", () => ({
   videoBaseUrl: vi.fn(async () => "http://127.0.0.1:4000/tok"),
   invalidateVideoBaseUrl: vi.fn(),
 }));

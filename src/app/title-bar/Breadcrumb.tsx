@@ -1,5 +1,5 @@
 import { Ellipsis, Folder } from "lucide-react";
-import { fitBreadcrumbs } from "@/lib/breadcrumb-fit";
+import { fitBreadcrumbs } from "@/app/title-bar/breadcrumb-fit";
 import { useElementSize } from "@/hooks/use-element-size";
 import { Tip } from "@/components/ui/tooltip";
 import {

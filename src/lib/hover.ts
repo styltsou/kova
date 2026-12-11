@@ -1,5 +1,5 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { isTauri } from "@/lib/tauri";
+import { isTauri } from "@/lib/tauri/tauri";
 
 const RESET_EVENT = "kova:hover-reset";
 const POINTER_LEFT_EVENT = "kova:window-pointer-left";

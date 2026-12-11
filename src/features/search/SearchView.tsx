@@ -13,7 +13,7 @@ import { refreshSearchStatus, useSearchStatus } from "@/features/search/use-sear
 import { useToastStore } from "@/features/trash/toast-store";
 import { errorMessage, searchAddFolder } from "@/lib/bindings";
 import { basename, formatCount, isPathInside, parentPath, toastName } from "@/lib/format";
-import { EASE_OUT } from "@/lib/motion";
+import { EASE_OUT } from "@/lib/motion/motion";
 import { cn } from "@/lib/utils";
 import { useUIStore } from "@/stores/ui-store";
 import { isVideoKind } from "@/types/gallery";

@@ -10,7 +10,7 @@ import {
   errorMessage,
   isApiError,
 } from "@/lib/bindings";
-import { queryClient } from "@/lib/query-client";
+import { queryClient } from "@/lib/query/query-client";
 import { cn } from "@/lib/utils";
 import {
   SettingsGroup,
@@ -18,7 +18,7 @@ import {
   settingsDangerButton,
   settingsError,
   settingsHint,
-} from "@/app/settings-ui";
+} from "@/components/shared/settings/settings-ui";
 import { useToastStore } from "@/features/trash/toast-store";
 import type { CloudAccount, CloudProviderKind, CloudStatus } from "@/types/cloud";
 

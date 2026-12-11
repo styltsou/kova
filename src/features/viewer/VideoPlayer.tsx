@@ -17,7 +17,7 @@ import { AnimatePresence, useReducedMotion } from "motion/react";
 import * as m from "motion/react-m";
 import { Tip } from "@/components/ui/tooltip";
 import { DOCKED_GLASS, FLOATING_GLASS, GLASS } from "@/lib/glass";
-import { EASE_OUT } from "@/lib/motion";
+import { EASE_OUT } from "@/lib/motion/motion";
 import { cn } from "@/lib/utils";
 import { hoverAllowed, onHoverReset } from "@/lib/hover";
 import { useUIStore } from "@/stores/ui-store";

@@ -8,12 +8,11 @@ import {
 } from "@/components/ui/context-menu";
 import { Shortcut } from "@/components/ui/kbd";
 import { Tip } from "@/components/ui/tooltip";
-import { menuKeys, runMenuKey } from "@/components/shared/menu-keys";
+import { menuKeys, runMenuKey } from "@/components/shared/menus/menu-keys";
+import { menuContentClass, menuItemClass } from "@/components/shared/menus/menu-styles";
 import { useFolderActionStore } from "@/features/folders/folder-action-store";
 import { itemPath, type GalleryItem } from "@/features/grid/items";
 import { menuLabel, selectionActions, type SelectedItems } from "@/features/grid/item-actions";
-import { GLASS } from "@/lib/glass";
-import { cn } from "@/lib/utils";
 import { useUIStore } from "@/stores/ui-store";
 
 /**
@@ -22,12 +21,7 @@ import { useUIStore } from "@/stores/ui-store";
  */
 export const GalleryItemsContext = createContext<() => GalleryItem[]>(() => []);
 
-export const menuContentClass = cn(
-  GLASS,
-  "w-max min-w-48 whitespace-nowrap p-1.5 duration-150 ease-out motion-reduce:animate-none",
-);
-export const menuItemClass =
-  "cursor-pointer rounded-sm focus:bg-foreground/[0.08] focus:text-foreground focus:*:[svg]:text-foreground";
+
 
 /**
  * A right-click on a tile outside the selection makes that tile the whole selection; on a tile

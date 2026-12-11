@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { coverageNotes, searchMatches } from "@/features/search/SearchView";
 import { noResultsNote } from "@/features/search/scoped-search";
-import { folderStatus, modelStatus } from "@/features/search/SearchSettings";
+import { folderStatus } from "@/features/search/settings/folder-status";
+import { modelStatus } from "@/features/search/settings/model-status";
 import type { Coverage, FolderCoverage, SearchModel } from "@/types/search";
 
 const coverage = (overrides: Partial<Coverage>): Coverage => ({

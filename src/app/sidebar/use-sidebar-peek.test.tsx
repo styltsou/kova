@@ -1,6 +1,6 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { useSidebarPeek } from "@/hooks/use-sidebar-peek";
+import { useSidebarPeek } from "@/app/sidebar/use-sidebar-peek";
 import { installHoverLifecycle } from "@/lib/hover";
 import { useUIStore } from "@/stores/ui-store";
 

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
-import { isTauri } from "@/lib/tauri";
+import { isTauri } from "@/lib/tauri/tauri";
 import type { MetadataProgress, ThumbProgress } from "@/types/gallery";
 
 /**

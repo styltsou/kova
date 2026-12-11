@@ -1,6 +1,6 @@
 import { getVersion } from "@tauri-apps/api/app";
 import packageJson from "../../package.json";
-import { inNativeShell } from "@/lib/window";
+import { inNativeShell } from "@/lib/tauri/window";
 
 let cached: string | null = null;
 

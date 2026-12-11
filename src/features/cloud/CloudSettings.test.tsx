@@ -10,7 +10,7 @@ import {
   cloudDisconnect,
   cloudStatus,
 } from "@/lib/bindings";
-import { queryClient } from "@/lib/query-client";
+import { queryClient } from "@/lib/query/query-client";
 import type { CloudAccount, CloudStatus } from "@/types/cloud";
 
 vi.mock("@/lib/bindings", async (importActual) => ({

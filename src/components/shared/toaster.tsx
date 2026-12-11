@@ -5,7 +5,7 @@ import * as m from "motion/react-m";
 import { useToastStore } from "@/features/trash/toast-store";
 import { useElementSize } from "@/hooks/use-element-size";
 import { FLOATING_GLASS_HOVER, GLASS } from "@/lib/glass";
-import { EASE_OUT } from "@/lib/motion";
+import { EASE_OUT } from "@/lib/motion/motion";
 import { cn } from "@/lib/utils";
 import { useUIStore } from "@/stores/ui-store";
 

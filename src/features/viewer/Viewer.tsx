@@ -34,7 +34,7 @@ import { useImageDetails } from "@/hooks/use-image-details";
 import { useElementSize } from "@/hooks/use-element-size";
 import type { MetadataMap } from "@/hooks/use-metadata";
 import { ERROR_GLASS, FLOATING_GLASS, FLOATING_GLASS_HOVER } from "@/lib/glass";
-import { mediaUrl, thumbnailBucket, thumbnailUrl } from "@/lib/urls";
+import { mediaUrl, thumbnailBucket, thumbnailUrl } from "@/lib/media/urls";
 import { cn } from "@/lib/utils";
 import { useUIStore } from "@/stores/ui-store";
 import { isVideoKind } from "@/types/gallery";

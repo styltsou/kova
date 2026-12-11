@@ -2,9 +2,9 @@ import type { ReactNode } from "react";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { LazyMotion, MotionConfig } from "motion/react";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { queryClient } from "@/lib/query-client";
+import { queryClient } from "@/lib/query/query-client";
 
-const loadMotionFeatures = () => import("@/lib/motion-features").then((module) => module.default);
+const loadMotionFeatures = () => import("@/lib/motion/motion-features").then((module) => module.default);
 
 interface AppProvidersProps {
   children: ReactNode;

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { invalidateVideoBaseUrl, videoBaseUrl } from "@/lib/video-server";
-import { canPlayVideo } from "@/lib/video";
-import { encodePathBase64Url, videoUrl } from "@/lib/urls";
+import { invalidateVideoBaseUrl, videoBaseUrl } from "@/lib/media/video-server";
+import { canPlayVideo } from "@/lib/media/video";
+import { encodePathBase64Url, videoUrl } from "@/lib/media/urls";
 import { videoBaseUrl as askForVideoBaseUrl } from "@/lib/bindings";
 
 vi.mock("@/lib/bindings", () => ({

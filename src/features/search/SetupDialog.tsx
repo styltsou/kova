@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { FolderPlus, Loader2 } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
-import { chooseFolder } from "@/lib/dialog";
+import { chooseFolder } from "@/lib/tauri/dialog";
 import { errorMessage, searchAddFolder, searchSetPaused } from "@/lib/bindings";
 import { formatBytes, isPathInside, parentPath } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -12,7 +12,7 @@ import {
   useInstallStore,
   useSearchStatus,
 } from "@/features/search/use-search-status";
-import { useSpecialDirs } from "@/hooks/use-folder-listing";
+import { useSpecialDirs } from "@/features/folders/use-folder-listing";
 import { useUIStore } from "@/stores/ui-store";
 
 interface Candidate {

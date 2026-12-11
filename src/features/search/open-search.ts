@@ -1,5 +1,5 @@
 import { errorMessage, searchStatus } from "@/lib/bindings";
-import { queryClient } from "@/lib/query-client";
+import { queryClient } from "@/lib/query/query-client";
 import { useToastStore } from "@/features/trash/toast-store";
 import { useSearchStore } from "@/features/search/search-store";
 import { isSearchReady, SEARCH_STATUS_KEY } from "@/features/search/use-search-status";

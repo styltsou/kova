@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { videoUrl } from "@/lib/urls";
-import { invalidateVideoBaseUrl, videoBaseUrl } from "@/lib/video-server";
+import { videoUrl } from "@/lib/media/urls";
+import { invalidateVideoBaseUrl, videoBaseUrl } from "@/lib/media/video-server";
 import { cn } from "@/lib/utils";
 
 /** How long after mounting the preview may take to start moving before it gives up. */

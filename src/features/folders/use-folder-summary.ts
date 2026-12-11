@@ -2,7 +2,7 @@ import { useQueries, useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 import type { GalleryItem } from "@/features/grid/items";
 import { folderHasMedia, folderSummary } from "@/lib/bindings";
-import { queryKeys } from "@/lib/query-keys";
+import { queryKeys } from "@/lib/query/query-keys";
 import { useUIStore } from "@/stores/ui-store";
 
 function folderSummaryQuery(path: string, showHidden: boolean) {

@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { setVisible } from "@/lib/bindings";
-import { isTauri } from "@/lib/tauri";
+import { isTauri } from "@/lib/tauri/tauri";
 
 const VISIBLE_DEBOUNCE_MS = 120;
 

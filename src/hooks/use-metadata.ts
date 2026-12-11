@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { loadMetadata } from "@/lib/bindings";
-import { queryKeys } from "@/lib/query-keys";
+import { queryKeys } from "@/lib/query/query-keys";
 import type { ImageMeta } from "@/types/gallery";
 
 export type MetadataMap = Map<string, ImageMeta>;

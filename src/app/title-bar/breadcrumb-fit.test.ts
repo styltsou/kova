@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fitBreadcrumbs, LAST_MAX_WIDTH, SEGMENT_MAX_WIDTH } from "@/lib/breadcrumb-fit";
+import { fitBreadcrumbs, LAST_MAX_WIDTH, SEGMENT_MAX_WIDTH } from "@/app/title-bar/breadcrumb-fit";
 import type { Breadcrumb } from "@/lib/format";
 
 function crumbs(...names: string[]): Breadcrumb[] {

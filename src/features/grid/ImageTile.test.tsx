@@ -3,7 +3,8 @@ import { act, fireEvent, render as renderUI, screen } from "@testing-library/rea
 import userEvent from "@testing-library/user-event";
 import type { ReactElement } from "react";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { ImageTile, THUMBNAIL_RETRY_DELAYS_MS } from "@/features/grid/ImageTile";
+import { ImageTile } from "@/features/grid/ImageTile";
+import { THUMBNAIL_RETRY_DELAYS_MS } from "@/components/shared/media/use-thumbnail-retry";
 import type { FileEntry, ImageMeta } from "@/types/gallery";
 
 function entry(modifiedAtMs = 1): FileEntry {
@@ -28,7 +29,7 @@ function tile(modifiedAtMs = 1, tileSize = 160, bucketSize?: number) {
   );
 }
 
-vi.mock("@/lib/video-server", () => ({
+vi.mock("@/lib/media/video-server", () => ({
   videoBaseUrl: vi.fn(async () => "http://127.0.0.1:4000/tok"),
   invalidateVideoBaseUrl: vi.fn(),
 }));

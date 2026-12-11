@@ -6,7 +6,7 @@ const native = vi.hoisted(() => ({
   focus: null as ((event: { payload: boolean }) => void) | null,
   stop: vi.fn(),
 }));
-vi.mock("@/lib/tauri", () => ({ isTauri: () => native.enabled }));
+vi.mock("@/lib/tauri/tauri", () => ({ isTauri: () => native.enabled }));
 vi.mock("@tauri-apps/api/window", () => ({
   getCurrentWindow: () => ({
     onFocusChanged: async (callback: (event: { payload: boolean }) => void) => {

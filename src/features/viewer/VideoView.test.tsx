@@ -7,9 +7,9 @@ import { useToastStore } from "@/features/trash/toast-store";
 import { Viewer } from "@/features/viewer/Viewer";
 import { VIDEO_START_TIMEOUT_MS, VideoView, VOLUME_PIN_MS } from "@/features/viewer/VideoView";
 import { openDefault, videoBaseUrl as askForVideoBaseUrl } from "@/lib/bindings";
-import { queryClient } from "@/lib/query-client";
-import { videoUrl } from "@/lib/urls";
-import { invalidateVideoBaseUrl } from "@/lib/video-server";
+import { queryClient } from "@/lib/query/query-client";
+import { videoUrl } from "@/lib/media/urls";
+import { invalidateVideoBaseUrl } from "@/lib/media/video-server";
 import { useUIStore } from "@/stores/ui-store";
 import type { FileEntry } from "@/types/gallery";
 

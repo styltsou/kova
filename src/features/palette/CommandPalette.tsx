@@ -22,11 +22,11 @@ import {
 } from "lucide-react";
 import { Dialog as DialogPrimitive } from "radix-ui";
 import { Kbd, Shortcut } from "@/components/ui/kbd";
-import { FOLDER_PATH } from "@/features/grid/folder-path";
-import { FolderFace } from "@/features/grid/FolderTile";
+import { FOLDER_PATH } from "@/components/shared/media/folder-path";
+import { FolderFace } from "@/components/shared/media/folder-face";
 import { folderActions, photoActions, type ItemAction } from "@/features/grid/item-actions";
 import { useFolderActionStore } from "@/features/folders/folder-action-store";
-import { THUMBNAIL_RETRY_DELAYS_MS } from "@/features/grid/ImageTile";
+import { useThumbnailRetry } from "@/components/shared/media/use-thumbnail-retry";
 import type { GalleryItem } from "@/features/grid/items";
 import { commandGroups, type Command, type CommandGroup } from "@/features/palette/commands";
 import { usePaletteStore } from "@/features/palette/palette-store";
@@ -37,11 +37,11 @@ import { SearchEmptyState } from "@/features/search/SearchEmptyState";
 import { useSearchStore } from "@/features/search/search-store";
 import { isSearchReady, useSearchStatus } from "@/features/search/use-search-status";
 import { basename, formatCount, parentPath } from "@/lib/format";
-import { useFolderSummary } from "@/hooks/use-folder-summary";
+import { useFolderSummary } from "@/features/folders/use-folder-summary";
 import { places } from "@/lib/places";
 import { applyTheme } from "@/lib/theme";
 import { SORT_OPTIONS } from "@/lib/sort";
-import { BUCKET_SMALL, thumbnailUrl } from "@/lib/urls";
+import { BUCKET_SMALL, thumbnailUrl } from "@/lib/media/urls";
 import { cn } from "@/lib/utils";
 import { useUIStore } from "@/stores/ui-store";
 import { isVideoKind, type FileEntry, type SpecialDirs, type ThemeMode } from "@/types/gallery";
@@ -1076,22 +1076,16 @@ function FolderCell({
  * as grid tiles do; only a photo that keeps failing is reported as missing.
  */
 function Thumbnail({ photo, onMissing }: { photo: FileEntry; onMissing: () => void }) {
-  const [retries, setRetries] = useState(0);
-  const timer = useRef<number | undefined>(undefined);
-  useEffect(() => () => window.clearTimeout(timer.current), []);
   const src = thumbnailUrl(photo.path, photo.modifiedAtMs, BUCKET_SMALL);
+  const { imgSrc, retries, onError } = useThumbnailRetry(src, onMissing);
 
   return (
     <img
       key={retries}
-      src={retries > 0 ? `${src}&retry=${retries}` : src}
+      src={imgSrc}
       alt=""
       draggable={false}
-      onError={() => {
-        const delay = THUMBNAIL_RETRY_DELAYS_MS[retries];
-        if (delay === undefined) onMissing();
-        else timer.current = window.setTimeout(() => setRetries(retries + 1), delay);
-      }}
+      onError={onError}
       className="size-full object-cover"
     />
   );
