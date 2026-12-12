@@ -43,6 +43,18 @@ with Dropbox and read-only browsing. It is built in the `cloud` worktree on a lo
 task by task. T1 (Dropbox sign-in, new crate `crates/cloud`) is a gate: no browsing work until the
 human has connected a real account in the native Linux window.
 
+**Color palettes and color search** (`docs/proposals/color/color.md`) were approved on 2026-12-12.
+Palettes are file metadata for every photo, not tied to AI Search. Build it task by task. T1 (palette
+extraction in `gallery-core/src/color/`, benchmark and evaluation report) is a gate: no caching,
+info panel or search work until the human has reviewed the palettes and timings. T1 was reviewed on
+2026-12-12: nearest-pixel snapping, the other defaults kept (`t1-results.md`). T2 (palette cache,
+thumbnail worker and indexer writing it, move carry-over, one-photo command) was approved on
+2026-12-12 and is done (`t2-results.md`). The work is split in two parts (decided 2026-12-12):
+part 1, palettes (T1–T3), is finished and reviewed in the native Linux window before part 2, color
+search (T4–T5), starts. T3 (info panel swatches as circles; video palettes) was approved
+on 2026-12-12 and is built (`t3-results.md`); it waits for the human's check in the native Linux
+window before part 2. T5 changes the interface and needs interaction approval.
+
 M3 delivered: the edit algebra and crop geometry, edit mode (crop, rotate, flip, aspect presets,
 undo/redo), Save and Save as copy, quick rotate, safe replace-saving through the Trash, metadata
 preservation, and Rust-issued undo tokens. See `docs/decisions.md` for the deliberate deviations

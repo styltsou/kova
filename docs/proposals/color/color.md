@@ -1,6 +1,6 @@
 # Proposal: color palettes and color search
 
-Status: **proposed, not approved** (2026-12-12). Nothing here is built.
+Status: **approved** (2026-12-12). Built in two parts, task by task (section 8). Part 1 (palettes): T1–T3 built; waits for the human's check in the native window. Part 2 (color search): not started.
 
 ## 1. Summary
 
@@ -104,9 +104,9 @@ textures look muddy. After clustering, each color is **snapped to the real sampl
 its cluster's mean**, and coverage is then measured against the snapped colors. Display and search
 both use the snapped value, so the round trip still holds.
 
-T1 compares plain snapping with a variant that prefers higher chroma among pixels close to the mean,
-on the evaluation corpus, and keeps whichever looks right. Risk to watch: in very noisy photos the
-nearest pixel may be a noise pixel; that is what the corpus check is for.
+T1 compared plain snapping with a variant that prefers higher chroma among pixels close to the mean.
+**Decided at the T1 review (2026-12-12): nearest pixel.** It keeps each swatch faithful to the area
+it stands for; the vivid variant stays in the code only for the evaluation report.
 
 ### 4.4 Input: the 512 px thumbnail
 
@@ -207,20 +207,32 @@ Recorded so the design leaves room for it. Nothing in sections 2–5 depends on 
 
 ## 8. Tasks
 
-| Task | What | Gate |
-|---|---|---|
-| T1 | Rust port of extraction with snapping and the reduced sample counts; ported tests; a benchmark and an evaluation corpus of generated fixtures plus photos the human chooses; report palettes side by side with mnemee's | **Yes:** the human reviews palettes and timings before T2 |
-| T2 | Palette in the metadata cache; thumbnail worker writes it; move carry-over; AI Search indexer writes it; Tauri command for one photo's palette | No |
-| T3 | Info panel swatches, copy hex | Interaction approval |
-| T4 | Color search in Rust: scope enumeration, background filling with coverage, ranking; typed command | No |
-| T5 | Color chips in the search row, picker, **Find photos with this color** | Interaction approval |
+Built as two parts, each finished and reviewed on its own (decided 2026-12-12). Part 2 starts once
+Part 1 is done.
+
+### Part 1: palettes
+
+Done when the info panel shows palettes and the human has checked them in the native Linux window.
+
+| Task | What | Gate | State |
+|---|---|---|---|
+| T1 | Rust port of extraction with snapping and the reduced sample counts; ported tests; a benchmark and an evaluation corpus of generated fixtures plus photos the human chooses; report palettes side by side with mnemee's | **Yes:** the human reviews palettes and timings before T2 | Done, reviewed (`t1-results.md`) |
+| T2 | Palette in the metadata cache; filled in for every photo whose thumbnail is served and every photo AI Search embeds; move carry-over; Tauri command for one photo's palette | No | Done (`t2-results.md`) |
+| T3 | Info panel swatches (circles), copy hex; video palettes from the thumbnail frame | Interaction approval (given 2026-12-12) | Built (`t3-results.md`); native-window check pending |
+
+### Part 2: color search
+
+| Task | What | Gate | State |
+|---|---|---|---|
+| T4 | Color search in Rust: scope enumeration, background filling with coverage, ranking; typed command | No | Not started |
+| T5 | Color chips in the search row, picker, **Find photos with this color** | Interaction approval | Not started |
 
 Platform: nothing here is platform-specific. The thumbnail and decode paths it builds on already run
 on all three targets.
 
 ## 9. Open questions
 
-1. Swatch width by coverage, or equal widths?
+1. Swatch width by coverage, or equal widths? Decided 2026-12-12: circles of one size.
 2. Should color search ignore near-black, near-white and gray palette entries unless the query color
    is itself neutral? mnemee does not, and most photos contain neutrals.
 3. Accept the color management gap for the first version (section 6)?

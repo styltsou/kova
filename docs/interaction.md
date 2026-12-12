@@ -526,6 +526,26 @@ is not verified to cover native pinch on those platforms.
   positions. When the info panel is open, it extends to the bottom of the viewer and the rail
   occupies the space to its left.
 - `I` toggles the info panel (file facts, and camera/lens/exposure when the file has EXIF).
+- **Colors** in the info panel (approved 2026-12-12): the last row shows the photo's palette as up
+  to six **circles** of one size (36 px, 6 px apart; changed from equal-width bars the same day),
+  most salient color first (salience, not coverage, sets the order). Hovering or focusing a swatch
+  shows its hex and a copy icon inside it; clicking copies the hex and the copy icon cross-fades
+  into a check (150 ms, ease-out: it shrinks and blurs out as the check grows and sharpens in),
+  which turns back after 1.2 s. The check is the confirmation: there is no "Copied" tooltip or
+  toast. Icons are dark on light colors and light on dark ones. Reduced motion swaps them without
+  the fade. A video's row is labelled "Colors (thumbnail frame)". While the palette is read, six
+  placeholder circles pulse (static with reduced motion); a file without a palette shows no row.
+  Palettes are computed and cached in Rust (`docs/proposals/color/color.md`). See
+  `src/features/viewer/ColorSwatches.test.tsx`.
+- Info panel rows (changed 2026-12-12): there is **no Folder row** in Folders, where the breadcrumb
+  and the path already say it; All photos keeps it (see All photos). **Modified** is not a row but
+  a muted footer line pinned to the bottom of the card, below Colors, with no separator: a
+  file-with-pen icon and the date ("12 Dec 2026, 11:20"), with the tooltip "Modified" on hover or
+  focus. The word is read by screen readers, not shown. The card's edges are balanced: the
+  "Details" title, the **Show in Files** icon (a 32 px shadcn ghost icon button whose hover is a
+  14% layer of the text colour, as on the floating controls) and the footer line are
+  all 20 px from the nearest edges, matching the side padding. See
+  `src/features/viewer/InfoPanel.test.tsx`.
 - **Background** (Settings → Viewer background, added 2026-12-08): **Plain** (default) is the app
   canvas. **Blurred photo** fills the space around the photo or video with the grid's cached
   thumbnail (never the full image), covering the viewer, blurred 48px, slightly saturated and

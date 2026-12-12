@@ -9,4 +9,5 @@ export const queryKeys = {
   imageDetails: (path: string, modifiedAtMs: number) =>
     ["image-details", path, modifiedAtMs] as const,
   metadata: (path: string | null) => ["metadata", path] as const,
+  palette: (path: string, modifiedAtMs: number) => ["palette", path, modifiedAtMs] as const,
 };

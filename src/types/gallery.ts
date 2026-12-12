@@ -189,6 +189,18 @@ export interface ExifDetails {
   iso: number | null;
 }
 
+/** One color of a photo's or video's palette. Palettes come most salient first. */
+export interface PaletteColor {
+  /** `#rrggbb`, lowercase. */
+  hex: string;
+  /** Share of the image nearest to this color, 0 to 1. */
+  coverage: number;
+  /** How much the color stands out, 0 to 1; the palette is ordered by it. */
+  salience: number;
+  /** A small vivid detail rather than a broad area. */
+  accent: boolean;
+}
+
 /** What Kova was asked to open ("Open with", `kova photo.jpg`), resolved and validated in Rust. */
 export interface LaunchTarget {
   folder: string;

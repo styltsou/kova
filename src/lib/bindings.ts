@@ -10,6 +10,7 @@ import type {
   ImageMeta,
   LaunchTarget,
   OpenTreeResult,
+  PaletteColor,
   TreeMessage,
   EditPayload,
   RotateOutcome,
@@ -121,6 +122,11 @@ export function closeTree(session: number): Promise<void> {
 
 export function imageDetails(path: string): Promise<ExifDetails> {
   return invoke<ExifDetails>("image_details", { path });
+}
+
+/** A photo's or video's color palette, computed in Rust from its 512 px thumbnail and cached. */
+export function mediaPalette(path: string): Promise<PaletteColor[]> {
+  return invoke<PaletteColor[]>("media_palette", { path });
 }
 
 export function trashImages(paths: string[]): Promise<TrashOutcome> {
