@@ -3,13 +3,10 @@ import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import {
-  BUFFERING_SPINNER_DELAY_MS,
-  SEEK_FEEDBACK_MS,
-  VideoPlayer,
-  formatTime,
-} from "@/features/viewer/VideoPlayer";
-import type { VideoKeyHandler } from "@/features/viewer/VideoPlayer";
+import { BUFFERING_SPINNER_DELAY_MS, SEEK_FEEDBACK_MS } from "@/features/viewer/video/constants";
+import { VideoPlayer } from "@/features/viewer/video/VideoPlayer";
+import { formatTime } from "@/features/viewer/video/format";
+import type { VideoKeyHandler } from "@/features/viewer/video/types";
 import { installHoverLifecycle } from "@/lib/hover";
 
 const play = vi.fn(async () => undefined);
@@ -553,5 +550,52 @@ describe("VideoPlayer", () => {
     const view = setup();
     view.unmount();
     expect(view.press(" ")).toBe(false);
+  });
+
+  it("does not resume an unmounted player when a pending scrub ends", () => {
+    const { element, unmount } = setup();
+    pause.mockImplementation(() => undefined);
+    Object.defineProperty(element, "paused", { value: false, configurable: true });
+    fireEvent.play(element);
+    fireEvent.pointerDown(screen.getByRole("slider", { name: "Video progress" }), { button: 0 });
+    expect(pause).toHaveBeenCalledTimes(1);
+    unmount();
+    fireEvent.pointerUp(window);
+    fireEvent(element, new Event("seeked"));
+    expect(play).not.toHaveBeenCalled();
+  });
+
+  it("discards a queued seek when the media source is emptied", () => {
+    const { element, press } = setup();
+    element.currentTime = 30;
+    Object.defineProperty(element, "seeking", { value: true, configurable: true });
+    press("l");
+    fireEvent(element, new Event("emptied"));
+    Object.defineProperty(element, "seeking", { value: false, configurable: true });
+    fireEvent(element, new Event("seeked"));
+    expect(element.currentTime).toBe(30);
+  });
+
+  it("keeps the video, controls and time-display choice through fullscreen and chrome changes", () => {
+    const { element, rerenderWith } = setup();
+    const bar = screen.getByTestId("video-controls");
+    fireEvent.click(screen.getByTestId("video-time"));
+    expect(screen.getByTestId("video-time")).toHaveTextContent("-1:00 / 1:00");
+    Object.defineProperty(document, "fullscreenElement", {
+      configurable: true,
+      value: screen.getByTestId("video-player"),
+    });
+    try {
+      fireEvent(document, new Event("fullscreenchange"));
+      rerenderWith(false);
+      expect(screen.getByLabelText("clip")).toBe(element);
+      expect(screen.getByTestId("video-controls")).toBe(bar);
+      expect(bar).toHaveAttribute("inert");
+    } finally {
+      Reflect.deleteProperty(document, "fullscreenElement");
+    }
+    fireEvent(document, new Event("fullscreenchange"));
+    expect(screen.getByTestId("video-time")).toHaveTextContent("-1:00 / 1:00");
+    expect(bar).not.toHaveAttribute("inert");
   });
 });

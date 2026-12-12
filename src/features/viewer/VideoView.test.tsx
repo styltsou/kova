@@ -5,7 +5,11 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vites
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { useToastStore } from "@/features/trash/toast-store";
 import { Viewer } from "@/features/viewer/Viewer";
-import { VIDEO_START_TIMEOUT_MS, VideoView, VOLUME_PIN_MS } from "@/features/viewer/VideoView";
+import {
+  VIDEO_START_TIMEOUT_MS,
+  VideoView,
+  VOLUME_PIN_MS,
+} from "@/features/viewer/video/VideoView";
 import { openDefault, videoBaseUrl as askForVideoBaseUrl } from "@/lib/bindings";
 import { queryClient } from "@/lib/query/query-client";
 import { videoUrl } from "@/lib/media/urls";
