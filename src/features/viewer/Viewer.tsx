@@ -2,12 +2,13 @@ import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState 
 import type { Ref } from "react";
 import { Copy } from "lucide-react";
 import { EditMode } from "@/features/edit/EditMode";
-import { useEditStore } from "@/features/edit/edit-store";
+import { useCropGeometry } from "@/features/edit/preview/use-crop-geometry";
 import { InfoPanel } from "@/features/viewer/InfoPanel";
 import { ViewerMessage } from "@/features/viewer/ViewerMessage";
 import { ViewerControls } from "@/features/viewer/controls/ViewerControls";
 import { ViewerTools } from "@/features/viewer/controls/ViewerTools";
 import { useViewerChrome } from "@/features/viewer/controls/use-viewer-chrome";
+import { useEditSpeed } from "@/features/viewer/controls/use-edit-speed";
 import { BlurredBackdrop } from "@/features/viewer/image/BlurredBackdrop";
 import { ImageStage } from "@/features/viewer/image/ImageStage";
 import { useImageTransform } from "@/features/viewer/image/use-image-transform";
@@ -56,7 +57,6 @@ export function Viewer({ path, images, metadata, toolsSlot, backToGridRef }: Vie
   const [openedOnVideo] = useState(isVideo);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const videoKeys = useRef<VideoKeyHandler | null>(null);
-  const editing = useEditStore((state) => state.session?.path === path);
   const [infoOpen, setInfoOpen] = useState(false);
   const infoOpenRef = useRef(infoOpen);
   infoOpenRef.current = infoOpen;
@@ -67,7 +67,8 @@ export function Viewer({ path, images, metadata, toolsSlot, backToGridRef }: Vie
   const thumbnailSize = useUIStore((state) => state.thumbnailSize);
   const backdrop = useUIStore((state) => state.viewerBackdrop);
   const showThumbnailRail = useUIStore((state) => state.showThumbnailRail);
-  const railVisible = showThumbnailRail && images.length > 2 && !editing && entry !== undefined;
+  // The dock keeps its space even when its controls give way to the edit toolbar.
+  const railVisible = showThumbnailRail && images.length > 2 && entry !== undefined;
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [measureRef, container] = useElementSize<HTMLDivElement>();
@@ -82,6 +83,14 @@ export function Viewer({ path, images, metadata, toolsSlot, backToGridRef }: Vie
   );
   const transform = useImageTransform(container, railVisible, isVideo);
   const { view, setView, natural, setNatural, fit, current, resetFit, zoomBy } = transform;
+  const edit = useCropGeometry(
+    path,
+    container,
+    natural,
+    transform.overflow,
+    transform.editOverhang,
+  );
+  const editing = edit !== null;
   const src = entry ? mediaUrl(entry.path, entry.modifiedAtMs) : null;
   // Reuse the clicked tile's cached thumbnail until decode, unless the file has changed.
   const preview = useUIStore((state) => state.viewerPreview);
@@ -116,10 +125,11 @@ export function Viewer({ path, images, metadata, toolsSlot, backToGridRef }: Vie
     index,
     meta,
     natural,
-    resetFit,
+    resetFit: transform.fitForEdit,
     editing,
   });
   const { chromeVisible, showChrome } = useViewerChrome();
+  const editSpeed = useEditSpeed(editing);
   const controlsVisible = chromeVisible || playerActive;
   useViewerKeyboard({
     backToGrid,
@@ -135,7 +145,7 @@ export function Viewer({ path, images, metadata, toolsSlot, backToGridRef }: Vie
     zoomBy,
     resetFit,
   });
-  const gestures = useImageGestures({ transform, stageRef, mediaAreaRef, showChrome });
+  const gestures = useImageGestures({ transform, stageRef, mediaAreaRef, showChrome, editing });
   useImagePreload(images, index);
 
   const copyPath = async () => {
@@ -178,7 +188,9 @@ export function Viewer({ path, images, metadata, toolsSlot, backToGridRef }: Vie
         onDoubleClick={gestures.handleDoubleClick}
         className={cn(
           "relative min-h-0 flex-1 touch-none select-none",
-          railVisible && zoomed && !isVideo ? "overflow-visible" : "overflow-hidden",
+          // Both zoom and the edit-to-view transition can extend into the dock. Only the
+          // outer viewer clips them, including the first frame after leaving edit mode.
+          railVisible && !isVideo ? "overflow-visible" : "overflow-hidden",
           zoomed ? "cursor-grab active:cursor-grabbing" : "cursor-default",
         )}
       >
@@ -227,6 +239,7 @@ export function Viewer({ path, images, metadata, toolsSlot, backToGridRef }: Vie
             <ImageStage
               src={src}
               name={entry.name}
+              edit={edit}
               placeholderSrc={placeholderSrc}
               placeholderShown={placeholderShown}
               tileSrc={tileSrc}
@@ -250,6 +263,7 @@ export function Viewer({ path, images, metadata, toolsSlot, backToGridRef }: Vie
         </div>
 
         <ViewerControls
+          editing={editing}
           available={entry !== undefined}
           isVideo={isVideo}
           infoOpen={infoOpen}
@@ -291,6 +305,8 @@ export function Viewer({ path, images, metadata, toolsSlot, backToGridRef }: Vie
       <InfoPanel
         onBackToGrid={backToGrid}
         open={infoOpen && entry !== undefined}
+        editing={editing}
+        fast={editSpeed}
         entry={entry}
         meta={meta}
         details={details}
@@ -300,17 +316,22 @@ export function Viewer({ path, images, metadata, toolsSlot, backToGridRef }: Vie
       />
       {railVisible ? (
         <ThumbnailRail
+          editing={editing}
           images={images}
           index={index}
           onSelect={openViewer}
           zoomed={!isVideo && zoomed && current.scale > fit * 1.005}
           infoOpen={infoOpen}
+          fast={editSpeed}
         />
       ) : null}
-      {editing && entry ? (
+      {entry && !isVideo ? (
         <EditMode
-          entry={entry}
+          key={entry.path}
+          path={entry.path}
+          geometry={edit}
           onExit={(copyPath) => {
+            showChrome();
             if (copyPath) setSavedCopy({ from: entry.path, to: copyPath });
           }}
         />

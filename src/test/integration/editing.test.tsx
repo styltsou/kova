@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { StrictMode } from "react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import App from "@/App";
 import { listFolder, rotateImages, saveEdit, trashImages, undoFileActions } from "@/lib/bindings";
 import { useEditStore } from "@/features/edit/edit-store";
@@ -95,6 +95,206 @@ describe("editing", () => {
     await user.click(await screen.findByRole("button", { name: "Edit" }));
 
     expect(await screen.findByRole("dialog", { name: "Editing IMG_2.jpg" })).toBeInTheDocument();
+  });
+
+  it("uses the chosen blurred thumbnail in edit mode without transforming the background", async () => {
+    const { user, editor } = await openEditor();
+    expect(within(editor).queryByTestId("viewer-backdrop")).not.toBeInTheDocument();
+    const thumbnail = within(editor).getByTestId("viewer-placeholder").getAttribute("src");
+
+    act(() => useUIStore.getState().setViewerBackdrop("blur"));
+    const backdrop = within(editor).getByTestId("viewer-backdrop");
+    const backgroundImage = backdrop.querySelector("img");
+    expect(backgroundImage).toHaveAttribute("src", thumbnail);
+    expect(backgroundImage?.getAttribute("src")).toMatch(/^thumb:\/\//);
+
+    await user.keyboard("rm");
+    await user.click(within(editor).getByRole("button", { name: "1:1" }));
+    expect(within(editor).getByTestId("viewer-backdrop")).toBe(backdrop);
+    expect(backgroundImage).not.toHaveAttribute("style");
+    expect(backgroundImage).toHaveAttribute("src", thumbnail);
+
+    await user.keyboard("{Escape}");
+    const viewer = await screen.findByRole("dialog", { name: "Viewing IMG_2.jpg" });
+    expect(within(viewer).getByTestId("viewer-backdrop")).toBe(backdrop);
+    // Re-entering with blur already enabled also uses the chosen background.
+    await user.keyboard("e");
+    const reopened = await screen.findByRole("dialog", { name: "Editing IMG_2.jpg" });
+    expect(within(reopened).getByTestId("viewer-backdrop")).toBe(backdrop);
+    act(() => useUIStore.getState().setViewerBackdrop("plain"));
+    expect(within(reopened).queryByTestId("viewer-backdrop")).not.toBeInTheDocument();
+    expect(within(reopened).getByRole("button", { name: "Save" })).toBeDisabled();
+  });
+
+  it.each([false, true])(
+    "keeps the same photo and restores viewer controls after editing (rail enabled: %s)",
+    async (rail) => {
+      useUIStore.getState().setShowThumbnailRail(rail);
+      const user = renderApp();
+      await findHeading("Pictures");
+      await user.click(await screen.findByRole("button", { name: /^IMG_2\.jpg/ }));
+      const viewer = await screen.findByRole("dialog", { name: "Viewing IMG_2.jpg" });
+      const media = within(viewer).getByTestId("viewer-media-area");
+      const photo = within(viewer).getByRole("img", { name: "IMG_2.jpg" });
+      Object.defineProperties(photo, {
+        naturalWidth: { value: 800 },
+        naturalHeight: { value: 600 },
+      });
+      fireEvent.load(photo);
+      await waitFor(() => expect(photo).toHaveClass("opacity-100"));
+      const fitted = photo.getAttribute("style");
+      await user.keyboard("i");
+      const info = within(viewer).getByRole("complementary", { name: "Image info" });
+      const dock = within(viewer).queryByTestId("thumbnail-rail-dock");
+      expect(!!dock).toBe(rail);
+
+      await user.keyboard("e");
+      expect(within(viewer).getByRole("img", { name: "Preview of IMG_2.jpg" })).toBe(photo);
+      expect(photo.parentElement).toContainElement(within(viewer).getByTestId("crop-frame"));
+      expect(within(viewer).getByTestId("viewer-media-area")).toBe(media);
+      expect(media.classList.contains("top-10")).toBe(rail);
+      expect(within(viewer).queryByRole("group", { name: "Zoom" })).toBeNull();
+      expect(within(viewer).queryByRole("button", { name: "Back to grid" })).toBeNull();
+      expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
+      expect(info).toHaveAttribute("inert");
+      expect(info).toHaveClass("duration-[160ms]");
+      if (dock) expect(dock).toHaveAttribute("inert");
+      fireEvent.wheel(photo, { deltaY: -150 });
+      await user.keyboard("r");
+      expect(photo.style.transform).toContain("rotate(90deg)");
+      expect(within(viewer).getByLabelText("Output size")).toHaveTextContent("600 × 800 px");
+      await user.keyboard("{Escape}");
+      expect(within(viewer).getByRole("img", { name: "IMG_2.jpg" })).toBe(photo);
+      expect(photo.getAttribute("style")).toBe(fitted);
+      expect(info).not.toHaveAttribute("inert");
+      // The return matches the photo too, then the panel goes back to its normal speed.
+      expect(info).toHaveClass("duration-[160ms]");
+      await waitFor(() => expect(info).toHaveClass("duration-200"));
+      if (dock) {
+        expect(within(viewer).getByTestId("thumbnail-rail-dock")).toBe(dock);
+        expect(dock).not.toHaveAttribute("inert");
+      }
+      expect(within(viewer).getByRole("group", { name: "Zoom" })).toBeInTheDocument();
+      await user.keyboard("{Escape}");
+      expect(info).toHaveAttribute("inert");
+      expect(viewer).toBeInTheDocument();
+    },
+  );
+
+  it("scales the photo and crop together in both directions and honours reduced motion", async () => {
+    useUIStore.getState().setShowThumbnailRail(false);
+    const user = renderApp();
+    await findHeading("Pictures");
+    const tile = await screen.findByRole("button", { name: /^IMG_2\.jpg/ });
+    // At 608px tall the 600px photo fits at 100%, then at 80% between the edit rows.
+    for (const [dimension, value] of [
+      ["clientWidth", 1000],
+      ["clientHeight", 608],
+    ] as const) {
+      const size = vi.spyOn(Element.prototype, dimension, "get").mockImplementation(function (
+        this: Element,
+      ) {
+        return this.getAttribute("data-testid") === "viewer-media-area" ? value : 0;
+      });
+      onTestFinished(() => size.mockRestore());
+    }
+    await user.click(tile);
+    const photo = await screen.findByRole("img", { name: "IMG_2.jpg" });
+    Object.defineProperties(photo, {
+      naturalWidth: { value: 800 },
+      naturalHeight: { value: 600 },
+    });
+    fireEvent.load(photo);
+    await waitFor(() => expect(photo).toHaveClass("opacity-100"));
+    const animate = vi.fn(() => ({ cancel: vi.fn() }));
+    Object.defineProperty(photo.parentElement!, "animate", { value: animate });
+
+    await user.keyboard("e");
+    expect(photo.style.transform).toContain("scale(0.8)");
+    expect(screen.getByTestId("crop-frame")).toHaveStyle({ height: "480px" });
+    await user.keyboard("r{Escape}");
+    expect(photo.style.transform).toContain("scale(1)");
+    expect(animate).toHaveBeenNthCalledWith(
+      1,
+      [
+        { transform: "translate(0px, 0px) scale(1.25)" },
+        { transform: "translate(0px, 0px) scale(1)" },
+      ],
+      expect.anything(),
+    );
+    expect(animate).toHaveBeenNthCalledWith(
+      2,
+      [
+        { transform: "translate(0px, 0px) scale(0.8)" },
+        { transform: "translate(0px, 0px) scale(1)" },
+      ],
+      expect.anything(),
+    );
+
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
+    await vi.mocked(window.matchMedia).withImplementation(
+      () => ({ ...reduced, matches: true }),
+      async () => {
+        await user.keyboard("e");
+        expect(photo.style.transform).toContain("scale(0.8)");
+        await user.keyboard("{Escape}");
+        expect(photo.style.transform).toContain("scale(1)");
+        expect(animate).toHaveBeenCalledTimes(2);
+      },
+    );
+  });
+
+  it("carries zoom to Fit once and cancels that motion when editing is interrupted", async () => {
+    const user = renderApp();
+    await findHeading("Pictures");
+    await user.click(await screen.findByRole("button", { name: /^IMG_2\.jpg/ }));
+    const viewer = await screen.findByRole("dialog", { name: "Viewing IMG_2.jpg" });
+    const photo = within(viewer).getByRole("img", { name: "IMG_2.jpg" });
+    const cancel = vi.fn();
+    const animate = vi.fn(() => ({ cancel }));
+    Object.defineProperties(photo, {
+      naturalWidth: { value: 800 },
+      naturalHeight: { value: 600 },
+    });
+    Object.defineProperty(photo.parentElement!, "animate", { value: animate });
+    fireEvent.load(photo);
+    await waitFor(() => expect(photo).toHaveClass("opacity-100"));
+    const fit = photo.style.transform;
+    await user.keyboard("+");
+    const zoom = photo.style.transform;
+    expect(zoom).not.toBe(fit);
+    await user.keyboard("e");
+    expect(animate).toHaveBeenCalledExactlyOnceWith(
+      [
+        { transform: expect.stringContaining("scale(1.25)") },
+        { transform: expect.stringContaining("scale(1)") },
+      ],
+      expect.objectContaining({ duration: 160 }),
+    );
+    await user.keyboard("{Escape}e");
+    expect(cancel).toHaveBeenCalledOnce();
+    expect(animate).toHaveBeenCalledOnce();
+    expect(photo.style.transform).toBe(fit);
+    expect(within(viewer).getByRole("button", { name: "Cancel" })).toBeEnabled();
+  });
+
+  it("carries a pending preview rotation through the thumbnail-to-photo swap", async () => {
+    const { user, editor } = await openEditor();
+    const thumbnail = within(editor).getByTestId("viewer-placeholder");
+    const photo = within(editor).getByRole("img", { name: "Preview of IMG_2.jpg" });
+    const frame = within(editor).getByTestId("crop-frame");
+    await user.keyboard("r");
+    expect(thumbnail.style.transform).toBe("rotate(90deg)");
+    Object.defineProperties(photo, {
+      naturalWidth: { value: 800 },
+      naturalHeight: { value: 600 },
+    });
+    fireEvent.load(photo);
+    await waitFor(() => expect(photo).toHaveClass("opacity-100"));
+    expect(thumbnail).not.toBeInTheDocument();
+    expect(photo.style.transform).toContain("rotate(90deg)");
+    expect(within(editor).getByTestId("crop-frame")).toBe(frame);
+    expect(frame).toHaveStyle({ width: "600px", height: "800px" });
   });
 
   it("rotating swaps the output size, and Enter saves over the original with Undo", async () => {

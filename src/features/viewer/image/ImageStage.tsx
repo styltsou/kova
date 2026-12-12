@@ -1,4 +1,7 @@
 import type { CSSProperties } from "react";
+import { CropStage } from "@/features/edit/preview/CropStage";
+import type { CropGeometry } from "@/features/edit/preview/use-crop-geometry";
+import { useFitOnEdit } from "@/features/edit/preview/use-fit-on-edit";
 import { fitScale, type Size, type ViewTransform } from "@/features/viewer/transform";
 import { cn } from "@/lib/utils";
 import type { ImageMeta } from "@/types/gallery";
@@ -7,6 +10,7 @@ import type { ImageMeta } from "@/types/gallery";
 export function ImageStage({
   src,
   name,
+  edit,
   placeholderSrc,
   placeholderShown,
   tileSrc,
@@ -20,6 +24,7 @@ export function ImageStage({
 }: {
   src: string | null;
   name: string;
+  edit?: CropGeometry | null;
   placeholderSrc: string | null;
   placeholderShown: boolean;
   tileSrc: string | null;
@@ -32,28 +37,50 @@ export function ImageStage({
   onFailed: () => void;
 }) {
   // Where the full image will land when fitted, so the placeholder does not jump on the swap.
-  const placeholderStyle: CSSProperties | undefined = meta
+  const orientation = edit && edit.transform !== "none" ? edit.transform : "";
+  const previewSize = edit?.source ?? meta;
+  const previewScale = edit?.scale ?? (previewSize ? fitScale(container, previewSize) : 1);
+  const placeholderStyle: CSSProperties | undefined = previewSize
     ? (() => {
-        const scale = fitScale(container, { width: meta.width, height: meta.height });
-        const width = meta.width * scale;
-        const height = meta.height * scale;
-        return { width, height, marginLeft: -width / 2, marginTop: -height / 2 };
+        const width = previewSize.width * previewScale;
+        const height = previewSize.height * previewScale;
+        return {
+          width,
+          height,
+          marginLeft: -width / 2,
+          marginTop: -height / 2,
+          transform: orientation,
+        };
       })()
     : undefined;
+  const scale = edit?.scale ?? current.scale;
+  const offset = edit ? { x: 0, y: 0 } : current.offset;
+  const transform = `translate(${offset.x}px, ${offset.y}px) scale(${scale})${orientation ? ` ${orientation}` : ""}`;
+  const layerRef = useFitOnEdit({
+    src,
+    editing: !!edit,
+    scale: edit?.uprightScale ?? (natural ? current.scale : previewScale),
+    x: offset.x,
+    y: edit?.offsetY ?? offset.y,
+  });
   const imageStyle = natural
     ? ({
         width: natural.width,
         height: natural.height,
         marginLeft: -natural.width / 2,
         marginTop: -natural.height / 2,
-        transform: `translate(${current.offset.x}px, ${current.offset.y}px) scale(${current.scale})`,
+        transform,
         // Keep the transparency checkerboard a constant on-screen size at any zoom.
-        "--checker": `${16 / current.scale}px`,
+        "--checker": `${16 / scale}px`,
       } as CSSProperties)
     : undefined;
 
   return (
-    <>
+    <div
+      ref={layerRef}
+      className="absolute inset-0"
+      style={{ transform: edit?.offsetY ? `translateY(${edit.offsetY}px)` : undefined }}
+    >
       {!natural && placeholderSrc ? (
         <img
           key={placeholderSrc}
@@ -74,7 +101,7 @@ export function ImageStage({
       <img
         key={src}
         src={src ?? undefined}
-        alt={name}
+        alt={edit ? `Preview of ${name}` : name}
         draggable={false}
         decoding="async"
         onLoad={(event) => {
@@ -97,6 +124,7 @@ export function ImageStage({
           natural ? "opacity-100" : "opacity-0",
         )}
       />
-    </>
+      {edit ? <CropStage geometry={edit} /> : null}
+    </div>
   );
 }

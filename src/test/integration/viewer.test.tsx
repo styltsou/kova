@@ -88,8 +88,11 @@ describe("viewer", () => {
     expect(dock).toHaveAttribute("data-state", "tucked");
     await user.keyboard("0");
     expect(dock).toHaveAttribute("data-state", "open");
-    expect(within(viewer).getByRole("button", { name: /^Fit to window/ })).toHaveTextContent("100%");
-    expect(media.parentElement).toHaveClass("overflow-hidden");
+    expect(within(viewer).getByRole("button", { name: /^Fit to window/ })).toHaveTextContent(
+      "100%",
+    );
+    expect(viewer).toHaveClass("overflow-hidden");
+    expect(media.parentElement).not.toHaveClass("cursor-grab");
     fireEvent.wheel(image, { deltaY: -100 });
     expect(dock).toHaveAttribute("data-state", "tucked");
     await user.keyboard("{ArrowRight}");

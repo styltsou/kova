@@ -526,7 +526,8 @@ is not verified to cover native pinch on those platforms.
   positions. When the info panel is open, it extends to the bottom of the viewer and the rail
   occupies the space to its left. The rail and video controls move aside and back with the panel, in the panel's
   200 ms on the same ease-out curve, staying centred in the space left (changed 2026-12-12; it
-  used to jump).
+  used to jump). Entering or leaving edit mode moves the panel and rail at the photo's 160 ms
+  instead, then returns to 200 ms.
 - `I` toggles the info panel (file facts, and camera/lens/exposure when the file has EXIF).
 - **Colors** in the info panel (approved 2026-12-12): the last row shows the photo's palette as up
   to six **circles** of one size (36 px, 6 px apart; changed from equal-width bars the same day),
@@ -552,7 +553,8 @@ is not verified to cover native pinch on those platforms.
   canvas. **Blurred photo** fills the space around the photo or video with the grid's cached
   thumbnail (never the full image), covering the viewer, blurred 48px, slightly saturated and
   veiled with the canvas at 45% so the photo and glass controls stay the focus. It does not move
-  with zoom or pan, and edit mode keeps its plain canvas.
+  with zoom or pan. Edit mode uses the same setting and cached thumbnail; cropping, rotating and
+  flipping the preview do not transform the background (changed 2026-12-12).
 - Delete moves the photo to Trash and carries on with the next photo, else the previous, else
   returns to the grid. If the move fails the photo stays open. The viewer has no Trash button
   (removed 2026-12-06); on a laptop without a Delete key it is Fn+Backspace.
@@ -1118,11 +1120,22 @@ Approved 2026-12-08, including the dialog sizing, copy and Cancel treatment.
 
 ## Editing
 
-Edit mode replaces the viewer's chrome. Everything is a preview until saved; the original is never
-touched by previewing.
+Edit mode replaces the viewer's chrome on the same photo (changed 2026-12-12). Everything is a
+preview until saved; the original is never touched by previewing.
 
 - Open with **E** (viewer or grid) or the viewer's Edit button. GIFs cannot be edited (editing
   would flatten the animation); the buttons and keys say so instead of failing.
+- The same photo scales and recentres over 160 ms between the viewer and the editing area.
+  The crop frame moves with it. The background stays still. Edit controls slide and fade in from
+  the top and bottom over 150 ms, starting 10 ms behind the photo so they settle together.
+  When zoomed or panned, the rows start beyond the photo's edges as it returns to Fit.
+  The rows leave over 110 ms. The thumbnail rail and an open info panel slide away and return
+  on exit, preserving the rail's scroll position. Hidden controls do not take clicks or keyboard
+  focus. Reduced motion switches immediately.
+- Edit controls use the viewer's 12 px edge inset. Leave another 12 px between each row and
+  the area where the whole photo fits, also allowing 12 px on both sides. Centre the photo
+  in that area without upscaling. The rail's setting does not affect the edit fit. Moving or
+  resizing the crop never moves the controls.
 - Tools: rotate left/right, flip horizontal/vertical, a draggable crop frame with eight handles,
   aspect presets (Free, Original, 1:1, 4:3, 3:2, 16:9), undo/redo of edit steps, and Reset.
   Presets are landscape on a wide image and portrait on a tall one; rotating a locked crop swaps it.
@@ -1147,7 +1160,6 @@ touched by previewing.
     (rotate left/right | flip horizontal/vertical). They sit side by side and stack on a narrow
     window.
   - No file name or hint: the name is the breadcrumb's last segment.
-  The layout around the photo and the keys are unchanged.
 - **Save** replaces the original: the original goes to the Trash and the toast offers Undo for 5 s
   (Ctrl+Z later). **Save as copy** writes `name-edited.ext` (`-2`, `-3`, … if taken) and never
   overwrites anything; it is not undoable because nothing was lost. The viewer then moves to the

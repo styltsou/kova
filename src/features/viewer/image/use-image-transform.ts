@@ -42,6 +42,20 @@ export function useImageTransform(container: Size, railVisible: boolean, isVideo
     [zoomTo],
   );
   const resetFit = useCallback(() => setView(null), []);
+  const [editOverhang, setEditOverhang] = useState(0);
+  const fitForEdit = useCallback(() => {
+    // Both rows enter from beyond the furthest edge of a zoomed, possibly panned photo.
+    const { natural, current, container, overflow } = geometry.current;
+    const extra = ((natural?.height ?? 0) * current.scale - container.height) / 2;
+    setEditOverhang(
+      Math.max(
+        0,
+        extra - current.offset.y - overflow.top,
+        extra + current.offset.y - overflow.bottom,
+      ),
+    );
+    resetFit();
+  }, [resetFit]);
 
   return {
     container,
@@ -56,6 +70,8 @@ export function useImageTransform(container: Size, railVisible: boolean, isVideo
     zoomTo,
     zoomBy,
     resetFit,
+    fitForEdit,
+    editOverhang,
   };
 }
 

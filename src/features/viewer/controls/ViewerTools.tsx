@@ -20,15 +20,17 @@ export function ViewerTools({
   infoOpen: boolean;
   toggleInfo: () => void;
 }) {
-  return toolsSlot && !editing
+  return toolsSlot
     ? createPortal(
-        <>
+        <div
+          inert={editing}
+          aria-hidden={editing}
+          className="flex items-center gap-0.5 transition-opacity duration-[160ms] ease-[var(--ease-out)] inert:opacity-0 inert:duration-100 motion-reduce:transition-none"
+        >
           {isVideo ? null : (
-            <>
-              <TitleBarButton label="Edit" shortcut="E" onClick={startEditing} disabled={!canEdit}>
-                <Crop />
-              </TitleBarButton>
-            </>
+            <TitleBarButton label="Edit" shortcut="E" onClick={startEditing} disabled={!canEdit}>
+              <Crop />
+            </TitleBarButton>
           )}
           <TitleBarButton
             label="Image info"
@@ -38,7 +40,7 @@ export function ViewerTools({
           >
             <Info />
           </TitleBarButton>
-        </>,
+        </div>,
         toolsSlot,
       )
     : null;

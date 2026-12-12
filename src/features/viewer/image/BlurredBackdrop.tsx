@@ -4,8 +4,9 @@ import { cn } from "@/lib/utils";
 /**
  * The "Blurred photo" viewer background: the grid's cached thumbnail (never the full image),
  * stretched to cover the viewer, heavily blurred and veiled with the canvas colour so the photo
- * and the glass controls stay the focus. It is a static layer: zooming and panning the photo do
- * not repaint it, so the blur is rasterised once per photo. The `src` is swapped in place rather
+ * and the glass controls stay the focus. WebKit can repaint this layer behind a moving photo.
+ * Filter at quarter size (12px instead of 48px), then scale by 4 × the usual 1.25 overscan
+ * for the same coverage and softness. The `src` is swapped in place rather
  * than remounted, so stepping between photos keeps the previous backdrop until the next is ready.
  */
 export function BlurredBackdrop({ src }: { src: string }) {
@@ -26,7 +27,7 @@ export function BlurredBackdrop({ src }: { src: string }) {
         onLoad={() => setLoaded(true)}
         onError={() => setFailed(src)}
         className={cn(
-          "absolute inset-0 size-full scale-125 object-cover [filter:blur(48px)_saturate(1.35)]",
+          "absolute inset-0 m-auto size-1/4 scale-[5] object-cover [filter:blur(12px)_saturate(1.35)]",
           "transition-opacity duration-300 ease-out motion-reduce:transition-none",
           loaded ? "opacity-100" : "opacity-0",
         )}

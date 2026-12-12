@@ -35,6 +35,9 @@ const ICON_BUTTON =
 interface InfoPanelProps {
   onBackToGrid: () => void;
   open: boolean;
+  editing?: boolean;
+  /** The edit transition is moving the panel: match the photo's 160 ms. */
+  fast?: boolean;
   entry: FileEntry | undefined;
   meta: ImageMeta | undefined;
   details: ExifDetails | undefined;
@@ -49,7 +52,9 @@ interface InfoPanelProps {
  */
 export function InfoPanel({
   onBackToGrid,
-  open,
+  open: requested,
+  editing = false,
+  fast = false,
   entry,
   meta,
   details,
@@ -57,6 +62,7 @@ export function InfoPanel({
   onCopyPath,
   copyIcon,
 }: InfoPanelProps) {
+  const open = requested && !editing;
   // All photos entries carry their folder relative to the open one; Folders entries do not.
   const relative =
     entry && "folder" in entry && typeof entry.folder === "string" ? entry.folder : null;
@@ -128,6 +134,7 @@ export function InfoPanel({
     <aside
       aria-label={video ? "Video info" : "Image info"}
       inert={!open}
+      aria-hidden={!open}
       onPointerDown={(event) => event.stopPropagation()}
       onDoubleClick={(event) => event.stopPropagation()}
       className={cn(
@@ -135,7 +142,9 @@ export function InfoPanel({
         // inset are mirrored by `INFO_SHIFT` in `Viewer`, which moves the controls out of its way.
         GLASS,
         "absolute top-3 right-3 bottom-3 z-10 flex w-80 max-w-[calc(100%-1.5rem)] cursor-default flex-col overflow-y-auto rounded-xl px-5 pt-3 pb-4",
-        "viewer-chrome transition-transform duration-200 ease-out motion-reduce:transition-none",
+        // The info toggle moves with the rail (200 ms); the edit transition matches the photo.
+        "viewer-chrome transition-transform ease-out motion-reduce:transition-none",
+        fast ? "duration-[160ms]" : "duration-200",
         open ? "translate-x-0" : "translate-x-[calc(100%+1rem)]",
       )}
     >

@@ -19,8 +19,9 @@ import { cn } from "@/lib/utils";
  */
 const INFO_SHIFT = "-translate-x-[20.75rem]";
 
-/** No wrapper DOM: the animated chrome stays a sibling of the media area. */
+/** Keep the controls mounted so their fade can reverse without replaying the tile entrance. */
 export function ViewerControls({
+  editing,
   available,
   isVideo,
   infoOpen,
@@ -34,6 +35,7 @@ export function ViewerControls({
   count,
   step,
 }: {
+  editing: boolean;
   available: boolean;
   isVideo: boolean;
   infoOpen: boolean;
@@ -48,7 +50,14 @@ export function ViewerControls({
   step: (delta: number) => void;
 }) {
   return (
-    <>
+    <div
+      inert={editing}
+      aria-hidden={editing}
+      className={cn(
+        "transition-opacity ease-[var(--ease-out)] motion-reduce:transition-none",
+        editing ? "opacity-0 duration-100" : "opacity-100 duration-[160ms]",
+      )}
+    >
       {/* Escape closes the info panel first, so it only means "back" once the panel is shut. */}
       <Tip label="Back to grid" shortcut={infoOpen ? undefined : "Esc"} side="right">
         <button
@@ -138,6 +147,6 @@ export function ViewerControls({
           {isVideo ? <SkipForward /> : <ChevronRight />}
         </NavButton>
       ) : null}
-    </>
+    </div>
   );
 }

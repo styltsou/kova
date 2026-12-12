@@ -23,6 +23,8 @@ export function ThumbnailRail({
   zoomed = false,
   overlay = false,
   infoOpen = false,
+  editing = false,
+  fast = false,
   onInteractionChange,
 }: {
   images: FileEntry[];
@@ -31,6 +33,9 @@ export function ThumbnailRail({
   zoomed?: boolean;
   overlay?: boolean;
   infoOpen?: boolean;
+  editing?: boolean;
+  /** The edit transition is moving the rail: match the photo's 160 ms. */
+  fast?: boolean;
   onInteractionChange?: (active: boolean) => void;
 }) {
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -161,13 +166,17 @@ export function ThumbnailRail({
   return (
     <div
       data-testid="thumbnail-rail-dock"
+      inert={editing}
+      aria-hidden={editing}
       data-state={tucked ? "tucked" : "open"}
       className={cn(
         "viewer-rail pointer-events-none relative z-20 h-[84px] shrink-0",
         overlay && "overflow-hidden",
         // Makes room for the info card, moving with it: the card slides in 200 ms on the same
-        // curve, and the rail stays centred in the space it leaves.
-        "transition-[margin-right] duration-200 ease-[var(--ease-out)] motion-reduce:transition-none",
+        // curve, and the rail stays centred in the space it leaves. The edit transition moves
+        // both at the photo's 160 ms.
+        "transition-[margin-right] ease-[var(--ease-out)] motion-reduce:transition-none",
+        fast ? "duration-[160ms]" : "duration-200",
         infoOpen && "mr-[min(20.75rem,100%)]",
       )}
       onPointerEnter={(event) => {
@@ -199,8 +208,9 @@ export function ThumbnailRail({
       />
       <div
         className={cn(
-          "pointer-events-none relative flex justify-center px-3 py-2 transition-transform duration-[125ms] ease-[var(--ease-out)] motion-reduce:transition-none",
+          "pointer-events-none relative flex justify-center px-3 py-2 transition-[transform,translate,opacity] duration-[125ms] ease-[var(--ease-out)] motion-reduce:transition-none",
           tucked ? "translate-y-[calc(100%-20px)]" : "translate-y-0",
+          editing && "translate-y-full opacity-0 duration-[160ms]",
         )}
       >
         <div className={cn(FLOATING_GLASS, "pointer-events-auto max-w-full rounded-xl p-1.5")}>

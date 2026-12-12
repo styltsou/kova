@@ -9,11 +9,13 @@ export function useImageGestures({
   stageRef,
   mediaAreaRef,
   showChrome,
+  editing,
 }: {
   transform: ImageTransform;
   stageRef: RefObject<HTMLDivElement | null>;
   mediaAreaRef: RefObject<HTMLDivElement | null>;
   showChrome: () => void;
+  editing: boolean;
 }) {
   const { geometry, zoomTo, natural, current, fit, setView, overflow, view, resetFit, container } =
     transform;
@@ -22,7 +24,7 @@ export function useImageGestures({
   // so listen natively to prevent the webview from handling the gesture.
   useEffect(() => {
     const stage = stageRef.current;
-    if (!stage) return;
+    if (!stage || editing) return;
 
     const handleWheel = (event: WheelEvent) => {
       const { current: transform, natural: image, overflow: insets } = geometry.current;
@@ -40,12 +42,19 @@ export function useImageGestures({
 
     stage.addEventListener("wheel", handleWheel, { passive: false });
     return () => stage.removeEventListener("wheel", handleWheel);
-  }, [zoomTo, stageRef, geometry]);
+  }, [zoomTo, stageRef, geometry, editing]);
 
   // Dragging pans the zoomed image.
   const drag = useRef<{ pointer: number; start: Point; origin: Point } | null>(null);
+  useEffect(() => {
+    if (!editing || !drag.current) return;
+    const stage = stageRef.current;
+    const { pointer } = drag.current;
+    drag.current = null;
+    if (stage?.hasPointerCapture(pointer)) stage.releasePointerCapture(pointer);
+  }, [editing, stageRef]);
   const handlePointerDown = (event: PointerEvent<HTMLDivElement>) => {
-    if (event.button !== 0 || !natural) return;
+    if (editing || event.button !== 0 || !natural) return;
     drag.current = {
       pointer: event.pointerId,
       start: { x: event.clientX, y: event.clientY },
@@ -54,6 +63,7 @@ export function useImageGestures({
     event.currentTarget.setPointerCapture(event.pointerId);
   };
   const handlePointerMove = (event: PointerEvent<HTMLDivElement>) => {
+    if (editing) return;
     showChrome();
     const active = drag.current;
     if (!active || active.pointer !== event.pointerId || !natural) return;
@@ -86,7 +96,7 @@ export function useImageGestures({
   // ignore it so a double-click on a tile does not also zoom the image.
   const openedAt = useRef(Date.now());
   const handleDoubleClick = (event: MouseEvent<HTMLDivElement>) => {
-    if (!natural || Date.now() - openedAt.current < 500) return;
+    if (editing || !natural || Date.now() - openedAt.current < 500) return;
     if (view) {
       resetFit();
       return;
