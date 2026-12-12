@@ -63,7 +63,9 @@ describe("viewer", () => {
     });
     fireEvent.load(image);
     await waitFor(() =>
-      expect(within(viewer).getByLabelText("Zoom level")).toHaveTextContent("100%"),
+      expect(within(viewer).getByRole("button", { name: /^Fit to window/ })).toHaveTextContent(
+        "100%",
+      ),
     );
     const dock = within(viewer).getByTestId("thumbnail-rail-dock");
     const media = within(viewer).getByTestId("viewer-media-area");
@@ -86,7 +88,7 @@ describe("viewer", () => {
     expect(dock).toHaveAttribute("data-state", "tucked");
     await user.keyboard("0");
     expect(dock).toHaveAttribute("data-state", "open");
-    expect(within(viewer).getByLabelText("Zoom level")).toHaveTextContent("100%");
+    expect(within(viewer).getByRole("button", { name: /^Fit to window/ })).toHaveTextContent("100%");
     expect(media.parentElement).toHaveClass("overflow-hidden");
     fireEvent.wheel(image, { deltaY: -100 });
     expect(dock).toHaveAttribute("data-state", "tucked");
@@ -333,14 +335,29 @@ describe("viewer", () => {
     expect(panel).not.toHaveAttribute("inert");
   });
 
-  it("gathers the zoom controls on one island, with no fit button", async () => {
+  it("fits the photo when the zoom percentage is clicked", async () => {
     const { viewer } = await openFirstPhoto();
 
     const island = within(viewer).getByRole("group", { name: "Zoom" });
     expect(within(island).getByRole("button", { name: "Zoom out" })).toBeInTheDocument();
     expect(within(island).getByRole("button", { name: "Zoom in" })).toBeInTheDocument();
-    expect(within(island).getByLabelText("Zoom level")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Fit to window" })).toBeNull();
+    const fit = within(island).getByRole("button", { name: /^Fit to window/ });
+    expect(fit).toBeDisabled();
+    const image = within(viewer).getByRole("img", { name: "IMG_2.jpg" });
+    Object.defineProperties(image, {
+      naturalWidth: { configurable: true, value: 800 },
+      naturalHeight: { configurable: true, value: 600 },
+    });
+    fireEvent.load(image);
+    await waitFor(() => expect(fit).toBeEnabled());
+    const initialTransform = image.style.transform;
+    const initialZoom = fit.textContent;
+    fireEvent.wheel(image, { deltaY: -100, clientX: 100, clientY: 100 });
+    expect(fit.textContent).not.toBe(initialZoom);
+    expect(image.style.transform).not.toBe(initialTransform);
+    fireEvent.click(fit);
+    expect(fit.textContent).toBe(initialZoom);
+    expect(image.style.transform).toBe(initialTransform);
   });
 
   // The photo counter ("2 / 3") is disabled on purpose, not removed: see the note in `Viewer.tsx`.
@@ -401,7 +418,7 @@ describe("viewer", () => {
       naturalHeight: { configurable: true, value: 600 },
     });
     fireEvent.load(image);
-    const level = within(viewer).getByLabelText("Zoom level");
+    const level = within(viewer).getByRole("button", { name: /^Fit to window/ });
     await waitFor(() => expect(level).toHaveTextContent("100%"));
 
     const zoomIn = new WheelEvent("wheel", { deltaY: -100, cancelable: true, bubbles: true });

@@ -502,7 +502,7 @@ is not verified to cover native pinch on those platforms.
   bar so window controls stay usable. The photo's name is not drawn in the viewer: it is the
   last segment of the title bar's breadcrumb (see Window and title bar).
 - Fit by default; zoom 10%–800% (scroll wheel, Ctrl+wheel, trackpad pinch, `+`/`-`, double-click toggles fit and 100%, `0`
-  fits); zoom anchors at the pointer; drag pans. There is no fit button.
+  fits); zoom anchors at the pointer; drag pans. Clicking the zoom percentage fits and centres the photo.
 - On photos, Left/Right step with no wraparound; Page Up/Down browse files for both media types.
   On videos, Left/Right seek five seconds. Two neighbouring photos each way are preloaded.
 - **Show thumbnail rail** (Settings → Viewer, default off): a compact, horizontally scrollable
@@ -564,7 +564,7 @@ is not verified to cover native pinch on those platforms.
     sidebar, back/forward, breadcrumb, activity, window controls) are unchanged.
   - **Over the photo, in frosted glass** (`FLOATING_GLASS`, like the name pills): a round **Back
     to grid** arrow at the top left, where it always was; for photos, one zoom island at the top
-    right with Zoom out, the zoom level and Zoom in; and the previous / next arrows. Their hover
+    right with Zoom out, the zoom level (click to fit) and Zoom in; and the previous / next arrows. Their hover
     is a 14% tint of the text colour (`FLOATING_GLASS_HOVER`), strong enough to show on any photo.
   - Viewer errors ("This image can't be displayed", "no longer available", and the video one
     above) are red-tinted glass cards (`ERROR_GLASS`, changed 2026-12-06) with a red icon, in the

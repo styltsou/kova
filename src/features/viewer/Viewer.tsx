@@ -777,12 +777,17 @@ export function Viewer({ path, images, metadata, toolsSlot, backToGridRef }: Vie
             >
               <ZoomOut />
             </IslandButton>
-            <span
-              className="w-12 text-center text-xs font-medium tabular-nums"
-              aria-label="Zoom level"
-            >
-              {formatZoom(current.scale)}
-            </span>
+            <Tip label="Fit to window" shortcut="0">
+              <button
+                type="button"
+                aria-label={`Fit to window, zoom ${formatZoom(current.scale)}`}
+                disabled={!natural}
+                onClick={resetFit}
+                className="h-7 w-12 rounded-full text-center text-xs font-medium tabular-nums outline-none transition-colors hover:bg-foreground/10 focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-40"
+              >
+                {formatZoom(current.scale)}
+              </button>
+            </Tip>
             <IslandButton
               label="Zoom in"
               shortcut="+"
