@@ -5,6 +5,8 @@ import tailwindcss from "@tailwindcss/vite";
 import process from "node:process";
 
 const host = process.env.TAURI_DEV_HOST;
+// Project root with forward slashes, for watch patterns anchored to this checkout.
+const root = fileURLToPath(new URL(".", import.meta.url)).replaceAll("\\", "/");
 
 // https://vite.dev/config/
 export default defineConfig(() => ({
@@ -44,8 +46,11 @@ export default defineConfig(() => ({
         }
       : undefined,
     watch: {
-      // 3. tell Vite to ignore watching `src-tauri`
-      ignored: ["**/src-tauri/**"],
+      // 3. tell Vite to ignore watching `src-tauri`, Rust build output (`target`, also in spikes) and the agent
+      // worktrees inside `.claude` (each has its own multi-gigabyte `target`). Watching those
+      // exhausts Linux's inotify watch limit (ENOSPC). They are anchored to this checkout's root
+      // so a dev server run from inside a worktree still watches its own sources.
+      ignored: ["**/src-tauri/**", `${root}**/target/**`, `${root}.claude/**`],
     },
   },
 }));
