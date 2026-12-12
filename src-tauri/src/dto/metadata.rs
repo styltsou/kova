@@ -1,5 +1,6 @@
 //! Image metadata, progress counters and the viewer's info panel.
 
+use gallery_core::color::PaletteColor;
 use gallery_core::{ExifDetails, ImageMeta};
 use serde::Serialize;
 
@@ -67,6 +68,31 @@ impl From<ExifDetails> for ExifDetailsDto {
             aperture: details.aperture,
             exposure_time: details.exposure_time.map(|(num, denom)| [num, denom]),
             iso: details.iso,
+        }
+    }
+}
+
+/// One color of a photo's palette. Palettes come most salient first.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PaletteColorDto {
+    /// `#rrggbb`, lowercase.
+    pub hex: String,
+    /// Share of the photo nearest to this color, 0 to 1.
+    pub coverage: f32,
+    /// How much the color stands out, 0 to 1; the palette is ordered by it.
+    pub salience: f32,
+    /// A small vivid detail rather than a broad area.
+    pub accent: bool,
+}
+
+impl From<&PaletteColor> for PaletteColorDto {
+    fn from(color: &PaletteColor) -> Self {
+        Self {
+            hex: color.hex(),
+            coverage: color.coverage,
+            salience: color.salience,
+            accent: color.accent,
         }
     }
 }

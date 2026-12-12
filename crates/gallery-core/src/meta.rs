@@ -10,6 +10,9 @@ use exif::{In, Reader, Tag};
 use rusqlite::{Connection, OptionalExtension, params};
 use time::{Date, Month, PrimitiveDateTime, Time};
 
+use crate::color::PaletteColor;
+use crate::color::palette::PALETTE_VERSION;
+use crate::color::store::{decode_palette, encode_palette};
 use crate::error::{CoreError, CoreResult};
 use crate::model::{ImageMeta, MediaKind};
 use crate::video::read_video_info;
@@ -119,6 +122,11 @@ pub struct CachedMeta {
 const SCHEMA_VERSION: i64 = 2;
 
 /// SQLite-backed metadata cache keyed by canonical path and validated by size + mtime.
+///
+/// It holds two tables: `image_meta` (dimensions, orientation, dates) and `palettes` (each photo's
+/// color palette, `crate::color`). A palette is computed later than the rest, from the thumbnail,
+/// so it has its own row and its own key.
+#[derive(Debug)]
 pub struct MetadataCache {
     connection: Mutex<Connection>,
 }
@@ -147,6 +155,7 @@ impl MetadataCache {
                 .execute_batch(&format!(
                     "BEGIN;
                      DROP TABLE IF EXISTS image_meta;
+                     DROP TABLE IF EXISTS palettes;
                      PRAGMA user_version = {SCHEMA_VERSION};
                      COMMIT;"
                 ))
@@ -164,6 +173,13 @@ impl MetadataCache {
                      date_taken_ms INTEGER,
                      duration_ms INTEGER,
                      codec TEXT
+                 );
+                 CREATE TABLE IF NOT EXISTS palettes (
+                     path TEXT PRIMARY KEY,
+                     size INTEGER NOT NULL,
+                     mtime_ms INTEGER NOT NULL,
+                     version INTEGER NOT NULL,
+                     colors BLOB NOT NULL
                  );",
             )
             .map_err(cache_error)?;
@@ -302,16 +318,115 @@ impl MetadataCache {
         Ok(result)
     }
 
-    /// Drop every cached row, for a future "clear cache" action and for tests.
-    pub fn clear(&self) -> CoreResult<()> {
-        let connection = self
-            .connection
-            .lock()
-            .map_err(|_| CoreError::Internal("metadata cache lock poisoned".into()))?;
+    /// The cached palette of the file at `path`, if one was stored for this size and date by the
+    /// current palette version. An empty palette (a fully transparent image) is a valid answer.
+    pub fn palette(
+        &self,
+        path: &Path,
+        size: u64,
+        modified_at_ms: u64,
+    ) -> CoreResult<Option<Vec<PaletteColor>>> {
+        let connection = self.lock()?;
+        let colors = connection
+            .prepare_cached(
+                "SELECT colors FROM palettes
+                 WHERE path = ?1 AND size = ?2 AND mtime_ms = ?3 AND version = ?4",
+            )
+            .and_then(|mut statement| {
+                statement
+                    .query_row(
+                        params![
+                            cache_key(path),
+                            size as i64,
+                            modified_at_ms as i64,
+                            PALETTE_VERSION
+                        ],
+                        |row| row.get::<_, Vec<u8>>(0),
+                    )
+                    .optional()
+            })
+            .map_err(cache_error)?;
+        // Bytes that are not a palette are a miss: the palette is computed and stored again.
+        Ok(colors.and_then(|bytes| decode_palette(&bytes)))
+    }
+
+    /// Store the palette computed for the file at `path` when it had this size and date.
+    pub fn put_palette(
+        &self,
+        path: &Path,
+        size: u64,
+        modified_at_ms: u64,
+        palette: &[PaletteColor],
+    ) -> CoreResult<()> {
+        let connection = self.lock()?;
         connection
-            .execute("DELETE FROM image_meta", [])
+            .prepare_cached(
+                "INSERT INTO palettes (path, size, mtime_ms, version, colors)
+                 VALUES (?1, ?2, ?3, ?4, ?5)
+                 ON CONFLICT(path) DO UPDATE SET
+                     size = excluded.size,
+                     mtime_ms = excluded.mtime_ms,
+                     version = excluded.version,
+                     colors = excluded.colors",
+            )
+            .and_then(|mut statement| {
+                statement.execute(params![
+                    cache_key(path),
+                    size as i64,
+                    modified_at_ms as i64,
+                    PALETTE_VERSION,
+                    encode_palette(palette),
+                ])
+            })
             .map_err(cache_error)?;
         Ok(())
+    }
+
+    /// A file moved from `from` to `to` and still has this size and date: its palette answers for
+    /// the new path too. The old row stays, so undoing the move finds it. Returns whether a
+    /// palette was carried over.
+    pub fn carry_over_palette(
+        &self,
+        from: &Path,
+        to: &Path,
+        size: u64,
+        modified_at_ms: u64,
+    ) -> CoreResult<bool> {
+        let connection = self.lock()?;
+        let copied = connection
+            .execute(
+                "INSERT INTO palettes (path, size, mtime_ms, version, colors)
+                 SELECT ?2, size, mtime_ms, version, colors FROM palettes
+                 WHERE path = ?1 AND size = ?3 AND mtime_ms = ?4
+                 ON CONFLICT(path) DO UPDATE SET
+                     size = excluded.size,
+                     mtime_ms = excluded.mtime_ms,
+                     version = excluded.version,
+                     colors = excluded.colors",
+                params![
+                    cache_key(from),
+                    cache_key(to),
+                    size as i64,
+                    modified_at_ms as i64
+                ],
+            )
+            .map_err(cache_error)?;
+        Ok(copied > 0)
+    }
+
+    /// Drop every cached row, for a future "clear cache" action and for tests.
+    pub fn clear(&self) -> CoreResult<()> {
+        let connection = self.lock()?;
+        connection
+            .execute_batch("DELETE FROM image_meta; DELETE FROM palettes;")
+            .map_err(cache_error)?;
+        Ok(())
+    }
+
+    fn lock(&self) -> CoreResult<std::sync::MutexGuard<'_, Connection>> {
+        self.connection
+            .lock()
+            .map_err(|_| CoreError::Internal("metadata cache lock poisoned".into()))
     }
 }
 
@@ -571,6 +686,75 @@ mod tests {
             .get(&image_path, metadata.len() + 1, modified_at_ms(&metadata))
             .expect("get");
         assert_eq!(miss, None);
+    }
+
+    fn palette_color(rgb: [u8; 3], coverage: f32) -> PaletteColor {
+        PaletteColor {
+            rgb,
+            oklab: crate::color::Oklab::from_srgb(rgb),
+            coverage,
+            salience: 0.5,
+            accent: false,
+        }
+    }
+
+    #[test]
+    fn a_palette_needs_the_same_size_date_and_palette_version() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let cache = MetadataCache::open(&temp.path().join("cache.sqlite3")).expect("cache");
+        let path = Path::new("/photos/a.jpg");
+        let palette = vec![
+            palette_color([10, 20, 30], 0.7),
+            palette_color([200, 10, 10], 0.3),
+        ];
+        cache.put_palette(path, 100, 5_000, &palette).expect("put");
+
+        assert_eq!(cache.palette(path, 100, 5_000).expect("get"), Some(palette));
+        assert_eq!(cache.palette(path, 101, 5_000).expect("get"), None);
+        assert_eq!(cache.palette(path, 100, 5_001).expect("get"), None);
+        // A palette from another extraction version is computed again.
+        cache
+            .lock()
+            .expect("lock")
+            .execute("UPDATE palettes SET version = version + 1", [])
+            .expect("update");
+        assert_eq!(cache.palette(path, 100, 5_000).expect("get"), None);
+        // An empty palette is an answer, not a miss.
+        cache.put_palette(path, 100, 5_000, &[]).expect("put");
+        assert_eq!(
+            cache.palette(path, 100, 5_000).expect("get"),
+            Some(Vec::new())
+        );
+    }
+
+    #[test]
+    fn a_palette_is_carried_over_only_for_the_same_size_and_date() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let cache = MetadataCache::open(&temp.path().join("cache.sqlite3")).expect("cache");
+        let (from, to) = (Path::new("/photos/a.jpg"), Path::new("/moved/a.jpg"));
+        let palette = vec![palette_color([10, 20, 30], 1.0)];
+        cache.put_palette(from, 100, 5_000, &palette).expect("put");
+
+        assert!(
+            !cache
+                .carry_over_palette(from, to, 100, 6_000)
+                .expect("carry")
+        );
+        assert_eq!(cache.palette(to, 100, 6_000).expect("get"), None);
+        assert!(
+            cache
+                .carry_over_palette(from, to, 100, 5_000)
+                .expect("carry")
+        );
+        assert_eq!(
+            cache.palette(to, 100, 5_000).expect("get"),
+            Some(palette.clone())
+        );
+        // The old row stays for an undo.
+        assert_eq!(cache.palette(from, 100, 5_000).expect("get"), Some(palette));
+
+        cache.clear().expect("clear");
+        assert_eq!(cache.palette(to, 100, 5_000).expect("get"), None);
     }
 
     fn write_video(path: &Path) {

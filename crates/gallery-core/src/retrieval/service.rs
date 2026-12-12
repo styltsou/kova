@@ -46,7 +46,9 @@ use super::search::{
     self, Coverage, MAX_RESULTS, Scope, SearchIndex, Snapshot, coverage, plan_scope, resolve_scope,
     validate_query,
 };
+use crate::color::ensure_palette;
 use crate::error::{CoreError, CoreResult};
+use crate::meta::MetadataCache;
 
 /// A profile id no row has: what readers use for a model with no vectors yet.
 const NO_PROFILE: i64 = -1;
@@ -66,6 +68,9 @@ pub struct ServiceConfig {
     pub idle_unload: Duration,
     /// Names this process in the catalog's writer lease.
     pub holder: String,
+    /// Where to store the color palette of each photo the pass embeds, if anywhere. Palettes are
+    /// file metadata (`crate::color`), not part of the search catalog.
+    pub palettes: Option<Arc<MetadataCache>>,
 }
 
 impl ServiceConfig {
@@ -85,6 +90,7 @@ impl ServiceConfig {
             threads,
             idle_unload: Duration::from_secs(60),
             holder: format!("kova-{}", std::process::id()),
+            palettes: None,
         })
     }
 
@@ -1227,6 +1233,14 @@ impl PassHost for WorkerHost<'_> {
         // Shorten the trait object's lifetime from `'static` to this borrow.
         let model: &mut dyn Embedder = self.models.get(self.shared, spec)?;
         Ok(model)
+    }
+
+    /// The palette costs a 512 px decode and a few milliseconds of clustering, next to the
+    /// model's ~110 ms; a photo whose palette is cached costs one cache read.
+    fn photo_embedded(&mut self, path: &Path) {
+        if let Some(cache) = &self.shared.config.palettes {
+            let _ = ensure_palette(cache, path);
+        }
     }
 }
 

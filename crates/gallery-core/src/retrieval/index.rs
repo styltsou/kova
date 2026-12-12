@@ -5,7 +5,7 @@
 //! for the whole pass. Before each photo it waits until the app has been quiet for a moment, so
 //! browsing (thumbnails, the viewer) always goes first.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
@@ -139,6 +139,9 @@ pub trait PassHost {
     fn serve(&mut self, catalog: &mut Catalog) -> CoreResult<()>;
     /// The loaded model for `spec`, loading it first if needed.
     fn model(&mut self, spec: &'static ModelSpec) -> CoreResult<&mut dyn Embedder>;
+    /// The photo at `path` was just embedded. Other per-photo work that should ride along with
+    /// indexing (its color palette) goes here. Best effort: it never fails the pass.
+    fn photo_embedded(&mut self, _path: &Path) {}
 }
 
 /// Run one full pass: check the folders and identify files once, then prepare each of `models`
@@ -236,7 +239,9 @@ fn pass(
             for work in batch {
                 before_each(catalog, host)?;
                 let model = host.model(spec)?;
-                embed_one(catalog, &roots, model, profile, &work, &mut report)?;
+                if embed_one(catalog, &roots, model, profile, &work, &mut report)? {
+                    host.photo_embedded(&work.path);
+                }
                 if last_report.elapsed() >= Duration::from_millis(250) {
                     progress(snapshot(catalog, Stage::Embedding, spec, profile)?);
                     last_report = Instant::now();
@@ -255,17 +260,17 @@ fn embed_one(
     profile: i64,
     work: &EmbeddingWork,
     report: &mut PassReport,
-) -> CoreResult<()> {
+) -> CoreResult<bool> {
     let Some(key) = pathkey::key(&work.path) else {
         report.deferred += 1;
-        return Ok(());
+        return Ok(false);
     };
     let Some(root) = roots.iter().find(|root| {
         pathkey::key(root).is_some_and(|r| pathkey::is_under(&pathkey::dir_prefix(&r), &key))
     }) else {
         // No searchable folder covers it any more: leave it.
         report.deferred += 1;
-        return Ok(());
+        return Ok(false);
     };
     match prepare(root, work, embedder.decode_side()) {
         Prepared::Image(image) => {
@@ -274,9 +279,9 @@ fn embed_one(
             let vector = embedder.embed_image(&image)?;
             if catalog.put_embedding(work.content_id, profile, &vector)? {
                 report.embedded += 1;
-            } else {
-                report.deferred += 1;
+                return Ok(true);
             }
+            report.deferred += 1;
         }
         Prepared::Unusable => {
             catalog.mark_embedding_failed(work.content_id, profile)?;
@@ -284,5 +289,5 @@ fn embed_one(
         }
         Prepared::Changed | Prepared::Unreadable => report.deferred += 1,
     }
-    Ok(())
+    Ok(false)
 }

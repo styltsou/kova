@@ -5,8 +5,9 @@ use std::sync::atomic::AtomicBool;
 
 use tauri::{AppHandle, State};
 
-use crate::dto::{ApiError, ExifDetailsDto, ImageMetaDto};
+use crate::dto::{ApiError, ExifDetailsDto, ImageMetaDto, PaletteColorDto};
 use crate::events;
+use crate::search::SearchState;
 use crate::state::AppState;
 
 use super::common::{ApiResult, internal};
@@ -74,4 +75,27 @@ pub async fn image_details(path: String) -> ApiResult<ExifDetailsDto> {
         .map_err(|_| internal("details task failed"))?
         .map(ExifDetailsDto::from)
         .map_err(ApiError::from)
+}
+
+/// A photo's or video's color palette for the viewer's info panel, most salient color first (up to
+/// ten; the panel shows the first six). Cached in the metadata cache; otherwise computed from the
+/// 512 px thumbnail, which the viewer loads anyway. A video's palette is its thumbnail frame's.
+#[tauri::command]
+pub async fn media_palette(
+    state: State<'_, AppState>,
+    search: State<'_, SearchState>,
+    path: String,
+) -> ApiResult<Vec<PaletteColorDto>> {
+    // Foreground work: indexing waits.
+    search.touch();
+    let thumbs = state.thumbs.clone();
+    let cache = state.metadata.clone();
+    let path = PathBuf::from(path);
+    tauri::async_runtime::spawn_blocking(move || {
+        gallery_core::color::media_palette(&path, &thumbs, cache.as_deref())
+    })
+    .await
+    .map_err(|_| internal("palette task failed"))?
+    .map(|palette| palette.iter().map(PaletteColorDto::from).collect())
+    .map_err(ApiError::from)
 }

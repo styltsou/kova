@@ -79,6 +79,7 @@ pub fn run() {
             commands::browse::folder_summary,
             commands::browse::folder_has_media,
             commands::media::image_details,
+            commands::media::media_palette,
             commands::files::trash_images,
             commands::files::move_files,
             commands::folders::create_folder,

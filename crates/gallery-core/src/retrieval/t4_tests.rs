@@ -18,7 +18,9 @@ use super::index::{Control, ForegroundGate};
 use super::install::{self, Fetcher, InstallState, Phase, Progress, Response};
 use super::models::{Artifact, Family, ModelSpec};
 use super::service::{Runtime, SearchService, ServiceConfig, Status};
+use crate::color::compute_palette;
 use crate::error::{CoreError, CoreResult};
+use crate::meta::{MetadataCache, modified_at_ms};
 
 // ---- A fake model and server -------------------------------------------------------------------
 
@@ -523,6 +525,7 @@ pub(super) fn world(photos: usize, idle_unload: Duration) -> World {
         threads: 1,
         idle_unload,
         holder: "test-app".into(),
+        palettes: None,
     };
     World {
         home,
@@ -589,6 +592,29 @@ fn a_pass_indexes_every_photo_then_the_model_unloads_when_idle() {
     assert_eq!(w.counters.loads.load(Ordering::SeqCst), 1);
     assert_eq!(w.counters.images.load(Ordering::SeqCst), 5);
     service.shutdown();
+}
+
+#[test]
+fn a_pass_caches_the_palette_of_every_photo_it_embeds() {
+    let mut w = world(3, Duration::from_secs(60));
+    let cache = Arc::new(MetadataCache::open(&w.home.path().join("metadata.sqlite3")).unwrap());
+    w.config.palettes = Some(Arc::clone(&cache));
+    let service = w.start();
+    service.request_pass();
+    let report = wait_for(&service, "the pass", |s| s.last_pass.is_some())
+        .last_pass
+        .unwrap();
+    assert_eq!(report.embedded, 3, "{report:?}");
+    service.shutdown();
+    for i in 0..3 {
+        let path = w.photos.join(format!("p{i}.png"));
+        let metadata = fs::metadata(&path).unwrap();
+        let palette = cache
+            .palette(&path, metadata.len(), modified_at_ms(&metadata))
+            .unwrap()
+            .expect("a palette for every embedded photo");
+        assert_eq!(palette, compute_palette(&path).unwrap());
+    }
 }
 
 #[test]

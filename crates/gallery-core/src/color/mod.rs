@@ -1,0 +1,20 @@
+//! Color palettes: what the info panel shows and what color search matches against.
+//!
+//! A palette is file metadata, like the date a photo was taken: computed for any photo Kova
+//! shows, without AI Search. See `docs/proposals/color/color.md`.
+
+mod cluster;
+pub mod oklab;
+pub mod palette;
+pub mod store;
+#[cfg(test)]
+mod store_tests;
+#[cfg(test)]
+mod tests;
+
+pub use oklab::{Oklab, hex};
+pub use palette::{
+    DISPLAY_COLORS, MAX_COLORS, PALETTE_BUCKET, PALETTE_VERSION, PaletteColor, PaletteOptions,
+    Snap, display_colors, extract_palette, extract_palette_with,
+};
+pub use store::{compute_palette, ensure_palette, media_palette};

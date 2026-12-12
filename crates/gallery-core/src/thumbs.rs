@@ -17,10 +17,13 @@ use percent_encoding::{AsciiSet, CONTROLS, utf8_percent_encode};
 use video_frames::{FrameBackend, platform_backend};
 
 use crate::error::{CoreError, ErrorCode};
-use crate::meta::{modified_at_ms, read_meta};
+use crate::meta::{MetadataCache, modified_at_ms, read_meta};
 use crate::model::MediaKind;
 use crate::scan::canonicalize_file;
 use crate::video_thumbs::{self, FailureKey, FailureMemory, VideoControl};
+
+mod palettes;
+use palettes::{PaletteFiller, filler_loop};
 
 pub const THUMB_BUCKETS: [u32; 2] = [256, 512];
 /// Encoded thumbnails kept in memory: a thousand or more at the larger size, many screens' worth.
@@ -217,6 +220,10 @@ struct Inner {
     /// One deadline per video job, retry included.
     video_deadline: Duration,
     failures: FailureMemory,
+    /// Fills in the palette of every photo whose thumbnail is served. Unset: palettes are not
+    /// stored.
+    filler: OnceLock<PaletteFiller>,
+    filler_thread: Mutex<Option<JoinHandle<()>>>,
     /// A job has finished since freed memory was last handed back.
     unreleased: AtomicBool,
     #[cfg(test)]
@@ -291,6 +298,8 @@ impl ThumbnailService {
             backend,
             video_deadline,
             failures: FailureMemory::new(video_thumbs::FAILURE_MEMORY_ENTRIES),
+            filler: OnceLock::new(),
+            filler_thread: Mutex::new(None),
             unreleased: AtomicBool::new(false),
             #[cfg(test)]
             releases: Default::default(),
@@ -330,6 +339,23 @@ impl ThumbnailService {
         self.inner.pending_count()
     }
 
+    /// From now on, every photo whose thumbnail is served, from any cache or freshly made, gets
+    /// its palette stored in `cache` if it has none: in the background, while no thumbnail is
+    /// waiting (`thumbs::palettes`). Set once; later calls do nothing.
+    pub fn store_palettes_in(&self, cache: Arc<MetadataCache>) {
+        if self.inner.filler.set(PaletteFiller::new(cache)).is_err() {
+            return;
+        }
+        let inner = Arc::clone(&self.inner);
+        let thread = thread::Builder::new()
+            .name("kova-palettes".into())
+            .spawn(move || filler_loop(inner))
+            .ok();
+        if let Ok(mut slot) = self.inner.filler_thread.lock() {
+            *slot = thread;
+        }
+    }
+
     pub fn get(&self, path: &Path, bucket: u32) -> Result<Thumbnail, CoreError> {
         if !THUMB_BUCKETS.contains(&bucket) {
             return Err(CoreError::InvalidPath(
@@ -343,6 +369,9 @@ impl ThumbnailService {
         let mtime = modified_at_ms(&metadata);
         let size = metadata.len();
         let key = cache_key(&canonical, bucket, mtime, size);
+        if let Some(filler) = self.inner.filler.get() {
+            filler.note(&canonical, size, mtime, kind.is_video());
+        }
 
         if let Some(thumbnail) = self.inner.memory.get(&key) {
             return Ok(thumbnail);
@@ -414,12 +443,16 @@ impl ThumbnailService {
     }
 
     /// A file was moved from `from` to `to` with its date and size unchanged: its cached
-    /// thumbnails now answer for the new path too, so they are not made again. Best effort.
+    /// thumbnails, and its palette when palettes are stored, now answer for the new path too, so
+    /// they are not made again. Best effort.
     pub fn carry_over(&self, from: &Path, to: &Path) {
         let Ok(metadata) = fs::metadata(to) else {
             return;
         };
         let (mtime, size) = (modified_at_ms(&metadata), metadata.len());
+        if let Some(filler) = self.inner.filler.get() {
+            let _ = filler.cache.carry_over_palette(from, to, size, mtime);
+        }
         for bucket in THUMB_BUCKETS {
             if let Some(thumbnail) = self.inner.memory.get(&cache_key(from, bucket, mtime, size)) {
                 self.inner
@@ -455,6 +488,18 @@ impl Drop for ThumbnailService {
         self.inner.video.wake_all();
         for worker in self.workers.drain(..) {
             let _ = worker.join();
+        }
+        if let Some(filler) = self.inner.filler.get() {
+            filler.wake();
+        }
+        let filler_thread = self
+            .inner
+            .filler_thread
+            .lock()
+            .ok()
+            .and_then(|mut t| t.take());
+        if let Some(thread) = filler_thread {
+            let _ = thread.join();
         }
     }
 }
@@ -784,12 +829,27 @@ fn wait_for_job(job: &Job) -> Result<Thumbnail, CoreError> {
 type Rendered = (Thumbnail, &'static str, Vec<u8>);
 
 fn render_thumbnail(path: &Path, bucket: u32) -> Result<Rendered, CoreError> {
+    encode_thumbnail(photo_thumbnail_image(path, bucket)?, bucket)
+}
+
+/// A photo's encoded thumbnail, rendered exactly as a worker renders it, without touching any
+/// cache. Palettes computed in the background start from these bytes.
+pub(crate) fn render_photo_thumbnail(path: &Path, bucket: u32) -> Result<Vec<u8>, CoreError> {
+    render_thumbnail(path, bucket).map(|(_, _, bytes)| bytes)
+}
+
+/// A photo's thumbnail pixels before encoding: decoded, upright, and scaled so the shorter side
+/// is `bucket`. Color palettes are computed from exactly these pixels.
+pub fn photo_thumbnail_image(path: &Path, bucket: u32) -> Result<DynamicImage, CoreError> {
     let meta = read_meta(path)?;
     let kind = extension_kind(path)?;
     // Both sides at least `bucket` before orientation, so the shorter side covers it after.
     let image = crate::fastdecode::decode_at_least(path, kind, bucket, bucket, false)?;
 
-    encode_thumbnail(apply_orientation(image, meta.orientation), bucket)
+    Ok(crate::fastdecode::fill_shorter_side(
+        apply_orientation(image, meta.orientation),
+        bucket,
+    ))
 }
 
 /// Resize an upright image to the bucket and encode it: PNG when it has alpha, JPEG otherwise.

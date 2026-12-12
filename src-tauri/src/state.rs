@@ -40,6 +40,10 @@ impl AppState {
             Default::default(),
             progress,
         ));
+        // Every photo whose thumbnail is served gets its color palette cached, in the background.
+        if let Some(metadata) = &metadata {
+            thumbs.store_palettes_in(Arc::clone(metadata));
+        }
 
         Self {
             thumbs,

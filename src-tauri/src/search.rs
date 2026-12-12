@@ -12,9 +12,10 @@ use std::time::{Duration, Instant};
 use gallery_core::CoreError;
 use gallery_core::retrieval::models::{self, SIGLIP2_BASE};
 use gallery_core::retrieval::{Runtime, SearchService, ServiceConfig, Status};
-use tauri::{AppHandle, Emitter};
+use tauri::{AppHandle, Emitter, Manager};
 
 use crate::dto::{ApiError, ModelChangedDto, SearchActivityDto};
+use crate::state::AppState;
 
 /// At most this often while a pass is running; changes of state are sent at once.
 const STATUS_EVENT_INTERVAL: Duration = Duration::from_millis(250);
@@ -28,8 +29,13 @@ pub struct SearchState {
 impl SearchState {
     /// Start the worker and ask for a catch-up pass. A failure to start only disables search.
     pub fn start(app: AppHandle) -> Self {
+        // Indexing also caches each photo's color palette, in the metadata cache.
+        let palettes = app
+            .try_state::<AppState>()
+            .and_then(|state| state.metadata.clone());
         let events = StatusEvents::new(app);
         let service = ServiceConfig::standard(&SIGLIP2_BASE)
+            .map(|config| ServiceConfig { palettes, ..config })
             .and_then(|config| {
                 SearchService::start(config, Arc::new(search_model::Loader), move |status| {
                     events.send(status)

@@ -1,6 +1,7 @@
 //! `gallery-core` owns all filesystem, metadata, thumbnail, cache, watcher, and safe-save
 //! behavior for Kova. It must never depend on Tauri.
 
+pub mod color;
 pub mod copy;
 pub mod details;
 pub mod edit;
