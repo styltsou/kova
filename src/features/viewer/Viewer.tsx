@@ -1,9 +1,18 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import type {
   CSSProperties,
   MouseEvent as ReactMouseEvent,
   PointerEvent as ReactPointerEvent,
   ReactNode,
+  Ref,
 } from "react";
 import { createPortal } from "react-dom";
 import {
@@ -26,6 +35,7 @@ import { rotatePhotos, trashPhotos } from "@/features/trash/actions";
 import { useToastStore } from "@/features/trash/toast-store";
 import { InfoPanel } from "@/features/viewer/InfoPanel";
 import { ThumbnailRail } from "@/features/viewer/ThumbnailRail";
+import { useViewerTransition } from "@/features/viewer/use-viewer-transition";
 import type { VideoKeyHandler } from "@/features/viewer/VideoPlayer";
 import { VideoView } from "@/features/viewer/VideoView";
 import { ZOOM_STEP, clampOffset, fitScale, formatZoom, zoomAt } from "@/features/viewer/transform";
@@ -61,9 +71,17 @@ interface ViewerProps {
    * (the viewer on its own) they are simply not shown.
    */
   toolsSlot?: HTMLElement | null;
+  backToGridRef?: Ref<() => void>;
 }
 
-export function Viewer({ path, images, metadata, toolsSlot }: ViewerProps) {
+export function ViewerSlot({
+  path,
+  ...props
+}: Omit<ViewerProps, "path"> & { path: string | null }) {
+  return path ? <Viewer path={path} {...props} /> : null;
+}
+
+export function Viewer({ path, images, metadata, toolsSlot, backToGridRef }: ViewerProps) {
   const openViewer = useUIStore((state) => state.openViewer);
   const closeViewer = useUIStore((state) => state.closeViewer);
 
@@ -72,6 +90,7 @@ export function Viewer({ path, images, metadata, toolsSlot }: ViewerProps) {
   const meta = entry ? metadata?.get(entry.path) : undefined;
 
   const isVideo = entry !== undefined && isVideoKind(entry.kind);
+  const [openedOnVideo] = useState(isVideo);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const videoKeys = useRef<VideoKeyHandler | null>(null);
 
@@ -106,12 +125,22 @@ export function Viewer({ path, images, metadata, toolsSlot }: ViewerProps) {
   );
 
   const src = entry ? mediaUrl(entry.path, entry.modifiedAtMs) : null;
-  // The grid's own cached thumbnail (aspect-preserving), shown at full size the instant the viewer
-  // opens and replaced once the real image is decoded. Same bucket as the grid, so it is a hit.
+  // Reuse the clicked tile's cached thumbnail until decode, unless the file has changed.
+  const preview = useUIStore((state) => state.viewerPreview);
+  const tileSrc = preview && preview.modifiedAtMs === entry?.modifiedAtMs ? preview.src : null;
   const placeholderSrc = entry
-    ? thumbnailUrl(entry.path, entry.modifiedAtMs, thumbnailBucket(thumbnailSize))
+    ? (tileSrc ?? thumbnailUrl(entry.path, entry.modifiedAtMs, thumbnailBucket(thumbnailSize)))
     : null;
   const failed = src !== null && failedSrc === src;
+  const backToGrid = useViewerTransition({
+    mediaRef: mediaAreaRef,
+    src: isVideo || editing || failed ? null : src,
+    size: natural ?? meta,
+    fromTile: preview !== null,
+    atFit: !view,
+    close: closeViewer,
+  });
+  useImperativeHandle(backToGridRef, () => backToGrid);
 
   // If the file vanishes while it is being edited there is nothing left to save.
   useEffect(() => {
@@ -274,6 +303,7 @@ export function Viewer({ path, images, metadata, toolsSlot }: ViewerProps) {
     };
   }, [showChrome]);
 
+  const returnToGrid = useEffectEvent(backToGrid);
   // Keyboard: Esc closes the info panel, then the viewer; Backspace closes; arrows and Page keys step, I toggles info, +/-/0 zoom.
   // Registered in the capture phase and stopped, so the grid's window shortcuts (which
   // re-register as the listing changes) can never see keys the viewer handled.
@@ -290,6 +320,18 @@ export function Viewer({ path, images, metadata, toolsSlot }: ViewerProps) {
       )
         return;
       if (event.ctrlKey || event.metaKey || event.altKey) return;
+      if (event.key === "Backspace" || event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        if (event.key === "Escape" && infoOpenRef.current) {
+          showChrome();
+          setInfoOpen(false);
+        } else {
+          // Don't wake hidden controls just to fade them back out.
+          returnToGrid();
+        }
+        return;
+      }
       showChrome();
 
       // Video keys (Space/K, arrows, J/L, up/down, M, F, Home) belong to the player.
@@ -301,23 +343,6 @@ export function Viewer({ path, images, metadata, toolsSlot }: ViewerProps) {
       }
 
       switch (event.key) {
-        case "Escape":
-          // The info panel is the top layer: Escape closes it before it leaves the photo.
-          if (infoOpenRef.current) {
-            event.preventDefault();
-            event.stopPropagation();
-            setInfoOpen(false);
-            return;
-          }
-          event.preventDefault();
-          event.stopPropagation();
-          closeViewer();
-          return;
-        case "Backspace":
-          event.preventDefault();
-          event.stopPropagation();
-          closeViewer();
-          return;
         case "ArrowLeft":
           if (isVideo) {
             event.preventDefault();
@@ -393,17 +418,7 @@ export function Viewer({ path, images, metadata, toolsSlot }: ViewerProps) {
 
     window.addEventListener("keydown", handleKeyDown, true);
     return () => window.removeEventListener("keydown", handleKeyDown, true);
-  }, [
-    closeViewer,
-    resetFit,
-    rotateCurrent,
-    showChrome,
-    startEditing,
-    step,
-    trashCurrent,
-    zoomBy,
-    isVideo,
-  ]);
+  }, [resetFit, rotateCurrent, showChrome, startEditing, step, trashCurrent, zoomBy, isVideo]);
 
   // Vertical scrolling and pinch zoom at the pointer. React's wheel handlers are passive,
   // so listen natively to prevent the webview from handling the gesture.
@@ -412,14 +427,15 @@ export function Viewer({ path, images, metadata, toolsSlot }: ViewerProps) {
     if (!stage) return;
 
     const handleWheel = (event: WheelEvent) => {
-      const { current: transform, natural: image } = geometry.current;
+      const { current: transform, natural: image, overflow: insets } = geometry.current;
       if (!image || event.deltaY === 0) return;
 
       event.preventDefault();
-      const rect = (mediaAreaRef.current ?? stage).getBoundingClientRect();
+      // The stage stays still even if this wheel event interrupts the photo's entrance.
+      const rect = stage.getBoundingClientRect();
       const anchor = {
         x: event.clientX - rect.left - rect.width / 2,
-        y: event.clientY - rect.top - rect.height / 2,
+        y: event.clientY - rect.top - (rect.height + insets.top) / 2,
       };
       zoomTo(transform.scale * Math.exp(-event.deltaY * 0.0025), anchor);
     };
@@ -554,6 +570,7 @@ export function Viewer({ path, images, metadata, toolsSlot }: ViewerProps) {
     : undefined;
 
   const ghostChrome = cn(
+    "viewer-chrome",
     "transition-opacity ease-[var(--ease-out)] motion-reduce:transition-none",
     isVideo ? "duration-[125ms]" : "duration-200",
     controlsVisible ? "opacity-100" : "pointer-events-none opacity-0",
@@ -563,11 +580,16 @@ export function Viewer({ path, images, metadata, toolsSlot }: ViewerProps) {
     <div
       role="dialog"
       aria-label={entry ? `${editing ? "Editing" : "Viewing"} ${entry.name}` : "Image viewer"}
-      className="absolute inset-0 z-40 flex flex-col overflow-hidden bg-background text-foreground animate-in fade-in duration-200 ease-out motion-reduce:animate-none"
+      className={cn(
+        "absolute inset-0 z-40 flex flex-col overflow-hidden text-foreground",
+        openedOnVideo && "animate-in fade-in duration-200 ease-out motion-reduce:animate-none",
+      )}
     >
-      {backdrop === "blur" && entry && placeholderSrc ? (
-        <BlurredBackdrop src={placeholderSrc} />
-      ) : null}
+      <div className="viewer-background pointer-events-none absolute inset-0 bg-background">
+        {backdrop === "blur" && entry && placeholderSrc ? (
+          <BlurredBackdrop src={placeholderSrc} />
+        ) : null}
+      </div>
       <div
         ref={stageRef}
         onPointerDown={handlePointerDown}
@@ -638,7 +660,7 @@ export function Viewer({ path, images, metadata, toolsSlot }: ViewerProps) {
                     placeholderStyle
                       ? "left-1/2 top-1/2 max-w-none"
                       : "inset-0 size-full object-contain",
-                    placeholderShown ? "opacity-100" : "opacity-0",
+                    placeholderShown || tileSrc ? "opacity-100" : "opacity-0",
                   )}
                 />
               ) : null}
@@ -655,7 +677,11 @@ export function Viewer({ path, images, metadata, toolsSlot }: ViewerProps) {
                   const size = { width: image.naturalWidth, height: image.naturalHeight };
                   const decoded =
                     typeof image.decode === "function" ? image.decode() : Promise.resolve();
-                  void decoded.catch(() => undefined).then(() => setNatural(size));
+                  void decoded
+                    .catch(() => undefined)
+                    .then(() => {
+                      if (image.isConnected) setNatural(size);
+                    });
                 }}
                 onError={() => setFailedSrc(src)}
                 style={imageStyle}
@@ -668,7 +694,7 @@ export function Viewer({ path, images, metadata, toolsSlot }: ViewerProps) {
             </>
           )}
 
-          {entry && !isVideo && !failed && !natural && !placeholderShown ? (
+          {entry && !isVideo && !failed && !natural && !placeholderShown && !tileSrc ? (
             <span
               role="status"
               className="pointer-events-none absolute inset-0 flex items-center justify-center text-xs text-muted-foreground"
@@ -685,7 +711,7 @@ export function Viewer({ path, images, metadata, toolsSlot }: ViewerProps) {
           <button
             type="button"
             aria-label="Back to grid"
-            onClick={closeViewer}
+            onClick={backToGrid}
             onDoubleClick={(event) => event.stopPropagation()}
             onPointerDown={(event) => event.stopPropagation()}
             className={cn(
@@ -796,6 +822,7 @@ export function Viewer({ path, images, metadata, toolsSlot }: ViewerProps) {
         ) : null}
 
         <InfoPanel
+          onBackToGrid={backToGrid}
           open={infoOpen && entry !== undefined}
           entry={entry}
           meta={meta}

@@ -94,6 +94,108 @@ describe("viewer", () => {
     expect(image.getAttribute("src")).toMatch(/^media:\/\/localhost\/[\w-]+\?v=3000$/);
   });
 
+  // jsdom has neither a layout engine nor an animation clock. Keep each flight in progress
+  // until we explicitly deliver its finish event, even if it was already queued at cancel.
+  function trackFlights(tile: HTMLElement, next?: HTMLElement) {
+    const bounds = vi
+      .spyOn(Element.prototype, "getBoundingClientRect")
+      .mockImplementation(function (this: Element) {
+        if (this === next) return new DOMRect(700, 100, 180, 180);
+        return this === tile ? new DOMRect(100, 100, 180, 180) : new DOMRect(0, 0, 1000, 600);
+      });
+    const flights: {
+      onfinish?: () => void;
+      cancel: () => void;
+      duration: number;
+      frames: Keyframe[];
+    }[] = [];
+    Object.defineProperty(HTMLElement.prototype, "animate", {
+      configurable: true,
+      value(this: HTMLElement, frames: Keyframe[], options: { duration: number }) {
+        const animation = { cancel: vi.fn(), duration: options.duration, frames };
+        if (this.closest('[data-testid="viewer-media-area"]')) flights.push(animation);
+        return animation;
+      },
+    });
+    onTestFinished(() => {
+      bounds.mockRestore();
+      Reflect.deleteProperty(HTMLElement.prototype, "animate");
+    });
+    return flights;
+  }
+
+  it.each(["Escape", "Backspace"])(
+    "reuses the preview, interrupts Back, and animates %s to the new tile",
+    async (key) => {
+      const user = renderApp();
+      await findHeading("Pictures");
+      const tile = await screen.findByRole("button", { name: /^IMG_2\.jpg/ });
+      const next = screen.getByRole("button", { name: /^IMG_10\.jpg/ });
+      Object.defineProperties(next.querySelector("img")!, {
+        naturalWidth: { value: 192 },
+        naturalHeight: { value: 256 },
+      });
+      const thumb = tile.querySelector("img")!;
+      const cached = `${thumb.src}&retry=1`;
+      Object.defineProperties(thumb, {
+        naturalWidth: { value: 256 },
+        naturalHeight: { value: 192 },
+        currentSrc: { value: cached },
+      });
+
+      const flights = trackFlights(tile, next);
+
+      await user.click(tile);
+      const viewer = await screen.findByRole("dialog", { name: "Viewing IMG_2.jpg" });
+      expect(within(viewer).getByTestId("viewer-placeholder")).toHaveAttribute("src", cached);
+      expect(within(viewer).queryByText("Loading image…")).toBeNull();
+      await user.click(within(viewer).getByRole("button", { name: "Back to grid" }));
+      expect(flights).toHaveLength(2);
+      expect(flights[0].cancel).toHaveBeenCalled();
+      await user.keyboard("{ArrowRight}");
+      act(() => flights[1].onfinish?.());
+      expect(screen.getByRole("dialog", { name: "Viewing IMG_10.jpg" })).toBeVisible();
+      expect(within(viewer).getByTestId("viewer-placeholder")).not.toHaveAttribute("src", cached);
+      expect(flights).toHaveLength(2);
+      await user.keyboard(`{${key}}`);
+      expect(flights.map((flight) => flight.duration)).toEqual([160, 120, 120]);
+      expect(viewer).toBeVisible();
+      act(() => flights[2].onfinish?.());
+      expect(screen.queryByRole("dialog")).toBeNull();
+    },
+  );
+
+  it.each([-300, 300])(
+    "returns from the current wheel zoom (%i) directly to the tile",
+    async (deltaY) => {
+      const { user, viewer, tile } = await openFirstPhoto();
+      const image = within(viewer).getByRole("img", { name: "IMG_2.jpg" });
+      Object.defineProperties(image, {
+        naturalWidth: { value: 800 },
+        naturalHeight: { value: 600 },
+      });
+      Object.defineProperties(tile.querySelector("img")!, {
+        naturalWidth: { value: 256 },
+        naturalHeight: { value: 192 },
+      });
+      fireEvent.load(image);
+      await waitFor(() => expect(image).toHaveClass("opacity-100"));
+      const flights = trackFlights(tile);
+      fireEvent.wheel(image, { deltaY, clientX: 300, clientY: 210 });
+      const before = image.style.transform;
+      if (deltaY < 0) expect(before).not.toContain("translate(0px, 0px)");
+
+      await user.keyboard("{Escape}");
+      expect(flights).toHaveLength(1);
+      expect(flights[0].frames[0].transform).toBe(before);
+      // The 800×600 photo must cover the 180px square centred at (190, 190).
+      expect(flights[0].frames[1].transform).toBe("translate(-310px, -110px) scale(0.3)");
+      expect(flights[0].frames[1].clipPath).toContain("inset(0px 100px");
+      act(() => flights[0].onfinish?.());
+      expect(screen.queryByRole("dialog")).toBeNull();
+    },
+  );
+
   it("names the open photo in the title bar's breadcrumb", async () => {
     await openFirstPhoto();
 

@@ -67,6 +67,8 @@ export interface UIState {
   focusedPath: string | null;
   /** Path of the image open in the viewer. Transient: never persisted. */
   viewerPath: string | null;
+  /** Pointer opening and its tile preview, when loaded. Never persisted. */
+  viewerPreview: { src: string | null; modifiedAtMs: number } | null;
   /** A photo to open in the viewer as soon as its folder's listing has loaded. Transient. */
   pendingOpenPath: string | null;
   /** The Settings dialog is open. Transient: never persisted. */
@@ -141,7 +143,7 @@ export interface UIState {
   touchPhotos: (paths: string[]) => void;
   removeRecentFolder: (path: string) => void;
   togglePinned: (path: string) => void;
-  openViewer: (path: string) => void;
+  openViewer: (path: string, preview?: UIState["viewerPreview"]) => void;
   /** Show a folder and, optionally, one photo in it (used by "Open with"). */
   openTarget: (folder: string, file: string | null) => void;
   clearPendingOpen: () => void;
@@ -178,6 +180,7 @@ export const INITIAL_UI_STATE = {
   anchorPath: null,
   focusedPath: null,
   viewerPath: null,
+  viewerPreview: null,
   pendingOpenPath: null,
   settingsOpen: false,
   aboutOpen: false,
@@ -413,8 +416,9 @@ export const useUIStore = create<UIState>()(
       // Opening or stepping through the viewer moves the grid's focus (not its selection) to the
       // image being shown, so closing the viewer returns to the same place. Viewing a photo
       // never checks it.
-      openViewer: (path) => set({ viewerPath: path, focusedPath: path }),
-      closeViewer: () => set({ viewerPath: null }),
+      openViewer: (path, preview = null) =>
+        set({ viewerPath: path, focusedPath: path, viewerPreview: preview }),
+      closeViewer: () => set({ viewerPath: null, viewerPreview: null }),
       openTarget: (folder, file) => {
         const store = useUIStore.getState();
         store.navigateTo(folder, { temporary: file !== null });

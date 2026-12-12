@@ -13,6 +13,7 @@ import { startWindowDrag, toggleMaximizeWindow } from "@/lib/tauri/window";
 import { useUIStore } from "@/stores/ui-store";
 
 interface TitleBarProps {
+  onBackToGrid: () => void;
   currentFolder: string | null;
   home: string | null;
   maximized: boolean;
@@ -25,6 +26,7 @@ interface TitleBarProps {
 }
 
 export function TitleBar({
+  onBackToGrid,
   currentFolder,
   home,
   maximized,
@@ -35,7 +37,6 @@ export function TitleBar({
 }: TitleBarProps) {
   const leadingRef = useRef<HTMLDivElement>(null);
   const viewerPath = useUIStore((state) => state.viewerPath);
-  const closeViewer = useUIStore((state) => state.closeViewer);
   const navigateTo = useUIStore((state) => state.navigateTo);
   const searchOpen = useSearchStore((state) => state.active);
 
@@ -94,7 +95,7 @@ export function TitleBar({
             home={home}
             onSelect={(path) => {
               // The viewer sits over the folder it came from; its crumb closes the viewer.
-              if (viewerPath !== null && path === currentFolder) closeViewer();
+              if (viewerPath !== null && path === currentFolder) onBackToGrid();
               else navigateTo(path);
             }}
           />
@@ -105,7 +106,7 @@ export function TitleBar({
 
       {viewerPath !== null ? (
         // With a photo open the viewer fills this slot with its tools.
-        <div ref={viewerToolsRef} className="mx-1 flex items-center gap-0.5" />
+        <div ref={viewerToolsRef} className="viewer-chrome mx-1 flex items-center gap-0.5" />
       ) : (
         <>
           <TitleBarButton

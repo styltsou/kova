@@ -2,6 +2,7 @@ import { useCallback, useRef, type MouseEvent, type RefObject } from "react";
 import { itemPath, type GalleryItem } from "@/features/grid/items";
 import type { PreviewPositionReader } from "@/features/grid/tiles/HoverPreview";
 import { useUIStore } from "@/stores/ui-store";
+import { isVideoKind } from "@/types/gallery";
 
 export function useGridSelection({
   items,
@@ -61,7 +62,16 @@ export function useGridSelection({
       const timeMs = previewReader.current?.();
       if (timeMs !== null && timeMs !== undefined) store.setVideoResume({ path, timeMs });
     }
-    store.openViewer(path);
+    // Use the exact loaded URL: masonry, display scaling and retries can all change it.
+    if (event.detail && !isVideoKind(item.entry.kind)) {
+      const thumb = event.currentTarget.querySelector("img");
+      store.openViewer(path, {
+        src: thumb?.naturalWidth ? thumb.currentSrc || thumb.src : null,
+        modifiedAtMs: item.entry.modifiedAtMs,
+      });
+    } else {
+      store.openViewer(path);
+    }
   };
 
   // Tiles are memoized, so they get a handler that never changes and always runs the latest

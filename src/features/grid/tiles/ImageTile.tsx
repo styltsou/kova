@@ -104,6 +104,7 @@ export function ImageTile({
       <button
         type="button"
         data-gallery-index={index}
+        data-viewer-tile={focused || undefined}
         tabIndex={focused ? 0 : -1}
         aria-pressed={selected}
         aria-label={meta ? `${entry.name}, ${meta.width} by ${meta.height} pixels` : entry.name}

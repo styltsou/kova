@@ -55,13 +55,12 @@ import { useUIStore } from "@/stores/ui-store";
 import type { CSSProperties } from "react";
 import type { FileEntry, SortOptions } from "@/types/gallery";
 
-// Not needed for the first screen: parsed after it, so startup does less work.
 /** The sidebar's slide (`--dur-sidebar` in theme.css). */
 const SIDEBAR_SLIDE_MS = 200;
 
-const loadViewer = () =>
-  import("@/features/viewer/Viewer").then((module) => ({ default: module.Viewer }));
-const Viewer = lazy(loadViewer);
+const ViewerSlot = lazy(() =>
+  import("@/features/viewer/Viewer").then((module) => ({ default: module.ViewerSlot })),
+);
 const SettingsDialog = lazy(() =>
   import("@/app/SettingsDialog").then((module) => ({ default: module.SettingsDialog })),
 );
@@ -69,8 +68,6 @@ const SettingsDialog = lazy(() =>
 export function AppShell() {
   useThemeSync();
   useEffect(installHoverLifecycle, []);
-  // Fetch the viewer right after the first screen, so opening a photo does not wait for it.
-  useEffect(() => void loadViewer(), []);
   const windowState = useWindowState();
 
   const currentFolder = useUIStore((state) => state.currentFolder);
@@ -113,6 +110,7 @@ export function AppShell() {
   }, [viewerOpen]);
   // The title bar's slot for the open photo's tools; the viewer renders into it.
   const [viewerTools, setViewerTools] = useState<HTMLElement | null>(null);
+  const backToGrid = useRef<(() => void) | null>(null);
   const pendingOpenPath = useUIStore((state) => state.pendingOpenPath);
 
   const sort = useMemo<SortOptions>(
@@ -344,6 +342,7 @@ export function AppShell() {
       />
       {!sidebarCollapsed && viewerPath === null ? <SidebarResizeHandle /> : null}
       <TitleBar
+        onBackToGrid={() => (backToGrid.current ?? useUIStore.getState().closeViewer)()}
         viewerToolsRef={setViewerTools}
         currentFolder={currentFolder}
         home={home}
@@ -415,16 +414,16 @@ export function AppShell() {
           </GalleryFolderMenu>
         </div>
 
-        {viewerPath ? (
-          <Suspense fallback={null}>
-            <Viewer
-              path={viewerPath}
-              images={viewerImages}
-              metadata={metadata}
-              toolsSlot={viewerTools}
-            />
-          </Suspense>
-        ) : null}
+        {/* Resolve React's lazy boundary before the first click, not just the module import. */}
+        <Suspense fallback={null}>
+          <ViewerSlot
+            backToGridRef={backToGrid}
+            path={viewerPath}
+            images={viewerImages}
+            metadata={metadata}
+            toolsSlot={viewerTools}
+          />
+        </Suspense>
       </div>
 
       <SelectionPill items={items} />

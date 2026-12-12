@@ -393,6 +393,31 @@ body[data-photo-drag] [data-radix-popper-content-wrapper] {
   transform: scaleX(1);
 }
 
+/* Controls follow the photo in. Animate the rail's outer dock so its inner strip can still
+   tuck away on zoom, and the space reserved for the photo never changes. */
+@keyframes viewer-controls-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes viewer-rail-in {
+  from {
+    opacity: 0;
+    transform: translateY(100%);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .viewer-chrome {
+    animation: viewer-controls-in 160ms var(--ease-out) 30ms backwards;
+  }
+
+  .viewer-rail {
+    animation: viewer-rail-in 180ms var(--ease-out) 20ms backwards;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

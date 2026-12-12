@@ -4,7 +4,7 @@ These behaviours were **decided by the human** while using the app. They are pro
 decisions, not implementation details. Do not change them without explicit approval, and when
 one does change, update this file and the tests listed beside it in the same change.
 
-Last updated: 2026-12-11 (Refresh is F5 only; shortcuts dialog search, headings and emphasis).
+Last updated: 2026-12-12 (grid-to-viewer photo transition).
 
 ## Hover and window focus (2026-12-10)
 
@@ -486,6 +486,16 @@ is not verified to cover native pinch on those platforms.
 
 ## Viewer
 
+- Clicking a loaded photo opens it from its tile. Its centre crop opens out to Fit without
+  stretching (160 ms, strong ease-out). The background fades in over 140 ms. The thumbnail
+  rail rises from below the window and fades in over 180 ms after a 20 ms delay; the floating
+  controls and title bar tools fade in over 160 ms after 30 ms. The rail slides down as the
+  controls fade out over 100 ms. Reduced motion skips the slide. Esc, Backspace, Back to grid and
+  returning via the current folder animate the photo to its **current** tile in 120 ms, even
+  after stepping to a different photo. The return starts at the current zoom and pan, without
+  resetting to Fit first. A missing or offscreen target or reduced motion uses a 100 ms fade.
+  Opening with Enter and stepping between photos are immediate. The viewer accepts input
+  throughout. See `src/test/integration/viewer.test.tsx`.
 - Opens on a single click or Enter. Esc or Backspace closes it; while the info panel is open, Esc
   closes the panel first (decided 2026-12-09), so the back button's tooltip drops its Esc chip and
   the info button's reads "I or Esc". It opens *below* the title
@@ -604,7 +614,7 @@ is not verified to cover native pinch on those platforms.
 
 ## Speed and loading
 
-- Opening a photo shows the grid's cached thumbnail at full size immediately; the full image
+- Opening a photo uses the grid's cached thumbnail immediately; the full image
   replaces it only once decoded (no blank frame, no partial paint). Do not reintroduce a
   "Loading…" state that hides an available thumbnail.
 - Neighbouring photos are fetched and decoded ahead, two each way.
@@ -1073,7 +1083,8 @@ Approved 2026-12-08, including the dialog sizing, copy and Cancel treatment.
   - `ease` (plain) — hover and colour changes only; an enter curve makes a hover feel sluggish.
   - Tailwind's `ease-out` and `ease-in-out` utilities resolve to these strong curves.
 - Durations: 100ms press feedback; 150ms hover, popovers, tooltips and dropdowns; 160ms the
-  segmented thumb; 200ms panels and sidebar. UI motion stays at or under 200ms. The toast moves
+  segmented thumb; 200ms panels and sidebar. Photos open in 160ms and return to the grid in 120ms.
+  The toast moves
   like the selection pill (changed 2026-12-07): it rises half its height while fading in over
   160ms and leaves the same way in 120ms. A toast that replaces another changes in place: the
   pill eases to the new size in 150ms while the new content fades in. Pressing Undo keeps the

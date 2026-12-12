@@ -161,7 +161,7 @@ export function ThumbnailRail({
       data-testid="thumbnail-rail-dock"
       data-state={tucked ? "tucked" : "open"}
       className={cn(
-        "pointer-events-none relative z-20 h-[84px] shrink-0",
+        "viewer-rail pointer-events-none relative z-20 h-[84px] shrink-0",
         overlay && "overflow-hidden",
       )}
       onPointerEnter={(event) => {

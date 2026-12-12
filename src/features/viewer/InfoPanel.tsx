@@ -31,6 +31,7 @@ const ICON_BUTTON =
   "inline-flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground outline-none transition-colors hover:bg-foreground/10 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60";
 
 interface InfoPanelProps {
+  onBackToGrid: () => void;
   open: boolean;
   entry: FileEntry | undefined;
   meta: ImageMeta | undefined;
@@ -45,6 +46,7 @@ interface InfoPanelProps {
  * from EXIF on demand. Fields the file does not have are simply not shown.
  */
 export function InfoPanel({
+  onBackToGrid,
   open,
   entry,
   meta,
@@ -68,7 +70,7 @@ export function InfoPanel({
   const openDirectory = () => {
     const store = useUIStore.getState();
     // The open folder's own photos are already on show: just return to the grid.
-    if (relative === "") store.closeViewer();
+    if (relative === "") onBackToGrid();
     else store.navigateTo(directory);
   };
 
@@ -130,7 +132,7 @@ export function InfoPanel({
         // inset are mirrored by `INFO_SHIFT` in `Viewer`, which moves the controls out of its way.
         GLASS,
         "absolute top-3 right-3 bottom-3 z-10 w-80 max-w-[calc(100%-1.5rem)] cursor-default overflow-y-auto rounded-xl px-5 py-5",
-        "transition-transform duration-200 ease-out motion-reduce:transition-none",
+        "viewer-chrome transition-transform duration-200 ease-out motion-reduce:transition-none",
         open ? "translate-x-0" : "translate-x-[calc(100%+1rem)]",
       )}
     >
