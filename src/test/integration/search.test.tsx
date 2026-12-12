@@ -80,11 +80,19 @@ describe("AI Search (docs/interaction.md)", () => {
     await screen.findByText("3 matches");
   }
 
-  it("Ctrl+F opens setup when search is not set up, and Not now leaves browsing as it was", async () => {
+  it("without AI Search, Ctrl+F opens the field; words offer setup, and Not now leaves the field as it was", async () => {
     vi.mocked(searchStatus).mockImplementation(async () => searchData.status(false));
     const user = renderApp();
     await findHeading("Pictures");
     await user.keyboard("{Control>}f{/Control}");
+    const field = await screen.findByRole("searchbox", { name: "Search photos" });
+    await user.type(field, "beach");
+    // Words cannot search yet: nothing is asked, the folder's grid stays, the field says why.
+    expect(await screen.findByText("Set up AI Search to search by words")).toBeInTheDocument();
+    expect(searchNames).not.toHaveBeenCalled();
+    expect(searchPhotos).not.toHaveBeenCalled();
+    expect(screen.getByRole("region", { name: "Pictures" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Set up AI Search" }));
 
     const dialog = await screen.findByRole("dialog", { name: "Set up AI Search" });
     // Pictures is offered and ticked; the open folder is Pictures, so it is not listed twice.
@@ -101,7 +109,7 @@ describe("AI Search (docs/interaction.md)", () => {
     await user.click(within(dialog).getByRole("button", { name: "Not now" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(searchAddFolder).not.toHaveBeenCalled();
-    expect(screen.queryByRole("searchbox")).not.toBeInTheDocument();
+    expect(screen.getByRole("searchbox", { name: "Search photos" })).toHaveValue("beach");
     expect(screen.getByRole("region", { name: "Pictures" })).toBeInTheDocument();
   });
 
@@ -109,7 +117,10 @@ describe("AI Search (docs/interaction.md)", () => {
     vi.mocked(searchStatus).mockImplementation(async () => searchData.status(false));
     const user = renderApp();
     await findHeading("Pictures");
+    // The field opens without AI Search; words offer the setup dialog there.
     await user.click(screen.getByRole("button", { name: "Find photos" }));
+    await user.type(await screen.findByRole("searchbox", { name: "Search photos" }), "beach");
+    await user.click(await screen.findByRole("button", { name: "Set up AI Search" }));
     const dialog = await screen.findByRole("dialog", { name: "Set up AI Search" });
     await within(dialog).findByRole("checkbox", { name: /Pictures/ });
 

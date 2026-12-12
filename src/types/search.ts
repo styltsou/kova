@@ -183,3 +183,38 @@ export const SEARCH_MAX_RESULTS = 100;
 
 /** Longest query accepted, in characters; matches `MAX_QUERY_CHARS` in gallery-core. */
 export const SEARCH_MAX_QUERY_CHARS = 500;
+
+/** Color search (color T4/T5). Mirrors `ColorResultsDto` in `src-tauri/src/dto/metadata.rs`. */
+export interface ColorHit {
+  path: string;
+  name: string;
+  size: number;
+  modifiedAtMs: number;
+  kind: MediaKind;
+  /** 0 to 1; never shown. */
+  relevance: number;
+}
+
+export interface ColorCoverage {
+  /** Photos searched (the folder's, or the given word results that are photos). */
+  photos: number;
+  /** Photos whose colors are known. */
+  ready: number;
+  /** Photos whose colors are still being read; searching again later finds more. */
+  waiting: number;
+  /** The folder was too large to list whole. */
+  truncated: boolean;
+}
+
+export interface ColorResults {
+  request: number;
+  /** The colors searched, `#rrggbb`, after near-duplicates were merged. */
+  colors: string[];
+  hits: ColorHit[];
+  coverage: ColorCoverage;
+}
+
+/** Colors one search takes at most. */
+export const MAX_SEARCH_COLORS = 5;
+/** Photos of a folder Kova lists for color search at most. */
+export const COLOR_SEARCH_MAX_PHOTOS = 200_000;

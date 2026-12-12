@@ -415,3 +415,122 @@ fn the_thumbnail_service_can_shut_down_with_work_waiting() {
     drop(search);
     drop(thumbs);
 }
+
+#[test]
+fn ranking_word_results_keeps_those_with_every_color_in_color_order() {
+    let f = Fixture::new();
+    let near = at_distance(RED, 0.05);
+    let close = f.solid("close.jpg", near);
+    let blue = f.solid("blue.jpg", BLUE);
+    let exact = f.solid("exact.jpg", RED);
+    let both = f.halves("both.jpg", RED, BLUE);
+    for path in [&close, &blue, &exact, &both] {
+        f.read(path);
+    }
+    // In the words' order: the closer match moves up, the photo without red drops out.
+    let words = [close.clone(), blue.clone(), exact.clone(), both.clone()];
+    let ranked = f.search.rank(1, &words, &[RED]).unwrap();
+    assert_eq!(
+        Fixture::names(&ranked),
+        ["exact.jpg", "both.jpg", "close.jpg"]
+    );
+    assert_eq!(
+        (
+            ranked.coverage.photos,
+            ranked.coverage.ready,
+            ranked.coverage.waiting
+        ),
+        (4, 4, 0)
+    );
+    // Every color is needed.
+    let two = f.search.rank(2, &words, &[RED, BLUE]).unwrap();
+    assert_eq!(Fixture::names(&two), ["both.jpg"]);
+}
+
+#[test]
+fn ranking_keeps_the_words_order_between_equal_matches() {
+    let f = Fixture::new();
+    let paths: Vec<PathBuf> = ["c.jpg", "a.jpg", "b.jpg"]
+        .iter()
+        .map(|name| {
+            let path = f.solid(name, RED);
+            f.read(&path);
+            path
+        })
+        .collect();
+    let ranked = f.search.rank(1, &paths, &[RED]).unwrap();
+    assert_eq!(Fixture::names(&ranked), ["c.jpg", "a.jpg", "b.jpg"]);
+}
+
+#[test]
+fn ranking_counts_photos_without_a_palette_and_ignores_what_is_not_a_photo() {
+    let f = Fixture::new();
+    let read = f.solid("read.jpg", RED);
+    f.read(&read);
+    let unread = f.solid("unread.jpg", RED);
+    let video = f.root.join("clip.mp4");
+    fs::write(&video, b"not really a video").unwrap();
+    let folder = f.root.join("sub");
+    fs::create_dir(&folder).unwrap();
+    let paths = [
+        read.clone(),
+        unread.clone(),
+        video,
+        folder,
+        f.root.join("gone.jpg"),
+        PathBuf::from("relative.jpg"),
+    ];
+    let ranked = f.search.rank(1, &paths, &[RED]).unwrap();
+    assert_eq!(Fixture::names(&ranked), ["read.jpg"]);
+    assert_eq!(
+        (
+            ranked.coverage.photos,
+            ranked.coverage.ready,
+            ranked.coverage.waiting
+        ),
+        (2, 1, 1)
+    );
+    // The unread photo is read in the background; ranking again finds it.
+    let deadline = Instant::now() + Duration::from_secs(30);
+    loop {
+        let again = f
+            .search
+            .rank(
+                f.requests.fetch_add(1, Ordering::SeqCst) + 2,
+                &paths,
+                &[RED],
+            )
+            .unwrap();
+        if again.coverage.waiting == 0 {
+            assert_eq!(again.hits.len(), 2);
+            break;
+        }
+        assert!(Instant::now() < deadline, "the palette was not read");
+        std::thread::sleep(Duration::from_millis(50));
+    }
+}
+
+#[test]
+fn ranking_refuses_bad_requests_and_superseded_ones() {
+    let f = Fixture::new();
+    let photo = f.solid("a.jpg", RED);
+    f.read(&photo);
+    assert!(matches!(
+        f.search.rank(1, std::slice::from_ref(&photo), &[]),
+        Err(CoreError::InvalidQuery(_))
+    ));
+    let many = vec![photo.clone(); super::search::MAX_RANKED + 1];
+    assert!(matches!(
+        f.search.rank(1, &many, &[RED]),
+        Err(CoreError::InvalidQuery(_))
+    ));
+    assert!(
+        f.search
+            .rank(5, std::slice::from_ref(&photo), &[RED])
+            .is_ok()
+    );
+    assert!(matches!(
+        f.search.rank(4, &[photo], &[RED]),
+        Err(CoreError::Cancelled)
+    ));
+}

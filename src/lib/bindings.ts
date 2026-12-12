@@ -30,6 +30,7 @@ import type {
   SearchActivity,
   SearchModelChanged,
   SearchResults,
+  ColorResults,
   NameResults,
   SearchStatus,
   UseModelOutcome,
@@ -251,6 +252,31 @@ export function searchNames(
 /** Withdraw search `request` and every older one. */
 export function cancelSearch(request: number): Promise<void> {
   return invoke("cancel_search", { request });
+}
+
+/** Photos in `folder` and its subfolders with every one of `colors` (`#rrggbb`), best first. */
+export function colorSearch(
+  request: number,
+  colors: string[],
+  folder: string,
+  limit: number,
+): Promise<ColorResults> {
+  return invoke<ColorResults>("color_search", { request, colors, folder, limit });
+}
+
+/** `photos` (word results) that have every one of `colors`, best match first. */
+export function colorRank(request: number, photos: string[], colors: string[]): Promise<ColorResults> {
+  return invoke<ColorResults>("color_rank", { request, photos, colors });
+}
+
+/** Withdraw a color search (and every older one); its palette reading stops. */
+export function cancelColorSearch(request: number): Promise<void> {
+  return invoke("cancel_color_search", { request });
+}
+
+/** Photos of the last color search still waiting for their colors. */
+export function colorSearchWaiting(): Promise<number> {
+  return invoke<number>("color_search_waiting");
 }
 
 export function searchAddFolder(path: string): Promise<AddFolderOutcome> {

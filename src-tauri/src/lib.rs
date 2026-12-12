@@ -82,6 +82,8 @@ pub fn run() {
             commands::media::media_palette,
             commands::color::color_search,
             commands::color::cancel_color_search,
+            commands::color::color_rank,
+            commands::color::color_search_waiting,
             commands::files::trash_images,
             commands::files::move_files,
             commands::folders::create_folder,

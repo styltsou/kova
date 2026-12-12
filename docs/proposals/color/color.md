@@ -1,6 +1,6 @@
 # Proposal: color palettes and color search
 
-Status: **approved** (2026-12-12). Built in two parts, task by task (section 8). Part 1 (palettes): T1–T3 built; waits for the human's check in the native window. Part 2 (color search): T4 built, T5 waits for interaction approval.
+Status: **approved** (2026-12-12). Built in two parts, task by task (section 8). Part 1 (palettes): T1–T3 built; waits for the human's check in the native window. Part 2 (color search): T4 and T5 built; T5 waits for the human's check in the native Linux window.
 
 ## 1. Summary
 
@@ -19,16 +19,18 @@ palette is a color the index holds, so the photo always finds itself.
 
 - A row of swatches under the existing details, at most six, ordered by salience (section 4.2).
   Each swatch's width may reflect its coverage; this is a design detail for the UI task.
-- Hovering a swatch shows its hex. Clicking copies the hex. **Find photos with this color** (a
-  context action on the swatch) opens color search in the current folder with that color.
+- Hovering a swatch shows its hex. Clicking copies the hex. (A **Find photos with this color**
+  action on the swatch was proposed and dropped on 2026-12-12: the human wants swatches to stay
+  a display; a copied hex can be pasted into search.)
 - Videos show the palette of their thumbnail frame, labelled as such.
 - A photo whose palette is not cached yet shows a brief placeholder while it is computed (well
   under 50 ms in the estimate below).
 
 ### Color search
 
-- Color chips sit in the existing search row. A chip opens a color picker, which also accepts a
-  pasted hex. Up to five chips.
+- Colors are typed in the existing search field as hex codes among the words and become pills by
+  themselves (revised 2026-12-12 at the human's request: search stays pure typing, no chips menu
+  or picker). Up to five colors. See `t5-design.md`.
 - Scope is the same as text search: the folder the row was opened over and its subfolders
   (`docs/interaction.md`, Search). There is no scope switch.
 - Results replace the grid in relevance order, as text search results do. Photos below the quality
@@ -231,7 +233,7 @@ Done when the info panel shows palettes and the human has checked them in the na
 | Task | What | Gate | State |
 |---|---|---|---|
 | T4 | Color search in Rust: scope enumeration, background filling with coverage, ranking; typed command | No | Built (`t4-results.md`) |
-| T5 | Color chips in the search row, picker, **Find photos with this color** | Interaction approval | Not started |
+| T5 | Typed colors as pills in the search field, words and colors together | Interaction approval | Approved 2026-12-12 and built (`t5-results.md`); waits for the native-window check |
 
 Platform: nothing here is platform-specific. The thumbnail and decode paths it builds on already run
 on all three targets.

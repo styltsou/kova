@@ -1,7 +1,10 @@
 import { create } from "zustand";
-import { startSearch, type SearchAnswer } from "@/features/search/scoped-search";
+import { startFieldSearch, type FieldAnswer } from "@/features/search/field-search";
+import { SEARCH_STATUS_KEY } from "@/features/search/status-key";
+import { queryClient } from "@/lib/query/query-client";
+import { isPathInside } from "@/lib/format";
 import { useUIStore } from "@/stores/ui-store";
-import { SEARCH_MAX_RESULTS } from "@/types/search";
+import type { SearchStatus } from "@/types/search";
 
 /**
  * Folder search is a field over the grid, not a view of its own (decided 2026-12-08, replacing
@@ -9,9 +12,22 @@ import { SEARCH_MAX_RESULTS } from "@/types/search";
  * arrive. Results then take the grid's place with their own selection; the folder's selection and
  * focus are kept aside and restored, with its scroll, when the results are cleared. It always
  * searches the folder it was opened over and its subfolders, the palette's search scoped to it
- * (decided 2026-12-09): names as you type, meaning after a pause or on Enter. Results change only
- * when a search runs, apart from photos Kova itself moved to the Trash, which drop out.
+ * (decided 2026-12-09): names as you type, meaning after a pause or on Enter. Colors typed as hex
+ * codes become pills and search too, with or without AI Search (color T5, 2026-12-12; see
+ * `field-search.ts`). Results change only when a search runs, apart from photos Kova itself moved
+ * to the Trash, which drop out.
  */
+
+/**
+ * Words can search `folder`: a model is installed and a searchable folder covers it, or part of
+ * it. Read from the cached status, which opening the field fetched.
+ */
+export function wordsSearchable(status: SearchStatus | undefined, folder: string | null): boolean {
+  if (status?.model.state !== "installed" || folder === null) return false;
+  return status.folders.some(
+    (entry) => isPathInside(folder, entry.path) || isPathInside(entry.path, folder),
+  );
+}
 
 /** The browsing state kept aside while results are shown. */
 interface SavedBrowse {
@@ -23,12 +39,14 @@ interface SavedBrowse {
 export interface SearchState {
   /** The search field is open. */
   active: boolean;
-  /** The text in the field. */
+  /** The text in the field: the words. */
   draft: string;
+  /** The colors in the field, as pills (`#rrggbb`), in typed order. */
+  colors: string[];
   /** The folder search was opened over: it searches this folder and its subfolders. */
   folder: string | null;
   /** What the search found, kept until the next search's names arrive. */
-  answer: SearchAnswer | null;
+  answer: FieldAnswer | null;
   /** A search is running (names or the model have not answered). */
   searching: boolean;
   /** Something may have changed since these results (indexing progressed, files changed). */
@@ -43,9 +61,11 @@ export interface SearchState {
   leave: (restore?: boolean) => void;
   /** Back to the folder's grid, keeping the field open. */
   clearResults: () => void;
-  /** Searches as you type; emptying the field clears the results. */
+  /** Searches as you type; emptying the field clears the results. Keeps the colors. */
   setDraft: (draft: string) => void;
-  /** Search the field's text, or `text` when given, asking the model at once. */
+  /** Change the words and the colors together; emptying both clears the results. */
+  edit: (draft: string, colors: string[]) => void;
+  /** Search the field's words and colors, or `text` when given, asking the model at once. */
   submit: (text?: string) => void;
   /** Run the shown query again (after indexing progressed or files changed). */
   refresh: () => void;
@@ -66,6 +86,7 @@ const IDLE = {
 export const INITIAL_SEARCH_STATE = {
   active: false,
   draft: "",
+  colors: [] as string[],
   folder: null,
   focusField: 0,
   saved: null,
@@ -79,7 +100,11 @@ export const INITIAL_SEARCH_STATE = {
  */
 export function resultsShown(state: Pick<SearchState, "answer">): boolean {
   const answer = state.answer;
-  if (!answer || answer.photos?.coverage.kind === "none") return false;
+  if (!answer) return false;
+  if (answer.colors.length > 0) {
+    return (answer.colored?.hits.length ?? 0) > 0 || !answer.searching;
+  }
+  if (answer.photos?.coverage.kind === "none") return false;
   const found =
     (answer.names?.folders.length ?? 0) +
     (answer.names?.files.length ?? 0) +
@@ -87,16 +112,21 @@ export function resultsShown(state: Pick<SearchState, "answer">): boolean {
   return found > 0 || !answer.searching;
 }
 
-/** `answer` with `change` applied to every file it found, by name and by meaning. */
+/** `answer` with `change` applied to every file it found, by name, meaning and color. */
 function mapFiles(
-  answer: SearchAnswer,
+  answer: FieldAnswer,
   change: <T extends { path: string; modifiedAtMs: number }>(files: T[]) => T[],
-): SearchAnswer {
+): FieldAnswer {
   return {
     ...answer,
     names: answer.names ? { ...answer.names, files: change(answer.names.files) } : null,
     photos: answer.photos ? { ...answer.photos, hits: change(answer.photos.hits) } : null,
+    colored: answer.colored ? { ...answer.colored, hits: change(answer.colored.hits) } : null,
   };
+}
+
+function sameColors(a: readonly string[], b: readonly string[]): boolean {
+  return a.length === b.length && a.every((color, index) => color === b[index]);
 }
 
 export const useSearchStore = create<SearchState>()((set, get) => {
@@ -131,33 +161,41 @@ export const useSearchStore = create<SearchState>()((set, get) => {
     }
   };
 
-  /** Search `text` in the field's folder; `now` asks the model without the pause. */
-  const run = (text: string, now: boolean) => {
+  /**
+   * Search `text` and `colors` in the field's folder; `now` asks the model without the pause.
+   * Words alone that cannot search here (AI Search not set up) search nothing: the field says so.
+   */
+  const run = (text: string, colors: string[], now: boolean) => {
     const state = get();
     const query = text.trim();
-    if (!state.active || query === "") return;
+    if (!state.active || state.folder === null || (query === "" && colors.length === 0)) return;
+    const status = queryClient.getQueryData<SearchStatus>(SEARCH_STATUS_KEY);
+    const words =
+      colors.length === 0
+        ? status?.model.state === "installed"
+        : wordsSearchable(status, state.folder);
+    if (colors.length === 0 && !words) {
+      if (state.answer !== null || state.searching) endResults(true);
+      return;
+    }
     stop?.();
     // A new search over shown results starts their selection afresh.
     if (resultsShown(state)) {
       useUIStore.setState({ selectedPaths: [], anchorPath: null, focusedPath: null });
     }
     set({ searching: true });
-    stop = startSearch(
+    stop = startFieldSearch(
       query,
-      {
-        scope: state.folder,
-        nameLimit: SEARCH_MAX_RESULTS,
-        photoLimit: SEARCH_MAX_RESULTS,
-        meaning: true,
-        // Every query asks the model, so a folder search can tell when nothing covers it.
-        minMeaningChars: 1,
-        now,
-        keep: state.answer?.photos ?? null,
-      },
+      colors,
+      { folder: state.folder, words, now, keep: state.answer?.photos ?? null },
       (answer) => {
         if (!get().active) return;
         set({ answer, searching: answer.searching, outdated: false });
-        if (answer.photos?.coverage.kind === "none" && !answer.searching) {
+        if (
+          answer.colors.length === 0 &&
+          answer.photos?.coverage.kind === "none" &&
+          !answer.searching
+        ) {
           // Not searchable: the folder's grid stays, and the field says so.
           const saved = get().saved;
           set({ saved: null });
@@ -182,6 +220,7 @@ export const useSearchStore = create<SearchState>()((set, get) => {
         active: true,
         folder,
         draft: "",
+        colors: [],
         saved: null,
         focusField: state.focusField + 1,
         ...IDLE,
@@ -191,28 +230,33 @@ export const useSearchStore = create<SearchState>()((set, get) => {
     leave: (restore = true) => {
       if (!get().active) return;
       endResults(restore);
-      set({ active: false, folder: null, draft: "" });
+      set({ active: false, folder: null, draft: "", colors: [] });
     },
 
     clearResults: () => endResults(true),
 
-    setDraft: (draft) => {
-      const changed = draft.trim() !== get().draft.trim();
-      set({ draft });
+    setDraft: (draft) => get().edit(draft, get().colors),
+
+    edit: (draft, colors) => {
+      const previous = get();
+      const wordsChanged = draft.trim() !== previous.draft.trim();
+      const colorsChanged = !sameColors(colors, previous.colors);
+      set({ draft, colors });
       const state = get();
-      if (draft.trim() === "") {
+      if (draft.trim() === "" && colors.length === 0) {
         if (state.answer !== null || state.searching) endResults(true);
-      } else if (changed) {
-        run(draft, false);
+      } else if (wordsChanged || colorsChanged) {
+        // Colors search at once; words keep their pause while they are being typed.
+        run(draft, colors, !wordsChanged);
       }
     },
 
     refresh: () => {
-      const shown = get().answer?.query;
-      if (shown) get().submit(shown);
+      const shown = get().answer;
+      if (shown) run(shown.query, shown.colors, true);
     },
 
-    submit: (text) => run(text ?? get().draft, true),
+    submit: (text) => run(text ?? get().draft, get().colors, true),
 
     markOutdated: () => {
       if (get().answer && !get().outdated) set({ outdated: true });

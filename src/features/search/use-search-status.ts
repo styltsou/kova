@@ -9,7 +9,8 @@ import { useSearchStore } from "@/features/search/search-store";
 import { useToastStore } from "@/features/trash/toast-store";
 import type { InstallProgress, SearchActivity, SearchStatus } from "@/types/search";
 
-export const SEARCH_STATUS_KEY = ["search-status"] as const;
+export { SEARCH_STATUS_KEY } from "@/features/search/status-key";
+import { SEARCH_STATUS_KEY } from "@/features/search/status-key";
 
 /** While a pass runs, coverage counts are read again at most this often. */
 const COVERAGE_REFRESH_MS = 2_000;

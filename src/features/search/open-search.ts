@@ -2,31 +2,31 @@ import { errorMessage, searchStatus } from "@/lib/bindings";
 import { queryClient } from "@/lib/query/query-client";
 import { useToastStore } from "@/features/trash/toast-store";
 import { useSearchStore } from "@/features/search/search-store";
-import { isSearchReady, SEARCH_STATUS_KEY } from "@/features/search/use-search-status";
+import { SEARCH_STATUS_KEY } from "@/features/search/status-key";
 import { useUIStore } from "@/stores/ui-store";
 import type { SearchStatus } from "@/types/search";
 
 /**
- * Ctrl+F and the title bar's search button: open the search field over the current folder,
- * or the setup dialog when search is not set up yet.
+ * Ctrl+F and the title bar's search button: open the search field over the current folder. It
+ * opens with or without AI Search, because colors search on their own; words typed before AI
+ * Search is set up offer the setup dialog there (decided 2026-12-12, replacing the setup dialog on
+ * the first Ctrl+F). The status is read first so the field knows what words can do.
  */
 export async function openSearch(): Promise<void> {
   const folder = useUIStore.getState().currentFolder;
   if (!folder) return;
-  let status: SearchStatus;
   try {
-    status = await queryClient.fetchQuery({
+    await queryClient.fetchQuery<SearchStatus>({
       queryKey: SEARCH_STATUS_KEY,
       queryFn: searchStatus,
       staleTime: 1_000,
     });
   } catch (error) {
+    // Colors still search; words will say what is wrong.
     useToastStore.getState().show({ kind: "error", message: errorMessage(error) });
-    return;
   }
   // The viewer or a folder change may have happened while status was read.
   const ui = useUIStore.getState();
   if (ui.viewerPath !== null || ui.currentFolder !== folder) return;
-  if (isSearchReady(status)) useSearchStore.getState().enter(folder);
-  else useSearchStore.getState().setSetupOpen(true);
+  useSearchStore.getState().enter(folder);
 }

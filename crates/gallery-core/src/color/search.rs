@@ -17,15 +17,19 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
-use super::ranking::{MAX_QUERY_COLORS, cutoff, normalize_query, relevance};
+use super::ranking::{MAX_QUERY_COLORS, QueryColor, cutoff, normalize_query, relevance};
+use super::store::file_version;
 use crate::error::{CoreError, CoreResult};
 use crate::meta::MetadataCache;
+use crate::model::MediaKind;
 use crate::scan::canonicalize_directory;
 use crate::thumbs::ThumbnailService;
 use crate::tree::{TreeOptions, scan_tree, tree_image_path};
 
 /// Results per search, like text search.
 pub const MAX_RESULTS: usize = 100;
+/// Most photos [`ColorSearch::rank`] takes at once: a page of word results with room to spare.
+pub const MAX_RANKED: usize = 500;
 
 /// A photo that has the searched colors.
 #[derive(Debug, Clone, PartialEq)]
@@ -92,11 +96,7 @@ impl ColorSearch {
         colors: &[[u8; 3]],
         limit: usize,
     ) -> CoreResult<ColorResults> {
-        if colors.is_empty() || colors.len() > MAX_QUERY_COLORS {
-            return Err(CoreError::InvalidQuery(format!(
-                "Search for between 1 and {MAX_QUERY_COLORS} colors."
-            )));
-        }
+        check_colors(colors)?;
         if limit == 0 || limit > MAX_RESULTS {
             return Err(CoreError::InvalidQuery(format!(
                 "Ask for between 1 and {MAX_RESULTS} results."
@@ -139,7 +139,14 @@ impl ColorSearch {
             waiting: unread.len(),
             truncated: listing.truncated,
         };
-        self.fill(request, &cancel, unread);
+        self.fill(
+            request,
+            &cancel,
+            unread
+                .into_iter()
+                .map(|(path, (size, mtime))| (PathBuf::from(path), size, mtime))
+                .collect(),
+        );
 
         found.sort_by(|a, b| b.0.total_cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
         let floor = found.first().map_or(0.0, |best| cutoff(best.0));
@@ -154,12 +161,78 @@ impl ColorSearch {
                 relevance,
             })
             .collect();
-        Ok(ColorResults {
+        Ok(results(request, &query, hits, coverage))
+    }
+
+    /// Order `photos` (the results of a word search) by how well they have all of `colors`,
+    /// leaving out those that do not have every one: words find, colors choose (`color.md`
+    /// section 7). Photos of equal relevance keep their order in `photos`. There is no cutoff
+    /// beyond having every color, since the words already chose these photos. A photo whose
+    /// palette is not cached yet is left out, counted as waiting and read in the background;
+    /// paths that are not photos (folders, videos, missing files) are ignored. Requests work as
+    /// in [`ColorSearch::search`].
+    pub fn rank(
+        &self,
+        request: u64,
+        photos: &[PathBuf],
+        colors: &[[u8; 3]],
+    ) -> CoreResult<ColorResults> {
+        check_colors(colors)?;
+        if photos.len() > MAX_RANKED {
+            return Err(CoreError::InvalidQuery(format!(
+                "Rank at most {MAX_RANKED} photos at once."
+            )));
+        }
+        let query = normalize_query(colors);
+        let cancel = self.begin(request)?;
+        let mut coverage = ColorCoverage::default();
+        let mut unread = Vec::new();
+        let mut found: Vec<(f32, usize, ColorHit)> = Vec::new();
+        for (order, path) in photos.iter().enumerate() {
+            if cancel.load(Ordering::Relaxed) {
+                return Err(CoreError::Cancelled);
+            }
+            let is_photo = path.is_absolute()
+                && path
+                    .extension()
+                    .and_then(|extension| extension.to_str())
+                    .and_then(MediaKind::from_extension)
+                    .is_some_and(|kind| !kind.is_video());
+            if !is_photo {
+                continue;
+            }
+            let Ok((size, mtime)) = file_version(path) else {
+                continue;
+            };
+            coverage.photos += 1;
+            match self.cache.palette(path, size, mtime)? {
+                Some(palette) => {
+                    coverage.ready += 1;
+                    if let Some(score) = relevance(&query, &palette) {
+                        let hit = ColorHit {
+                            path: path.clone(),
+                            size,
+                            modified_at_ms: mtime,
+                            relevance: score,
+                        };
+                        found.push((score, order, hit));
+                    }
+                }
+                None => unread.push((path.clone(), size, mtime)),
+            }
+        }
+        coverage.waiting = unread.len();
+        if cancel.load(Ordering::Acquire) {
+            return Err(CoreError::Cancelled);
+        }
+        self.fill(request, &cancel, unread);
+        found.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)));
+        Ok(results(
             request,
-            colors: query.iter().map(|color| color.rgb).collect(),
-            hits,
+            &query,
+            found.into_iter().map(|f| f.2).collect(),
             coverage,
-        })
+        ))
     }
 
     /// Withdraw request `request` and every older one, and stop reading palettes for the search:
@@ -195,16 +268,35 @@ impl ColorSearch {
 
     /// Hand the photos without a palette to the background filler, unless a newer search took
     /// over meanwhile.
-    fn fill(&self, request: u64, cancel: &AtomicBool, unread: HashMap<String, (u64, u64)>) {
+    fn fill(&self, request: u64, cancel: &AtomicBool, mut wants: Vec<(PathBuf, u64, u64)>) {
         let current = self.current.lock().unwrap_or_else(PoisonError::into_inner);
         if current.request != request || cancel.load(Ordering::Acquire) {
             return;
         }
-        let mut wants: Vec<(PathBuf, u64, u64)> = unread
-            .into_iter()
-            .map(|(path, (size, mtime))| (PathBuf::from(path), size, mtime))
-            .collect();
         wants.sort();
         self.thumbs.fill_palettes(wants);
+    }
+}
+
+fn check_colors(colors: &[[u8; 3]]) -> CoreResult<()> {
+    if colors.is_empty() || colors.len() > MAX_QUERY_COLORS {
+        return Err(CoreError::InvalidQuery(format!(
+            "Search for between 1 and {MAX_QUERY_COLORS} colors."
+        )));
+    }
+    Ok(())
+}
+
+fn results(
+    request: u64,
+    query: &[QueryColor],
+    hits: Vec<ColorHit>,
+    coverage: ColorCoverage,
+) -> ColorResults {
+    ColorResults {
+        request,
+        colors: query.iter().map(|color| color.rgb).collect(),
+        hits,
+        coverage,
     }
 }

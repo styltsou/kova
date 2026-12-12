@@ -13,10 +13,13 @@ import { cn } from "@/lib/utils";
  */
 export function SearchEmptyState({
   waiting,
+  note,
   titleAs: Title = "h2",
   className,
 }: {
   waiting: number;
+  /** The line under the title, in place of the words' one (color search). */
+  note?: string;
   titleAs?: "h2" | "p";
   className?: string;
 }) {
@@ -24,7 +27,7 @@ export function SearchEmptyState({
     <div className={cn("flex flex-col items-center text-center", className)}>
       <Title className="text-base font-medium text-foreground">No results available</Title>
       <p className="mt-1.5 max-w-md text-sm leading-6 text-muted-foreground">
-        {noResultsNote(waiting)}
+        {note ?? noResultsNote(waiting)}
       </p>
       <div className="mt-7">
         <SearchWays />

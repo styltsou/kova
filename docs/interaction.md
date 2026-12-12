@@ -202,14 +202,32 @@ review. Folder search is a field over the grid, not a view of its own and not a 
 Searching everything (global search) will get its own design later.
 
 - **Entry:** **Ctrl+F** or the search button in the title bar (left of sort, pressed while the
-  field is open). Each opens the field over the current folder, focused, or the setup dialog when
-  no model is installed or no folder is searchable. Either one closes the field again when it is
-  open. There is no menu entry. Ignored while the viewer, Settings or the setup dialog is open.
+  field is open). Each opens the field over the current folder, focused, with or without AI
+  Search, because colors search on their own (decided 2026-12-12, replacing the setup dialog on
+  the first Ctrl+F). Either one closes the field again when it is open. There is no menu entry.
+  Ignored while the viewer, Settings or the setup dialog is open.
+- **Words need AI Search; colors do not** (decided 2026-12-12). Words typed while no model is
+  installed search nothing: the folder's grid stays, and the field says "Set up AI Search to search
+  by words" with **Set up AI Search**, which opens the setup dialog.
+- **Colors** (color T5, decided 2026-12-12, `docs/proposals/color/t5-design.md`) are typed as hex
+  codes among the words: `#` and six hex digits, or the short `#fa0`, case ignored. Without the
+  `#` it stays a word (`facade`, `c0ffee`). A code becomes a **pill** once finished: when the
+  cursor is no longer in it or at its end (a space typed after it), or at once on paste, Enter or
+  leaving the field, so `#fa0` does not turn into a pill on the way to `#fa0c3e`. Pills gather
+  before the words in typed order: a rounded capsule with a dot of the color and its hex in a
+  small monospace. Up to five; a sixth code stays text and the field says "Up to 5 colors". A
+  color already there is not added twice. **Backspace** at the start of the words turns the last
+  pill back into text (the cursor after it). **Left** at the start of the words, or a click,
+  selects the last pill (pills are not in the tab order); Left and Right move between pills and
+  back to the words, **Backspace** or **Delete** removes the selected one, and typing goes on in
+  the words. Clear removes the words and the pills. There is no picker and no search action on the
+  info panel's swatches: a swatch's copied hex is pasted here.
 - **The field** appears at the top left of the content area, above the grid: a search icon and a
   line of text (placeholder "Search <folder>"). The human chose the solid version on 2026-12-11
   after trying glass. It is an ordinary row in the layout, with square corners and no glass edge;
   photos scroll below it. Result count, coverage notes, errors and Refresh results sit beside the
-  text. The spinner replaces the search icon while searching; Clear appears only with query text.
+  text. The spinner replaces the search icon while searching; Clear appears only with words or
+  colors in the field. With colors the placeholder is empty.
   The row is 42px: 10px above a 32px field. The grid retains its normal 10px top padding, including
   a clear gutter below the search row while scrolled. The search icon aligns with the title-bar
   menu button and the 32px Clear slot sits 4px from the right edge, under the window's Close button.
@@ -221,7 +239,12 @@ Searching everything (global search) will get its own design later.
   `src/features/search/scoped-search.ts`). Names search as you type; photos close in meaning
   follow after a 300 ms pause, or at once on Enter. A new search replaces the previous one, and an
   older answer never overwrites a newer one. Results are capped at 100 ("Top 100 matches"); scores
-  are never shown.
+  are never shown. **Colors alone** search the folder and its subfolders for photos that have
+  every color, best first, at once (no pause); videos are not searched. **Words and colors:** the
+  words find and the colors choose: the word results (names and meaning, up to 100 of each),
+  keeping only the photos with every color, in color order (`field-search.ts`). Folder cards drop
+  out, since folders have no colors. Where words cannot search (no model, or a folder no searchable
+  folder covers), the colors search on their own and the field says why.
 - **Scope** is always the folder the field was opened over and its subfolders. There is no scope
   switch. A folder no searchable folder covers says so beside the field ("This folder isn't
   searchable yet") with **Add this folder to AI Search**, and its grid stays.
@@ -236,7 +259,11 @@ Searching everything (global search) will get its own design later.
   indexing has progressed or files changed.
 - **Coverage:** beside the field, it says when only part of the folder is searchable, how many
   photos are still being prepared, which folders are unavailable, and how many photos could not
-  be prepared. It never says no photo matches.
+  be prepared. With colors it says "Reading colors of N photos" while palettes are being read and
+  "Only the first 200,000 photos were searched" for larger folders. It never says no photo
+  matches. While colors are being read the field asks every 3 seconds how many still wait, and
+  offers **Refresh results** once fewer do; results never reshuffle by themselves. Clearing the
+  colors or closing the field stops the reading; what was read stays cached.
 - **Empty state** (decided 2026-12-10): with no results the grid area shows, centred, "No results
   available" (16px) and one line (14px): "Try part of a file name, or describe the photo in a few
   words.", or, while photos are still being prepared, that a later search may find more. Under
@@ -244,7 +271,9 @@ Searching everything (global search) will get its own design later.
   ("IMG_2034") and showing that file, one describing a scene ("sunset over the sea") and showing
   three photos of it. The photos are gray art in the theme's own tones, and the still is
   decorative (hidden from screen readers). The palette's Search tab shows the same empty state
-  (title, line and still) when a typed search finds nothing.
+  (title, line and still) when a typed search finds nothing. With colors the line is "No photo
+  here has this color." ("these colors"), or, while colors are still being read, "Kova is still
+  reading the colors of N photos. A later search may find more."
 - **Selection and opening** follow the grid contract unchanged. Results have their own selection;
   when they first replace the grid, the folder's selection and focus are kept aside, and they come
   back with its scroll when the results are cleared. The viewer steps through results in result
@@ -258,7 +287,7 @@ Searching everything (global search) will get its own design later.
   and selection, whether focus is in the field or the results. Menus, dialogs, the viewer and
   edit mode keep their own Escape. Arrow Down in the field
   moves into the grid.
-- **Closing:** an empty field closes when focus moves elsewhere in the window (switching to
+- **Closing:** an empty field (no words, no pills) closes when focus moves elsewhere in the window (switching to
   another window keeps it). Escape, Ctrl+F, the search button, or opening any folder or view (sidebar,
   breadcrumb, Back/Forward, Flat view in the main menu or Ctrl+1, the viewer's folder link) also
   close it. Navigating away does not restore the folder's selection; Escape and the search

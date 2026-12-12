@@ -176,7 +176,10 @@ describe("switching the AI Search model (model-switching-plan.md §1)", () => {
     vi.mocked(searchStatus).mockImplementation(async () => twoModels(false));
     const user = renderApp();
     await findHeading("Pictures");
+    // The field opens without AI Search; words offer the setup dialog there.
     await user.click(screen.getByRole("button", { name: "Find photos" }));
+    await user.type(await screen.findByRole("searchbox", { name: "Search photos" }), "beach");
+    await user.click(await screen.findByRole("button", { name: "Set up AI Search" }));
     const dialog = await screen.findByRole("dialog", { name: "Set up AI Search" });
     const choice = await within(dialog).findByRole("radiogroup", { name: "Search model" });
     expect(within(choice).getByRole("radio", { name: /SigLIP 2 Base/ })).toBeChecked();
@@ -196,7 +199,10 @@ describe("switching the AI Search model (model-switching-plan.md §1)", () => {
     vi.mocked(searchStatus).mockImplementation(async () => twoModels(false));
     const user = renderApp();
     await findHeading("Pictures");
+    // The field opens without AI Search; words offer the setup dialog there.
     await user.click(screen.getByRole("button", { name: "Find photos" }));
+    await user.type(await screen.findByRole("searchbox", { name: "Search photos" }), "beach");
+    await user.click(await screen.findByRole("button", { name: "Set up AI Search" }));
     const dialog = await screen.findByRole("dialog", { name: "Set up AI Search" });
     await within(dialog).findByRole("radiogroup", { name: "Search model" });
     await user.click(within(dialog).getByRole("button", { name: /Download 393 MB and set up/ }));

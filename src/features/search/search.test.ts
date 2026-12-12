@@ -82,6 +82,9 @@ describe("search wording", () => {
       },
       error: null,
       searching: false,
+      colors: [],
+      colored: null,
+      wordsSkipped: false,
     });
     const items = (shown: boolean) => searchMatches(answer(hits), shown);
     expect(items(true).map((item) => item.kind === "image" && item.folder)).toEqual(["Trips", "p"]);

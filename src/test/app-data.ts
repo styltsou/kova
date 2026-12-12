@@ -188,6 +188,20 @@ export const searchData = (() => {
       validationExhausted: false,
       coverage: coverage("full"),
     }),
+    /** Color results: `paths` in the order given, best first. */
+    colorResults: (request: number, colors: string[], paths: string[], waiting = 0) => ({
+      request,
+      colors,
+      hits: paths.map((path, index) => ({
+        path,
+        name: path.slice(path.lastIndexOf("/") + 1),
+        size: 100,
+        modifiedAtMs: 1_000 + index,
+        kind: path.endsWith(".png") ? ("png" as const) : ("jpeg" as const),
+        relevance: 0.9 - index * 0.1,
+      })),
+      coverage: { photos: paths.length + waiting, ready: paths.length, waiting, truncated: false },
+    }),
   };
 })();
 
@@ -324,6 +338,18 @@ export function bindingsMock() {
     searchPhotos: vi.fn(async () => searchData.results(1, "beach")),
     searchNames: vi.fn(async () => ({ folders: [], files: [] })),
     cancelSearch: vi.fn(async () => undefined),
+    // Color search finds beach.jpg, then IMG_10.jpg; ranking keeps the given photos reversed.
+    colorSearch: vi.fn(async (request: number, colors: string[]) =>
+      searchData.colorResults(request, colors, [
+        "/home/user/Pictures/beach.jpg",
+        "/home/user/Pictures/IMG_10.jpg",
+      ]),
+    ),
+    colorRank: vi.fn(async (request: number, photos: string[], colors: string[]) =>
+      searchData.colorResults(request, colors, [...photos].reverse()),
+    ),
+    cancelColorSearch: vi.fn(async () => undefined),
+    colorSearchWaiting: vi.fn(async () => 0),
     searchAddFolder: vi.fn(async (path: string) => ({ kind: "added", path, covers: [] })),
     searchRemoveFolder: vi.fn(async () => true),
     searchSetPaused: vi.fn(async () => undefined),
