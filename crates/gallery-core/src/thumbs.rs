@@ -25,6 +25,9 @@ use crate::video_thumbs::{self, FailureKey, FailureMemory, VideoControl};
 mod palettes;
 use palettes::{PaletteFiller, filler_loop};
 
+/// Most threads a color search uses to read palettes (a quarter of the cores, at most this).
+const MAX_FILLER_THREADS: usize = 4;
+
 pub const THUMB_BUCKETS: [u32; 2] = [256, 512];
 /// Encoded thumbnails kept in memory: a thousand or more at the larger size, many screens' worth.
 /// Anything older comes back from the disk cache.
@@ -223,7 +226,8 @@ struct Inner {
     /// Fills in the palette of every photo whose thumbnail is served. Unset: palettes are not
     /// stored.
     filler: OnceLock<PaletteFiller>,
-    filler_thread: Mutex<Option<JoinHandle<()>>>,
+    /// One thread for browsing; a color search adds more while it has photos to read.
+    filler_threads: Mutex<Vec<JoinHandle<()>>>,
     /// A job has finished since freed memory was last handed back.
     unreleased: AtomicBool,
     #[cfg(test)]
@@ -299,7 +303,7 @@ impl ThumbnailService {
             video_deadline,
             failures: FailureMemory::new(video_thumbs::FAILURE_MEMORY_ENTRIES),
             filler: OnceLock::new(),
-            filler_thread: Mutex::new(None),
+            filler_threads: Mutex::new(Vec::new()),
             unreleased: AtomicBool::new(false),
             #[cfg(test)]
             releases: Default::default(),
@@ -346,14 +350,50 @@ impl ThumbnailService {
         if self.inner.filler.set(PaletteFiller::new(cache)).is_err() {
             return;
         }
-        let inner = Arc::clone(&self.inner);
-        let thread = thread::Builder::new()
-            .name("kova-palettes".into())
-            .spawn(move || filler_loop(inner))
-            .ok();
-        if let Ok(mut slot) = self.inner.filler_thread.lock() {
-            *slot = thread;
+        self.start_fillers(1);
+    }
+
+    /// Make sure at least `count` filler threads run.
+    fn start_fillers(&self, count: usize) {
+        let Ok(mut threads) = self.inner.filler_threads.lock() else {
+            return;
+        };
+        while threads.len() < count {
+            let inner = Arc::clone(&self.inner);
+            let Ok(thread) = thread::Builder::new()
+                .name("kova-palettes".into())
+                .spawn(move || filler_loop(inner))
+            else {
+                return;
+            };
+            threads.push(thread);
         }
+    }
+
+    /// Give these photos a palette in the background, before anything else the filler has to do,
+    /// replacing the photos of an earlier call: the photos a color search is waiting for, as
+    /// `(path, size, modified_at_ms)` of photos that have none. An empty list ends the earlier
+    /// call's work. Does nothing before [`ThumbnailService::store_palettes_in`]. Like the
+    /// filler's other work it waits while a thumbnail is, and runs at background priority;
+    /// a search with many photos to read uses a few threads.
+    pub fn fill_palettes(&self, photos: Vec<(PathBuf, u64, u64)>) {
+        let Some(filler) = self.inner.filler.get() else {
+            return;
+        };
+        let busy = !photos.is_empty();
+        filler.set_scope(photos);
+        if busy {
+            let cores = thread::available_parallelism().map_or(2, |count| count.get());
+            self.start_fillers((cores / 4).clamp(1, MAX_FILLER_THREADS));
+        }
+    }
+
+    /// How many photos given to [`ThumbnailService::fill_palettes`] are still waiting to be read.
+    pub fn palettes_waiting(&self) -> usize {
+        self.inner
+            .filler
+            .get()
+            .map_or(0, PaletteFiller::scope_remaining)
     }
 
     pub fn get(&self, path: &Path, bucket: u32) -> Result<Thumbnail, CoreError> {
@@ -492,13 +532,13 @@ impl Drop for ThumbnailService {
         if let Some(filler) = self.inner.filler.get() {
             filler.wake();
         }
-        let filler_thread = self
+        let filler_threads = self
             .inner
-            .filler_thread
+            .filler_threads
             .lock()
-            .ok()
-            .and_then(|mut t| t.take());
-        if let Some(thread) = filler_thread {
+            .map(|mut threads| std::mem::take(&mut *threads))
+            .unwrap_or_default();
+        for thread in filler_threads {
             let _ = thread.join();
         }
     }

@@ -53,7 +53,9 @@ thumbnail worker and indexer writing it, move carry-over, one-photo command) was
 part 1, palettes (T1–T3), is finished and reviewed in the native Linux window before part 2, color
 search (T4–T5), starts. T3 (info panel swatches as circles; video palettes) was approved
 on 2026-12-12 and is built (`t3-results.md`); it waits for the human's check in the native Linux
-window before part 2. T5 changes the interface and needs interaction approval.
+window before part 2. Part 2 was started on 2026-12-12: T4 (color search in Rust, commands
+`color_search` and `cancel_color_search`) is built (`t4-results.md`). T5 (color chips in the search
+row, picker, "Find photos with this color") changes the interface and needs interaction approval.
 
 M3 delivered: the edit algebra and crop geometry, edit mode (crop, rotate, flip, aspect presets,
 undo/redo), Save and Save as copy, quick rotate, safe replace-saving through the Trash, metadata

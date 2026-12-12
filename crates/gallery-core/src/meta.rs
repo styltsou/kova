@@ -17,6 +17,17 @@ use crate::error::{CoreError, CoreResult};
 use crate::model::{ImageMeta, MediaKind};
 use crate::video::read_video_info;
 
+/// One row of the palette cache, as [`MetadataCache::palettes_under`] hands it out.
+#[derive(Debug, Clone, PartialEq)]
+pub struct StoredPalette {
+    /// The cache's key for the file: its path as text.
+    pub path: String,
+    /// The size and date the palette was computed for.
+    pub size: u64,
+    pub modified_at_ms: u64,
+    pub colors: Vec<PaletteColor>,
+}
+
 /// Read dimensions and the small subset of EXIF Kova needs for browsing.
 ///
 /// Dimensions are returned in display orientation: orientations 5–8 rotate the
@@ -414,6 +425,72 @@ impl MetadataCache {
         Ok(copied > 0)
     }
 
+    /// Hand `each` the current-version palette of every file stored under `folder` (its
+    /// subfolders too), in path order, until it returns `false`. Read a page at a time, so the
+    /// cache is free for other work between pages. A row whose bytes are not a palette is
+    /// skipped. Rows for files that changed or went away are included: the caller knows the
+    /// files and compares size and date.
+    pub fn palettes_under(
+        &self,
+        folder: &Path,
+        mut each: impl FnMut(StoredPalette) -> bool,
+    ) -> CoreResult<()> {
+        const PAGE: i64 = 4096;
+        let mut start = cache_key(folder);
+        if !start.ends_with(std::path::MAIN_SEPARATOR) {
+            start.push(std::path::MAIN_SEPARATOR);
+        }
+        // Every key under the folder starts with `start`; the first key past them all is `start`
+        // with its last character raised by one.
+        let end = {
+            let mut end = start.clone();
+            let last = end.pop().unwrap_or(std::path::MAIN_SEPARATOR);
+            end.push(char::from_u32(last as u32 + 1).unwrap_or(char::MAX));
+            end
+        };
+        let mut after = start;
+        loop {
+            let page: Vec<(String, i64, i64, Vec<u8>)> = {
+                let connection = self.lock()?;
+                let mut statement = connection
+                    .prepare_cached(
+                        "SELECT path, size, mtime_ms, colors FROM palettes
+                         WHERE path > ?1 AND path < ?2 AND version = ?3
+                         ORDER BY path LIMIT ?4",
+                    )
+                    .map_err(cache_error)?;
+                statement
+                    .query_map(params![after, end, PALETTE_VERSION, PAGE], |row| {
+                        Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))
+                    })
+                    .and_then(Iterator::collect)
+                    .map_err(cache_error)?
+            };
+            let Some(last) = page.last().map(|row| row.0.clone()) else {
+                return Ok(());
+            };
+            let full = page.len() as i64 == PAGE;
+            for (path, size, mtime, bytes) in page {
+                let Some(colors) = decode_palette(&bytes) else {
+                    continue;
+                };
+                let row = StoredPalette {
+                    path,
+                    size: size as u64,
+                    modified_at_ms: mtime as u64,
+                    colors,
+                };
+                if !each(row) {
+                    return Ok(());
+                }
+            }
+            if !full {
+                return Ok(());
+            }
+            after = last;
+        }
+    }
+
     /// Drop every cached row, for a future "clear cache" action and for tests.
     pub fn clear(&self) -> CoreResult<()> {
         let connection = self.lock()?;
@@ -725,6 +802,74 @@ mod tests {
             cache.palette(path, 100, 5_000).expect("get"),
             Some(Vec::new())
         );
+    }
+
+    #[test]
+    fn palettes_under_a_folder_come_in_path_order_across_pages_and_stop_on_request() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let cache = MetadataCache::open(&temp.path().join("cache.sqlite3")).expect("cache");
+        let palette = vec![palette_color([10, 20, 30], 1.0)];
+        // Enough rows for two pages, in the folder, below it, and beside it under a similar name.
+        for n in 0..4200 {
+            let path = format!("/photos/a/{n:05}.jpg");
+            cache
+                .put_palette(Path::new(&path), 1, 1, &palette)
+                .expect("put");
+        }
+        for path in [
+            "/photos/a/sub/deep.jpg",
+            "/photos/ab/other.jpg",
+            "/photos/a.jpg",
+            "/other/x.jpg",
+        ] {
+            cache
+                .put_palette(Path::new(path), 1, 1, &palette)
+                .expect("put");
+        }
+        let mut seen = Vec::new();
+        cache
+            .palettes_under(Path::new("/photos/a"), |row| {
+                seen.push(row.path);
+                true
+            })
+            .expect("scan");
+        assert_eq!(
+            seen.len(),
+            4201,
+            "the folder's files and the subfolder's, nothing beside it"
+        );
+        assert!(
+            seen.windows(2).all(|pair| pair[0] < pair[1]),
+            "in path order"
+        );
+        assert!(!seen.iter().any(|path| path.starts_with("/photos/ab")));
+        assert_eq!(
+            seen.last().map(String::as_str),
+            Some("/photos/a/sub/deep.jpg")
+        );
+        // Stopping stops, even mid-page.
+        let mut count = 0;
+        cache
+            .palettes_under(Path::new("/photos/a"), |_| {
+                count += 1;
+                count < 10
+            })
+            .expect("scan");
+        assert_eq!(count, 10);
+        // A palette from another extraction version is not offered.
+        cache
+            .lock()
+            .expect("lock")
+            .execute("UPDATE palettes SET version = version + 1", [])
+            .expect("update");
+        let mut any = false;
+        cache
+            .palettes_under(Path::new("/"), |_| {
+                any = true;
+                false
+            })
+            .expect("scan");
+        assert!(!any);
     }
 
     #[test]

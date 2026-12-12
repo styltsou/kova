@@ -106,12 +106,42 @@ pub fn hex([r, g, b]: [u8; 3]) -> String {
     format!("#{r:02x}{g:02x}{b:02x}")
 }
 
+/// A color written as `#rrggbb`, `rrggbb`, `#rgb` or `rgb`, in any case.
+pub fn parse_hex(text: &str) -> Option<[u8; 3]> {
+    let digits = text.trim().strip_prefix('#').unwrap_or(text.trim());
+    if !digits.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return None;
+    }
+    let value = |range: std::ops::Range<usize>| u8::from_str_radix(digits.get(range)?, 16).ok();
+    match digits.len() {
+        6 => Some([value(0..2)?, value(2..4)?, value(4..6)?]),
+        3 => {
+            let short = |at: usize| value(at..at + 1).map(|d| d * 17);
+            Some([short(0)?, short(1)?, short(2)?])
+        }
+        _ => None,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     fn close(actual: f32, expected: f32) -> bool {
         (actual - expected).abs() < 1e-3
+    }
+
+    #[test]
+    fn hex_colors_are_read_in_either_form() {
+        assert_eq!(parse_hex("#c0392b"), Some([0xc0, 0x39, 0x2b]));
+        assert_eq!(parse_hex("C0392B"), Some([0xc0, 0x39, 0x2b]));
+        assert_eq!(parse_hex(" #f80 "), Some([0xff, 0x88, 0x00]));
+        for bad in [
+            "", "#", "#12345", "#1234567", "#ggg", "#+12345", "#é12345", "red",
+        ] {
+            assert_eq!(parse_hex(bad), None, "{bad:?}");
+        }
+        assert_eq!(parse_hex(&hex([1, 2, 3])), Some([1, 2, 3]));
     }
 
     #[test]

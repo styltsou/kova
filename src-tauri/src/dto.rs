@@ -24,7 +24,8 @@ pub use files::{
 pub use launch::LaunchTargetDto;
 pub use listing::{FolderErrorDto, FolderListingDto, FolderSummaryDto, SpecialDirsDto};
 pub use metadata::{
-    ExifDetailsDto, ImageMetaDto, MetadataProgressDto, PaletteColorDto, ThumbProgressDto,
+    ColorResultsDto, ExifDetailsDto, ImageMetaDto, MetadataProgressDto, PaletteColorDto,
+    ThumbProgressDto,
 };
 pub use search::{
     AddFolderOutcomeDto, InstallProgressDto, ModelChangedDto, NameResultsDto, SearchActivityDto,

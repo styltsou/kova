@@ -2,6 +2,7 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
+use gallery_core::color::ColorSearch;
 use gallery_core::{
     FolderWatcher, MediaService, MetadataCache, RecoveryLedger, SortOptions, ThumbnailService,
     scan_folder_with,
@@ -20,6 +21,8 @@ pub struct AppState {
     /// Issues and validates the tokens that undo a trash or a replace.
     pub ledger: Arc<RecoveryLedger>,
     pub metadata: Option<Arc<MetadataCache>>,
+    /// Color search over cached palettes; absent when the metadata cache could not be opened.
+    pub color_search: Option<Arc<ColorSearch>>,
     /// The "All photos" session, if one is open.
     pub tree: TreeSessions,
     /// The private loopback server that streams video; started on first use.
@@ -44,12 +47,16 @@ impl AppState {
         if let Some(metadata) = &metadata {
             thumbs.store_palettes_in(Arc::clone(metadata));
         }
+        let color_search = metadata
+            .as_ref()
+            .map(|metadata| Arc::new(ColorSearch::new(Arc::clone(metadata), Arc::clone(&thumbs))));
 
         Self {
             thumbs,
             media: Arc::new(MediaService::new()),
             ledger: Arc::new(RecoveryLedger::new()),
             metadata,
+            color_search,
             tree: TreeSessions::default(),
             video: VideoServer::new(),
             active_sort: Arc::new(Mutex::new(SortOptions::default())),

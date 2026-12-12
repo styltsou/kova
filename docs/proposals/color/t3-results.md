@@ -9,7 +9,7 @@ window.
 
 The behaviour is recorded in `docs/interaction.md` (Viewer, **Colors**):
 
-- The info panel's last row, **Colors**, shows up to six circles of one size (32 px), most salient color
+- The info panel's last row, **Colors**, shows up to six circles of one size (36 px), most salient color
   first.
 - Hovering or focusing a swatch shows its hex. Clicking copies the hex (lowercase, `#rrggbb`) and
   shows a check on the swatch for 1.2 s, dark or light to suit the color.

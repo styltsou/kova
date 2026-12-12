@@ -6,15 +6,20 @@
 mod cluster;
 pub mod oklab;
 pub mod palette;
+pub mod ranking;
+pub mod search;
+#[cfg(test)]
+mod search_tests;
 pub mod store;
 #[cfg(test)]
 mod store_tests;
 #[cfg(test)]
 mod tests;
 
-pub use oklab::{Oklab, hex};
+pub use oklab::{Oklab, hex, parse_hex};
 pub use palette::{
     DISPLAY_COLORS, MAX_COLORS, PALETTE_BUCKET, PALETTE_VERSION, PaletteColor, PaletteOptions,
     Snap, display_colors, extract_palette, extract_palette_with,
 };
+pub use search::{ColorCoverage, ColorHit, ColorResults, ColorSearch};
 pub use store::{compute_palette, ensure_palette, media_palette};

@@ -1,6 +1,6 @@
 # Proposal: color palettes and color search
 
-Status: **approved** (2026-12-12). Built in two parts, task by task (section 8). Part 1 (palettes): T1–T3 built; waits for the human's check in the native window. Part 2 (color search): not started.
+Status: **approved** (2026-12-12). Built in two parts, task by task (section 8). Part 1 (palettes): T1–T3 built; waits for the human's check in the native window. Part 2 (color search): T4 built, T5 waits for interaction approval.
 
 ## 1. Summary
 
@@ -178,6 +178,12 @@ Rust owns all of it: scope validation, enumeration, extraction, caching and rank
 colors (hex) and a folder, and gets back ranked paths through the existing typed wrappers. No pixels
 or palettes for photos outside the result travel over IPC.
 
+Built in T4 (`t4-results.md`). Measured: a whole search over 190,000 photos takes about 300 ms with
+warm directories, and reading the cached palettes, not ranking, is the larger part. The scope is
+listed like All photos, so it stops at 200,000 photos and says so. Two small differences from
+mnemee are recorded there (the 0.12 limit applies to the assignment itself; the assignment is
+solved with the Hungarian algorithm).
+
 ## 6. Correctness gap: color management
 
 Kova decodes pixels without applying the photo's ICC profile. Photos in Display P3 or Adobe RGB
@@ -224,7 +230,7 @@ Done when the info panel shows palettes and the human has checked them in the na
 
 | Task | What | Gate | State |
 |---|---|---|---|
-| T4 | Color search in Rust: scope enumeration, background filling with coverage, ranking; typed command | No | Not started |
+| T4 | Color search in Rust: scope enumeration, background filling with coverage, ranking; typed command | No | Built (`t4-results.md`) |
 | T5 | Color chips in the search row, picker, **Find photos with this color** | Interaction approval | Not started |
 
 Platform: nothing here is platform-specific. The thumbnail and decode paths it builds on already run

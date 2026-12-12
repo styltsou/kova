@@ -1,6 +1,7 @@
 //! Image metadata, progress counters and the viewer's info panel.
 
-use gallery_core::color::PaletteColor;
+use gallery_core::MediaKind;
+use gallery_core::color::{ColorCoverage, ColorHit, ColorResults, PaletteColor, hex};
 use gallery_core::{ExifDetails, ImageMeta};
 use serde::Serialize;
 
@@ -97,6 +98,79 @@ impl From<&PaletteColor> for PaletteColorDto {
     }
 }
 
+/// A photo that has the searched colors: what a grid tile needs, and how well it matches.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ColorHitDto {
+    pub path: String,
+    pub name: String,
+    pub size: u64,
+    pub modified_at_ms: u64,
+    pub kind: &'static str,
+    /// 0 to 1.
+    pub relevance: f32,
+}
+
+fn color_hit_dto(hit: ColorHit) -> Option<ColorHitDto> {
+    let path = hit.path.to_str()?.to_owned();
+    let name = hit.path.file_name()?.to_str()?.to_owned();
+    let kind = MediaKind::from_extension(hit.path.extension()?.to_str()?)?;
+    Some(ColorHitDto {
+        path,
+        name,
+        size: hit.size,
+        modified_at_ms: hit.modified_at_ms,
+        kind: super::common::kind_str(kind),
+        relevance: hit.relevance,
+    })
+}
+
+/// How much of the searched folder could be searched.
+#[derive(Debug, Clone, Copy, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ColorCoverageDto {
+    /// Photos in the folder and its subfolders.
+    pub photos: usize,
+    /// Photos whose colors are known.
+    pub ready: usize,
+    /// Photos whose colors are still being read; searching again later finds more.
+    pub waiting: usize,
+    /// The folder was too large to list whole.
+    pub truncated: bool,
+}
+
+impl From<ColorCoverage> for ColorCoverageDto {
+    fn from(coverage: ColorCoverage) -> Self {
+        Self {
+            photos: coverage.photos,
+            ready: coverage.ready,
+            waiting: coverage.waiting,
+            truncated: coverage.truncated,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ColorResultsDto {
+    pub request: u64,
+    /// The colors searched, `#rrggbb`, after near-duplicates were merged.
+    pub colors: Vec<String>,
+    pub hits: Vec<ColorHitDto>,
+    pub coverage: ColorCoverageDto,
+}
+
+impl From<ColorResults> for ColorResultsDto {
+    fn from(results: ColorResults) -> Self {
+        Self {
+            request: results.request,
+            colors: results.colors.into_iter().map(hex).collect(),
+            hits: results.hits.into_iter().filter_map(color_hit_dto).collect(),
+            coverage: results.coverage.into(),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -119,5 +193,46 @@ mod tests {
         let value = serde_json::to_value(video).expect("json");
         assert_eq!(value["durationMs"], 42_000);
         assert_eq!(value["codec"], "h264");
+    }
+
+    #[test]
+    fn color_results_are_sent_with_hex_colors_and_tile_fields() {
+        let results = ColorResults {
+            request: 7,
+            colors: vec![[200, 30, 30], [0, 0, 255]],
+            hits: vec![
+                ColorHit {
+                    path: "/photos/a/red.jpg".into(),
+                    size: 10,
+                    modified_at_ms: 20,
+                    relevance: 0.75,
+                },
+                // Not a media file: a hit the grid could not show is left out.
+                ColorHit {
+                    path: "/photos/a/notes.txt".into(),
+                    size: 1,
+                    modified_at_ms: 1,
+                    relevance: 0.5,
+                },
+            ],
+            coverage: ColorCoverage {
+                photos: 9,
+                ready: 6,
+                waiting: 3,
+                truncated: false,
+            },
+        };
+        let value = serde_json::to_value(ColorResultsDto::from(results)).expect("json");
+        assert_eq!(value["request"], 7);
+        assert_eq!(value["colors"], serde_json::json!(["#c81e1e", "#0000ff"]));
+        assert_eq!(value["hits"].as_array().map(Vec::len), Some(1));
+        assert_eq!(value["hits"][0]["name"], "red.jpg");
+        assert_eq!(value["hits"][0]["kind"], "jpeg");
+        assert_eq!(value["hits"][0]["modifiedAtMs"], 20);
+        assert_eq!(value["hits"][0]["relevance"], 0.75);
+        assert_eq!(
+            value["coverage"],
+            serde_json::json!({"photos": 9, "ready": 6, "waiting": 3, "truncated": false})
+        );
     }
 }

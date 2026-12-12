@@ -9,6 +9,10 @@
 //! rendered in memory and not written to the thumbnail cache. Videos are never decoded here: a
 //! video gets its palette once its 512 px thumbnail is cached (the viewer makes it), or from the
 //! info panel.
+//!
+//! Color search adds a second list: the photos of the folder being searched that have no palette
+//! yet ([`ThumbnailService::fill_palettes`]). Someone is waiting for those, so they go before the
+//! notes. A new search replaces the list.
 
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
@@ -47,6 +51,8 @@ struct Want {
 struct Notes {
     queue: VecDeque<Want>,
     noted: LruCache<String, ()>,
+    /// Photos a color search is waiting for; the next one is the last.
+    scope: Vec<Want>,
 }
 
 pub(super) struct PaletteFiller {
@@ -67,6 +73,7 @@ impl PaletteFiller {
             notes: Mutex::new(Notes {
                 queue: VecDeque::new(),
                 noted: LruCache::new(NOTED_ENTRIES.try_into().expect("non-zero")),
+                scope: Vec::new(),
             }),
             wake: Condvar::new(),
             limit,
@@ -99,6 +106,30 @@ impl PaletteFiller {
         self.wake.notify_one();
     }
 
+    /// Replace the photos a color search is waiting for. `wants` is worked through in order.
+    pub(super) fn set_scope(&self, wants: Vec<(PathBuf, u64, u64)>) {
+        let Ok(mut notes) = self.notes.lock() else {
+            return;
+        };
+        notes.scope = wants
+            .into_iter()
+            .rev()
+            .map(|(path, size, mtime)| Want {
+                key: String::new(),
+                path,
+                size,
+                mtime,
+                video: false,
+            })
+            .collect();
+        self.wake.notify_all();
+    }
+
+    /// Photos of the current color search still to be read.
+    pub(super) fn scope_remaining(&self) -> usize {
+        self.notes.lock().map_or(0, |notes| notes.scope.len())
+    }
+
     /// Forget a note, so the photo is noted again the next time it is shown.
     fn forget(&self, key: &str) {
         if let Ok(mut notes) = self.notes.lock() {
@@ -111,12 +142,16 @@ impl PaletteFiller {
         self.wake.notify_all();
     }
 
-    /// The newest note, or `None` once the service shuts down.
+    /// The next photo a color search waits for, else the newest note, or `None` once the service
+    /// shuts down.
     fn next(&self, inner: &Inner) -> Option<Want> {
         let mut notes = self.notes.lock().ok()?;
         loop {
             if inner.shutdown.load(Ordering::SeqCst) {
                 return None;
+            }
+            if let Some(want) = notes.scope.pop() {
+                return Some(want);
             }
             if let Some(want) = notes.queue.pop_back() {
                 return Some(want);
