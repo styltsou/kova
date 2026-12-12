@@ -410,11 +410,11 @@ body[data-photo-drag] [data-radix-popper-content-wrapper] {
 
 @media (prefers-reduced-motion: no-preference) {
   .viewer-chrome {
-    animation: viewer-controls-in 160ms var(--ease-out) 30ms backwards;
+    animation: viewer-controls-in 140ms var(--ease-out) 20ms backwards;
   }
 
   .viewer-rail {
-    animation: viewer-rail-in 180ms var(--ease-out) 20ms backwards;
+    animation: viewer-rail-in 160ms var(--ease-out) 10ms backwards;
   }
 }
 

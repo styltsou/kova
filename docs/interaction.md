@@ -487,9 +487,9 @@ is not verified to cover native pinch on those platforms.
 ## Viewer
 
 - Clicking a loaded photo opens it from its tile. Its centre crop opens out to Fit without
-  stretching (160 ms, strong ease-out). The background fades in over 140 ms. The thumbnail
-  rail rises from below the window and fades in over 180 ms after a 20 ms delay; the floating
-  controls and title bar tools fade in over 160 ms after 30 ms. The rail slides down as the
+  stretching (140 ms, strong ease-out). The background fades in over 120 ms. The thumbnail
+  rail rises from below the window and fades in over 160 ms after a 10 ms delay; the floating
+  controls and title bar tools fade in over 140 ms after 20 ms. The rail slides down as the
   controls fade out over 100 ms. Reduced motion skips the slide. Esc, Backspace, Back to grid and
   returning via the current folder animate the photo to its **current** tile in 120 ms, even
   after stepping to a different photo. The return starts at the current zoom and pan, without
@@ -1106,7 +1106,7 @@ Approved 2026-12-08, including the dialog sizing, copy and Cancel treatment.
   - `ease` (plain) — hover and colour changes only; an enter curve makes a hover feel sluggish.
   - Tailwind's `ease-out` and `ease-in-out` utilities resolve to these strong curves.
 - Durations: 100ms press feedback; 150ms hover, popovers, tooltips and dropdowns; 160ms the
-  segmented thumb; 200ms panels and sidebar. Photos open in 160ms and return to the grid in 120ms.
+  segmented thumb; 200ms panels and sidebar. Photos open in 140ms and return to the grid in 120ms.
   The toast moves
   like the selection pill (changed 2026-12-07): it rises half its height while fading in over
   160ms and leaves the same way in 120ms. A toast that replaces another changes in place: the

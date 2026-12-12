@@ -105,7 +105,7 @@ export function useViewerTransition({
     const animations = running.current;
     if (frame && tile) {
       const exits = opening ? [] : controlExits();
-      const duration = opening ? 160 : 120;
+      const duration = opening ? 140 : 120;
       const from = photo ? { ...fitted, transform: photo.style.transform } : start;
       const frames = opening ? [frame, fitted] : [from, frame];
       animations.push(
@@ -119,7 +119,7 @@ export function useViewerTransition({
       if (background) {
         const opacity = opening ? [0, 1] : [backdropOpacity, 0];
         animations.push(
-          background.animate({ opacity }, { ...timing, duration: opening ? 140 : duration }),
+          background.animate({ opacity }, { ...timing, duration: opening ? 120 : duration }),
         );
       }
       for (const { node, frames } of exits) {

@@ -176,7 +176,7 @@ describe("viewer", () => {
       expect(within(viewer).getByTestId("viewer-placeholder")).not.toHaveAttribute("src", cached);
       expect(flights).toHaveLength(2);
       await user.keyboard(`{${key}}`);
-      expect(flights.map((flight) => flight.duration)).toEqual([160, 120, 120]);
+      expect(flights.map((flight) => flight.duration)).toEqual([140, 120, 120]);
       expect(viewer).toBeVisible();
       act(() => flights[2].onfinish?.());
       expect(screen.queryByRole("dialog")).toBeNull();
