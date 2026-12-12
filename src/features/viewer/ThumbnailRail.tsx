@@ -21,11 +21,15 @@ export function ThumbnailRail({
   index,
   onSelect,
   zoomed = false,
+  overlay = false,
+  onInteractionChange,
 }: {
   images: FileEntry[];
   index: number;
   onSelect: (path: string) => void;
   zoomed?: boolean;
+  overlay?: boolean;
+  onInteractionChange?: (active: boolean) => void;
 }) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const initialScroll = useRef(true);
@@ -36,6 +40,10 @@ export function ThumbnailRail({
   const [focused, setFocused] = useState(false);
   const hideTimer = useRef<number | undefined>(undefined);
   const tucked = zoomed && !hovered && !focused;
+  useEffect(() => {
+    onInteractionChange?.(hovered || focused);
+    return () => onInteractionChange?.(false);
+  }, [hovered, focused, onInteractionChange]);
   const reveal = () => {
     window.clearTimeout(hideTimer.current);
     setHovered(true);
@@ -152,7 +160,10 @@ export function ThumbnailRail({
     <div
       data-testid="thumbnail-rail-dock"
       data-state={tucked ? "tucked" : "open"}
-      className="pointer-events-none relative z-20 h-[84px] shrink-0"
+      className={cn(
+        "pointer-events-none relative z-20 h-[84px] shrink-0",
+        overlay && "overflow-hidden",
+      )}
       onPointerEnter={(event) => {
         if (event.buttons === 0 && event.pointerType !== "touch") reveal();
       }}
@@ -175,6 +186,8 @@ export function ThumbnailRail({
         className={cn(
           "absolute bottom-0 left-1/2 h-6 max-w-full -translate-x-1/2 outline-none",
           tucked ? "pointer-events-auto" : "pointer-events-none",
+          // Keep the bottom gap hittable after reveal, even with the pointer at the screen edge.
+          overlay && !tucked && "pointer-events-auto h-2",
         )}
         style={{ width: Math.min(images.length * STRIDE + 32, MAX_WIDTH + 36) }}
       />

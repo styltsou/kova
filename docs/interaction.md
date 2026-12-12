@@ -494,9 +494,12 @@ is not verified to cover native pinch on those platforms.
   last segment of the title bar's breadcrumb (see Window and title bar).
 - Fit by default; zoom 10%–800% (scroll wheel, Ctrl+wheel, trackpad pinch, `+`/`-`, double-click toggles fit and 100%, `0`
   fits); zoom anchors at the pointer; drag pans. There is no fit button.
-- Left/Right and Page Up/Down step with no wraparound; two neighbours each way are preloaded.
+- On photos, Left/Right step with no wraparound; Page Up/Down browse files for both media types.
+  On videos, Left/Right seek five seconds. Two neighbouring photos each way are preloaded.
 - **Show thumbnail rail** (Settings → Viewer, default off): a compact, horizontally scrollable
   glass strip below the image shows the current viewer order, including videos and search results.
+  It appears only when that list has at least three items (photos and videos combined). With one
+  or two items it reserves no space, while the saved setting remains enabled.
   The current item stays undimmed and is kept in view as the viewer changes; its neighbours are
   dimmed, while keyboard focus has a ring. Clicking a thumbnail opens it. At Fit the strip stays
   visible independently of the controls that hide. Above Fit (with a 0.5% tolerance) it tucks below
@@ -504,12 +507,13 @@ is not verified to cover native pinch on those platforms.
   reveals it over the photo; leaving waits 150 ms before tucking it away. The movement is a 125 ms
   ease-out transform, immediate with reduced motion. Returning to Fit or changing photos restores
   the full rail. Zoomed photos can extend and pan behind it to the viewport edges, without changing
-  their fit scale or moving when the rail reveals. Videos retain the visible rail; edit mode hides it. It shows up
+  their fit scale or moving when the rail reveals. Photos and windowed videos share one rail in
+  the same position, so browsing across media types preserves scroll continuity. Edit mode hides it. It shows up
   to about ten and a half 56 px thumbnails, shrinks with the window, and fades its edges when more
   items are available. The scrollbar is hidden; a wheel or trackpad scrolls the strip. Wheel
   scrolling and automatic movement to the current item are smooth unless reduced motion is set;
   horizontal trackpad scrolling follows the gesture. Both ends have the same inset. A 40 px inset
-  above the photo balances the space taken by the rail; the floating controls keep their normal
+  above the photo or video balances the space taken by the rail; the floating controls keep their normal
   positions.
 - `I` toggles the info panel (file facts, and camera/lens/exposure when the file has EXIF).
 - **Background** (Settings → Viewer background, added 2026-12-08): **Plain** (default) is the app
@@ -550,13 +554,14 @@ is not verified to cover native pinch on those platforms.
   sound**, at the volume and mute state used last time (stored as `videoVolume` / `videoMuted`).
   Only Kova's own controls change the stored volume; a volume the sound server restores for a
   new stream is put back to the stored one. The webview's built-in controls are off; Kova's own
-  **player bar** (ported from mnemee) shows and hides with the glass controls. It is a glass bar
-  (`FLOATING_GLASS`) docked to the bottom edge: full width and flush, with only the top corners
-  rounded, and no gradient strip. Its docked variant (`DOCKED_GLASS`, 2026-12-11) keeps the same
-  frost with a faint top highlight instead of an enclosing rim. The bar is 56 px tall at the
+  **player bar** (ported from mnemee) shows and hides with the glass controls during playback
+  and stays visible when paused outside fullscreen. With a visible rail in the window, the bar
+  floats centred over the video, 8 px above its bottom edge, up to 48 rem wide, with rounded
+  corners and the rail's `FLOATING_GLASS` finish. Without a rail or in fullscreen it docks flush
+  to the bottom edge at full width, with rounded top corners. This docked variant (`DOCKED_GLASS`)
+  keeps the same frost with a faint top highlight instead of an enclosing rim. The bar is 56 px tall at the
   default text size, with 4 px vertical padding, a 3 px timeline (5 px on hover/focus), and the
-  existing 32 px button targets. Play has a quiet circular fill; the 10-second controls use
-  numbered circular arrows. The bar's outlined icons share a 20 px box and 1.75 stroke, with
+  existing 32 px button targets. Play has a quiet circular fill. Seek buttons are omitted to keep the bar lean. The bar's outlined icons share a 20 px box and 1.75 stroke, with
   fullscreen at 18 px to balance its wide corners; filled Play/Pause use 16 px without a stroke
   to balance their visual weight. The volume track is 6 px
   thick and the elapsed/remaining time hover is a full pill (refined 2026-12-11). The centre play
@@ -564,16 +569,27 @@ is not verified to cover native pinch on those platforms.
   (changed 2026-12-06, docked 2026-12-10, compacted 2026-12-11). It lies
   under the previous / next buttons, which stay clickable: a centre play button while paused, a scrubber with the buffered
   range and the time under the pointer, elapsed / total time (click to flip to time remaining),
-  back 10 s / play / forward 10 s, mute with a volume slider, and fullscreen of the player
+  play/pause, mute with a volume slider, and fullscreen of the player
   itself. Clicking the picture plays or pauses. A buffering spinner appears only after 180 ms of
   waiting; seeking and volume changes by key show brief feedback. Dragging the scrubber pauses a
   playing video (the bar still shows it as playing), the picture follows the pointer frame by
   frame, and playback carries on once the last seek lands; one seek runs at a time and only the
   newest waiting one follows (2026-12-09).
-- Keys: **Space** or **K** plays or pauses, **Shift+←/→** jumps 5 s, **J / L** jump 10 s,
+- Keys: **Space** or **K** plays or pauses, **←/→** and **J / L** seek 5 s (also with Shift),
   **↑/↓** change the volume by 10 %, **M** mutes, **F** toggles fullscreen, **Home** goes to the
-  start. ←/→, Page Up/Down, Delete, `I`, Esc and Backspace keep their meaning. None of these
+  start. **Page Up/Down** browse previous/next files for both photos and videos. Delete, `I`, Esc and Backspace keep their meaning. None of these
   keys act while Settings is open.
+- Hiding windowed playback controls leaves the shared rail open. In fullscreen the controls
+  hide after two idle seconds even when paused or the pointer rests on the bar. Holding a slider
+  or navigating controls by keyboard keeps them available. The rail lip stays at the bottom edge
+  **in front of** the bar whether controls are visible or hidden. Below 80 rem the bar adds room
+  below its buttons for the lip's reveal target. Hovering or focusing the lip opens the rail
+  and fades out the controls while browsing. Reveal/hide and video chrome use 125 ms ease-out
+  transitions, immediate with reduced motion.
+- Previous/next file buttons use skip icons and Page Up/Down tooltips on videos; they appear on
+  pointer movement and hide with the controls. Seek feedback shows its icon and seconds inline;
+  consecutive seeks in the same direction accumulate until hidden (420 ms after the last seek).
+  Reversing direction starts a new count. There is no separate ten-second seek action.
 - Playback pauses when the window is hidden and carries on when it comes back (only if it was
   playing).
 - Zoom and pan do not apply: wheel, pinch, `+`/`-`, `0` and double-click do nothing, and the zoom

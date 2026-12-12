@@ -1,20 +1,26 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { BUFFERING_SPINNER_DELAY_MS, VideoPlayer, formatTime } from "@/features/viewer/VideoPlayer";
+import {
+  BUFFERING_SPINNER_DELAY_MS,
+  SEEK_FEEDBACK_MS,
+  VideoPlayer,
+  formatTime,
+} from "@/features/viewer/VideoPlayer";
 import type { VideoKeyHandler } from "@/features/viewer/VideoPlayer";
 import { installHoverLifecycle } from "@/lib/hover";
 
 const play = vi.fn(async () => undefined);
 const pause = vi.fn();
 
-function setup(controls = true) {
+function setup(controls = true, rail?: ReactNode) {
   const videoRef = { current: null as HTMLVideoElement | null };
   const keysRef = { current: null as VideoKeyHandler | null };
   const tree = (visible: boolean) => (
     <TooltipProvider>
-      <VideoPlayer videoRef={videoRef} controls={visible} keysRef={keysRef}>
+      <VideoPlayer videoRef={videoRef} controls={visible} keysRef={keysRef} rail={rail}>
         <video ref={videoRef} aria-label="clip" />
       </VideoPlayer>
     </TooltipProvider>
@@ -56,6 +62,28 @@ afterEach(() => {
 });
 
 describe("VideoPlayer", () => {
+  it("floats controls over windowed video and keeps the fullscreen rail at the bottom", () => {
+    const { rerenderWith } = setup(true, <span>Rail</span>);
+    const bar = screen.getByTestId("video-controls");
+    expect(bar).toHaveClass("max-w-3xl", "rounded-xl");
+    expect(screen.queryByText("Rail")).not.toBeInTheDocument();
+    const player = screen.getByTestId("video-player");
+    Object.defineProperty(document, "fullscreenElement", { configurable: true, value: player });
+    try {
+      fireEvent(document, new Event("fullscreenchange"));
+    } finally {
+      Reflect.deleteProperty(document, "fullscreenElement");
+    }
+    const overlay = screen.getByTestId("video-rail-overlay");
+    expect(overlay).toHaveClass("bottom-0", "z-40");
+    expect(bar).toHaveClass("bottom-0", "z-30");
+    rerenderWith(false);
+    expect(bar).toHaveAttribute("data-visible", "false");
+    expect(overlay).toHaveClass("bottom-0");
+    fireEvent(document, new Event("fullscreenchange"));
+    expect(screen.queryByText("Rail")).not.toBeInTheDocument();
+    expect(bar).toHaveAttribute("data-visible", "true");
+  });
   it.each(["blur", "kova:window-pointer-left"])(
     "clears the scrubber time and volume hover on %s without pausing viewer playback",
     (event) => {
@@ -109,7 +137,7 @@ describe("VideoPlayer", () => {
     expect(screen.getByTestId("video-center-play")).toBeInTheDocument();
   });
 
-  it("handles Space, K, J, L, Shift+arrows, Home, M, F and the volume keys", () => {
+  it("handles Space, K, J, L, arrows, Home, M, F and the volume keys", () => {
     const { element, press } = setup();
     expect(press(" ")).toBe(true);
     expect(press("k")).toBe(true);
@@ -117,14 +145,14 @@ describe("VideoPlayer", () => {
 
     element.currentTime = 30;
     press("l");
-    expect(element.currentTime).toBe(40);
+    expect(element.currentTime).toBe(35);
     press("j");
     press("j");
-    expect(element.currentTime).toBe(20);
-    press("ArrowRight", { shiftKey: true });
     expect(element.currentTime).toBe(25);
-    press("ArrowLeft", { shiftKey: true });
-    expect(element.currentTime).toBe(20);
+    press("ArrowRight");
+    expect(element.currentTime).toBe(30);
+    press("ArrowLeft");
+    expect(element.currentTime).toBe(25);
     press("Home");
     expect(element.currentTime).toBe(0);
 
@@ -147,18 +175,9 @@ describe("VideoPlayer", () => {
     expect(fullscreen).toHaveBeenCalledTimes(1);
   });
 
-  it("leaves plain arrows, Page keys, Delete, I, Esc and Backspace to the viewer", () => {
+  it("leaves Page keys, Delete, I, Esc and Backspace to the viewer", () => {
     const { press } = setup();
-    for (const key of [
-      "ArrowLeft",
-      "ArrowRight",
-      "PageUp",
-      "PageDown",
-      "Delete",
-      "i",
-      "Escape",
-      "Backspace",
-    ]) {
+    for (const key of ["PageUp", "PageDown", "Delete", "i", "Escape", "Backspace"]) {
       expect(press(key)).toBe(false);
     }
   });
@@ -166,8 +185,8 @@ describe("VideoPlayer", () => {
   it("clamps seeks to the start and the end", () => {
     const { element, press } = setup();
     element.currentTime = 3;
-    press("ArrowLeft", { shiftKey: true });
-    press("ArrowLeft", { shiftKey: true });
+    press("ArrowLeft");
+    press("ArrowLeft");
     expect(element.currentTime).toBe(0);
     element.currentTime = 58;
     press("l");
@@ -200,7 +219,33 @@ describe("VideoPlayer", () => {
     vi.useFakeTimers();
     const { press } = setup();
     press("l");
+    expect(screen.getByTestId("video-seek-feedback")).toHaveTextContent("5s");
+  });
+
+  it("accumulates same-direction feedback until hidden, and starts over on reversal", () => {
+    vi.useFakeTimers();
+    const { element, press } = setup();
+    element.currentTime = 20;
+    press("ArrowRight");
+    press("l");
+    expect(element.currentTime).toBe(30);
     expect(screen.getByTestId("video-seek-feedback")).toHaveTextContent("10s");
+    act(() => vi.advanceTimersByTime(SEEK_FEEDBACK_MS - 1));
+    press("ArrowRight");
+    expect(screen.getByTestId("video-seek-feedback")).toHaveTextContent("15s");
+    press("ArrowLeft");
+    expect(screen.getByTestId("video-seek-feedback")).toHaveTextContent("5s");
+    act(() => vi.advanceTimersByTime(SEEK_FEEDBACK_MS + 200));
+    press("ArrowLeft");
+    expect(screen.getByTestId("video-seek-feedback")).toHaveTextContent("5s");
+  });
+
+  it("keeps the transport bar lean without seek buttons", () => {
+    setup();
+    expect(
+      screen.queryByRole("button", { name: /(?:Back|Forward) .*seconds/ }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByTestId("video-toggle")).toBeInTheDocument();
   });
 
   it("shows the buffering spinner only after the delay, and only while playing", () => {
@@ -347,7 +392,7 @@ describe("VideoPlayer", () => {
     act(() => {
       fireEvent(element, new Event("seeked"));
     });
-    expect(element.currentTime).toBe(50);
+    expect(element.currentTime).toBe(40);
   });
 
   it("pauses a playing video while the scrubber is dragged and plays it once the seek lands", () => {
@@ -444,8 +489,9 @@ describe("VideoPlayer", () => {
     expect(screen.getByTestId("video-buffered")).toHaveStyle({ width: "50%" });
   });
 
-  it("hides the bar with the viewer toolbar", () => {
-    const { rerenderWith } = setup(true);
+  it("hides the bar with the viewer toolbar during playback", () => {
+    const { element, rerenderWith } = setup(true);
+    fireEvent.play(element);
     expect(screen.getByTestId("video-controls")).toHaveAttribute("data-visible", "true");
     rerenderWith(false);
     const bar = screen.getByTestId("video-controls");

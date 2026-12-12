@@ -16,6 +16,8 @@ import {
   Info,
   ZoomIn,
   ZoomOut,
+  SkipBack,
+  SkipForward,
 } from "lucide-react";
 import { EditMode } from "@/features/edit/EditMode";
 import { useEditStore } from "@/features/edit/edit-store";
@@ -79,12 +81,16 @@ export function Viewer({ path, images, metadata, toolsSlot }: ViewerProps) {
   infoOpenRef.current = infoOpen;
   const details = useImageDetails(entry?.path, entry?.modifiedAtMs ?? 0, infoOpen && !isVideo).data;
   const [chromeVisible, setChromeVisible] = useState(true);
+  const [railActive, setRailActive] = useState(false);
+  const [playerActive, setPlayerActive] = useState(false);
+  const controlsVisible = chromeVisible || playerActive;
   const [view, setView] = useState<ViewTransform | null>(null);
   const [natural, setNatural] = useState<Size | null>(null);
   const [placeholderShown, setPlaceholderShown] = useState(false);
   const thumbnailSize = useUIStore((state) => state.thumbnailSize);
   const backdrop = useUIStore((state) => state.viewerBackdrop);
   const showThumbnailRail = useUIStore((state) => state.showThumbnailRail);
+  const railVisible = showThumbnailRail && images.length > 2 && !editing && entry !== undefined;
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
 
@@ -133,9 +139,8 @@ export function Viewer({ path, images, metadata, toolsSlot }: ViewerProps) {
   const fit = natural ? fitScale(container, natural) : 1;
   // Keep the fitted rectangle stable; zoomed photos may paint and pan into its chrome insets.
   const overflow = useMemo(
-    () =>
-      showThumbnailRail && !editing && !isVideo ? { top: 40, bottom: 84 } : { top: 0, bottom: 0 },
-    [showThumbnailRail, editing, isVideo],
+    () => (railVisible && !isVideo ? { top: 40, bottom: 84 } : { top: 0, bottom: 0 }),
+    [railVisible, isVideo],
   );
   const current: ViewTransform = useMemo(() => {
     if (!view || !natural) return { scale: fit, offset: { x: 0, y: 0 } };
@@ -287,9 +292,9 @@ export function Viewer({ path, images, metadata, toolsSlot }: ViewerProps) {
       if (event.ctrlKey || event.metaKey || event.altKey) return;
       showChrome();
 
-      // Video keys (Space/K, Shift+arrows, J/L, up/down, M, F, Home) belong to the player.
+      // Video keys (Space/K, arrows, J/L, up/down, M, F, Home) belong to the player.
       // Everything else (stepping, Delete, I, Esc) keeps its meaning.
-      if (videoRef.current && videoKeys.current?.(event)) {
+      if (videoKeys.current?.(event)) {
         event.preventDefault();
         event.stopPropagation();
         return;
@@ -314,12 +319,30 @@ export function Viewer({ path, images, metadata, toolsSlot }: ViewerProps) {
           closeViewer();
           return;
         case "ArrowLeft":
+          if (isVideo) {
+            event.preventDefault();
+            event.stopPropagation();
+            return;
+          }
+          event.preventDefault();
+          event.stopPropagation();
+          step(-1);
+          return;
         case "PageUp":
           event.preventDefault();
           event.stopPropagation();
           step(-1);
           return;
         case "ArrowRight":
+          if (isVideo) {
+            event.preventDefault();
+            event.stopPropagation();
+            return;
+          }
+          event.preventDefault();
+          event.stopPropagation();
+          step(1);
+          return;
         case "PageDown":
           event.preventDefault();
           event.stopPropagation();
@@ -370,7 +393,17 @@ export function Viewer({ path, images, metadata, toolsSlot }: ViewerProps) {
 
     window.addEventListener("keydown", handleKeyDown, true);
     return () => window.removeEventListener("keydown", handleKeyDown, true);
-  }, [closeViewer, resetFit, rotateCurrent, showChrome, startEditing, step, trashCurrent, zoomBy]);
+  }, [
+    closeViewer,
+    resetFit,
+    rotateCurrent,
+    showChrome,
+    startEditing,
+    step,
+    trashCurrent,
+    zoomBy,
+    isVideo,
+  ]);
 
   // Vertical scrolling and pinch zoom at the pointer. React's wheel handlers are passive,
   // so listen natively to prevent the webview from handling the gesture.
@@ -521,8 +554,9 @@ export function Viewer({ path, images, metadata, toolsSlot }: ViewerProps) {
     : undefined;
 
   const ghostChrome = cn(
-    "transition-opacity duration-200 ease-out motion-reduce:transition-none",
-    chromeVisible ? "opacity-100" : "pointer-events-none opacity-0",
+    "transition-opacity ease-[var(--ease-out)] motion-reduce:transition-none",
+    isVideo ? "duration-[125ms]" : "duration-200",
+    controlsVisible ? "opacity-100" : "pointer-events-none opacity-0",
   );
 
   return (
@@ -543,19 +577,14 @@ export function Viewer({ path, images, metadata, toolsSlot }: ViewerProps) {
         onDoubleClick={handleDoubleClick}
         className={cn(
           "relative min-h-0 flex-1 touch-none select-none",
-          showThumbnailRail && zoomed && !editing && !isVideo
-            ? "overflow-visible"
-            : "overflow-hidden",
+          railVisible && zoomed && !isVideo ? "overflow-visible" : "overflow-hidden",
           zoomed ? "cursor-grab active:cursor-grabbing" : "cursor-default",
         )}
       >
         <div
           ref={setMediaAreaRef}
           data-testid="viewer-media-area"
-          className={cn(
-            "absolute inset-0",
-            showThumbnailRail && !editing && entry && !isVideo && "top-10",
-          )}
+          className={cn("absolute inset-0", railVisible && "top-10")}
         >
           {!entry ? (
             <ViewerMessage
@@ -569,9 +598,22 @@ export function Viewer({ path, images, metadata, toolsSlot }: ViewerProps) {
               entry={entry}
               codec={meta?.codec}
               placeholderSrc={placeholderSrc ?? ""}
-              controls={chromeVisible}
+              controls={controlsVisible && !railActive}
               videoRef={videoRef}
               keysRef={videoKeys}
+              onInteractionChange={setPlayerActive}
+              rail={
+                railVisible ? (
+                  <ThumbnailRail
+                    images={images}
+                    index={index}
+                    onSelect={openViewer}
+                    zoomed
+                    overlay
+                    onInteractionChange={setRailActive}
+                  />
+                ) : undefined
+              }
             />
           ) : failed ? (
             <ViewerMessage
@@ -728,17 +770,19 @@ export function Viewer({ path, images, metadata, toolsSlot }: ViewerProps) {
         {entry && index > 0 ? (
           <NavButton
             side="left"
-            label="Previous image"
+            label={isVideo ? "Previous file" : "Previous image"}
+            shortcut={isVideo ? "PgUp" : undefined}
             onClick={() => step(-1)}
             className={ghostChrome}
           >
-            <ChevronLeft />
+            {isVideo ? <SkipBack /> : <ChevronLeft />}
           </NavButton>
         ) : null}
         {entry && index < images.length - 1 ? (
           <NavButton
             side="right"
-            label="Next image"
+            label={isVideo ? "Next file" : "Next image"}
+            shortcut={isVideo ? "PgDn" : undefined}
             onClick={() => step(1)}
             className={cn(
               ghostChrome,
@@ -747,7 +791,7 @@ export function Viewer({ path, images, metadata, toolsSlot }: ViewerProps) {
               "transition-[opacity,translate,background-color]",
             )}
           >
-            <ChevronRight />
+            {isVideo ? <SkipForward /> : <ChevronRight />}
           </NavButton>
         ) : null}
 
@@ -761,7 +805,7 @@ export function Viewer({ path, images, metadata, toolsSlot }: ViewerProps) {
           copyIcon={<Copy className="size-3.5" aria-hidden="true" />}
         />
       </div>
-      {showThumbnailRail && !editing && entry ? (
+      {railVisible ? (
         <ThumbnailRail
           images={images}
           index={index}
@@ -886,15 +930,17 @@ function NavButton({
   onClick,
   className,
   children,
+  shortcut,
 }: {
   side: "left" | "right";
   label: string;
   onClick: () => void;
   className?: string;
   children: ReactNode;
+  shortcut?: string;
 }) {
   return (
-    <Tip label={label} side={side === "left" ? "right" : "left"}>
+    <Tip label={label} shortcut={shortcut} side={side === "left" ? "right" : "left"}>
       <button
         type="button"
         aria-label={label}
@@ -903,7 +949,7 @@ function NavButton({
         onPointerDown={(event) => event.stopPropagation()}
         className={cn(
           FLOATING_GLASS,
-          "absolute top-1/2 inline-flex size-10 -translate-y-1/2 items-center justify-center rounded-full text-foreground outline-none transition-colors",
+          "absolute top-1/2 z-20 inline-flex size-10 -translate-y-1/2 items-center justify-center rounded-full text-foreground outline-none transition-colors",
           FLOATING_GLASS_HOVER,
           "focus-visible:ring-2 focus-visible:ring-ring [&_svg]:size-5",
           side === "left" ? "left-3" : "right-3",

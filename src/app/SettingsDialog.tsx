@@ -124,7 +124,7 @@ function ViewerSettings() {
       <SettingsRow
         label="Show thumbnail rail"
         htmlFor="setting-thumbnail-rail"
-        description="Show nearby photos and videos at the bottom of the viewer."
+        description="Show thumbnails when the viewer has at least three photos or videos."
       >
         <Switch
           id="setting-thumbnail-rail"

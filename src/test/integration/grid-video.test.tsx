@@ -43,6 +43,29 @@ describe("videos in the grid", () => {
     if (index >= 0) images.splice(index, 1);
   });
 
+  it.each([1, 2, 3])(
+    "hides the enabled rail for small video viewing lists (%i items)",
+    async (count) => {
+      const listing = data.listings[data.pictures];
+      if (!listing) throw new Error("Missing fixture listing");
+      const original = listing.images;
+      listing.images = [videoEntry, ...original.filter((item) => item !== videoEntry)].slice(
+        0,
+        count,
+      );
+      onTestFinished(() => {
+        listing.images = original.filter((item) => item !== videoEntry);
+      });
+      useUIStore.getState().setShowThumbnailRail(true);
+      const user = renderApp();
+      await findHeading("Pictures");
+      await user.click(await screen.findByRole("button", { name: /^clip\.mp4/ }));
+      const viewer = await screen.findByRole("dialog", { name: "Viewing clip.mp4" });
+      expect(within(viewer).queryByTestId("thumbnail-rail-dock") !== null).toBe(count >= 3);
+      expect(useUIStore.getState().showThumbnailRail).toBe(true);
+    },
+  );
+
   it("shows a video tile and leaves it out when Show videos is off, in Folders", async () => {
     const user = renderApp();
     await findHeading("Pictures");

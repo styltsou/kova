@@ -71,6 +71,7 @@ const SHORTCUT_GROUPS: readonly ShortcutGroup[] = [
     heading: "Photo & video viewer",
     rows: [
       { label: "Previous / next photo", keys: "← or →" },
+      { label: "Previous / next file", keys: "PgUp or PgDn" },
       { label: "Info panel", keys: "I" },
       { label: "Zoom in", keys: "+" },
       { label: "Zoom out", keys: "−" },
@@ -82,10 +83,8 @@ const SHORTCUT_GROUPS: readonly ShortcutGroup[] = [
     heading: "Video controls",
     rows: [
       { label: "Play / pause", keys: "Space or K" },
-      { label: "Back 10 seconds", keys: "J" },
-      { label: "Forward 10 seconds", keys: "L" },
-      { label: "Back 5 seconds", keys: "Shift ←" },
-      { label: "Forward 5 seconds", keys: "Shift →" },
+      { label: "Back 5 seconds", keys: "← or J" },
+      { label: "Forward 5 seconds", keys: "→ or L" },
       { label: "Volume", keys: "↑ or ↓" },
       { label: "Mute", keys: "M" },
       { label: "Full screen", keys: "F" },

@@ -9,7 +9,6 @@ import {
   Pause,
   Play,
   RotateCcw,
-  RotateCw,
   Volume2,
   VolumeX,
 } from "lucide-react";
@@ -27,8 +26,7 @@ import { createVideoVisibilityPlayback } from "@/features/viewer/video-visibilit
 export const BUFFERING_SPINNER_DELAY_MS = 180;
 export const SEEK_FEEDBACK_MS = 420;
 export const VOLUME_FEEDBACK_MS = 1_400;
-const SMALL_SEEK_SECONDS = 5;
-const SEEK_SECONDS = 10;
+const SEEK_SECONDS = 5;
 const VOLUME_STEP = 0.1;
 /** Volume restored when unmuting a video whose stored volume is 0. */
 const UNMUTE_VOLUME = 0.75;
@@ -47,6 +45,9 @@ interface VideoPlayerProps {
   keysRef?: RefObject<VideoKeyHandler | null>;
   /** The `<video>` element, rendered inside the element that goes fullscreen. */
   children: ReactNode;
+  /** Only the player subtree is visible in fullscreen; otherwise Viewer owns the rail. */
+  rail?: ReactNode;
+  onInteractionChange?: (active: boolean) => void;
 }
 
 function clamp(value: number, min: number, max: number): number {
@@ -73,9 +74,19 @@ const CONTROL_ICON = "size-5 stroke-[1.75]";
  * buffering spinner and brief seek and volume feedback. Playback state lives in the element;
  * volume and mute reach the UI store through the element's `volumechange` (see `VideoView`).
  */
-export function VideoPlayer({ videoRef, controls, keysRef, children }: VideoPlayerProps) {
+export function VideoPlayer({
+  videoRef,
+  controls: chromeVisible,
+  keysRef,
+  children,
+  rail,
+  onInteractionChange,
+}: VideoPlayerProps) {
   const reduceMotion = useReducedMotion();
   const playerRef = useRef<HTMLDivElement>(null);
+  const controlsHovered = useRef(false);
+  const [controlsPressed, setControlsPressed] = useState(false);
+  useEffect(() => () => onInteractionChange?.(false), [onInteractionChange]);
   const waitingTimer = useRef<number | undefined>(undefined);
   const seekTimer = useRef<number | undefined>(undefined);
   const volumeTimer = useRef<number | undefined>(undefined);
@@ -259,10 +270,29 @@ export function VideoPlayer({ videoRef, controls, keysRef, children }: VideoPlay
   }, [videoRef]);
 
   useEffect(() => {
-    const update = () => setFullscreen(document.fullscreenElement === playerRef.current);
+    const update = () => {
+      // Entering fullscreen can move the bar without sending a pointerleave.
+      controlsHovered.current = false;
+      onInteractionChange?.(false);
+      setFullscreen(document.fullscreenElement === playerRef.current);
+    };
     document.addEventListener("fullscreenchange", update);
     return () => document.removeEventListener("fullscreenchange", update);
-  }, []);
+  }, [onInteractionChange]);
+
+  // A stationary pointer can rest on the fullscreen bar, but a held slider is still in use.
+  useEffect(() => {
+    if (!controlsPressed) return;
+    const release = () => setControlsPressed(false);
+    window.addEventListener("pointerup", release);
+    window.addEventListener("pointercancel", release);
+    window.addEventListener("blur", release);
+    return () => {
+      window.removeEventListener("pointerup", release);
+      window.removeEventListener("pointercancel", release);
+      window.removeEventListener("blur", release);
+    };
+  }, [controlsPressed]);
 
   useEffect(
     () => () => {
@@ -319,7 +349,11 @@ export function VideoPlayer({ videoRef, controls, keysRef, children }: VideoPlay
       if (!video) return;
       // From where the last key press is taking it, so quick presses add up.
       seekTo((queuedSeek.current ?? video.currentTime) + seconds);
-      setSeekFeedback({ direction: seconds < 0 ? "back" : "forward", seconds: Math.abs(seconds) });
+      const direction = seconds < 0 ? "back" : "forward";
+      setSeekFeedback((previous) => ({
+        direction,
+        seconds: (previous?.direction === direction ? previous.seconds : 0) + Math.abs(seconds),
+      }));
       window.clearTimeout(seekTimer.current);
       seekTimer.current = window.setTimeout(() => setSeekFeedback(null), SEEK_FEEDBACK_MS);
     },
@@ -379,7 +413,7 @@ export function VideoPlayer({ videoRef, controls, keysRef, children }: VideoPlay
     else void player.requestFullscreen().catch(() => undefined);
   }, []);
 
-  // Viewer keys. Plain arrows, Page keys, Delete, I, Esc and Backspace are not handled here.
+  // Left/Right seek videos; Page keys remain file navigation in the viewer.
   useEffect(() => {
     if (!keysRef) return;
     const handle: VideoKeyHandler = (event) => {
@@ -388,18 +422,16 @@ export function VideoPlayer({ videoRef, controls, keysRef, children }: VideoPlay
         if (!event.repeat) action();
         return true;
       };
-      if (event.shiftKey && (key === "arrowleft" || key === "arrowright")) {
-        seekBy(key === "arrowleft" ? -SMALL_SEEK_SECONDS : SMALL_SEEK_SECONDS);
-        return true;
-      }
       switch (key) {
         case " ":
         case "k":
           return once(togglePlayback);
         case "j":
+        case "arrowleft":
           seekBy(-SEEK_SECONDS);
           return true;
         case "l":
+        case "arrowright":
           seekBy(SEEK_SECONDS);
           return true;
         case "arrowup":
@@ -476,6 +508,8 @@ export function VideoPlayer({ videoRef, controls, keysRef, children }: VideoPlay
   const silent = muted || volume === 0;
   const volumePercent = silent ? 0 : volume * 100;
   const playLabel = ended ? "Replay" : playing ? "Pause" : "Play";
+  const controls = chromeVisible || controlsPressed || (!playing && !fullscreen);
+  const floatingBar = rail && !fullscreen;
   const PlayIcon = ended ? RotateCcw : playing ? Pause : Play;
   const stop = (event: { stopPropagation: () => void }) => event.stopPropagation();
 
@@ -541,12 +575,16 @@ export function VideoPlayer({ videoRef, controls, keysRef, children }: VideoPlay
             key={seekFeedback.direction}
             data-testid="video-seek-feedback"
             aria-hidden="true"
-            initial={{ opacity: 0, scale: 0.93 }}
-            animate={{ opacity: 1, scale: 1, transition: reduceMotion ? { duration: 0.1 } : ENTER }}
+            initial={reduceMotion ? false : { opacity: 0, scale: 0.93 }}
+            animate={{
+              opacity: 1,
+              scale: 1,
+              transition: reduceMotion ? { duration: 0 } : { duration: 0.125, ease: EASE_OUT },
+            }}
             exit={{ opacity: 0, transition: EXIT }}
             className={cn(
               FLOATING_GLASS,
-              "pointer-events-none absolute top-1/2 z-20 flex -translate-y-1/2 flex-col items-center gap-1 rounded-full px-5 py-4 text-foreground",
+              "pointer-events-none absolute top-1/2 z-20 flex -translate-y-1/2 items-center gap-2 rounded-full px-5 py-3 text-foreground",
               seekFeedback.direction === "back" ? "left-[12%]" : "right-[12%]",
             )}
           >
@@ -560,18 +598,52 @@ export function VideoPlayer({ videoRef, controls, keysRef, children }: VideoPlay
         ) : null}
       </AnimatePresence>
 
+      {fullscreen && rail ? (
+        <div
+          data-testid="video-rail-overlay"
+          className="pointer-events-none absolute inset-x-0 bottom-0 z-40"
+        >
+          {rail}
+        </div>
+      ) : null}
       <div
         data-testid="video-controls"
         data-visible={controls}
         inert={!controls}
-        onPointerDown={stop}
+        onPointerDown={(event) => {
+          stop(event);
+          setControlsPressed(true);
+        }}
         onDoubleClick={stop}
+        onPointerEnter={() => {
+          if (fullscreen) return;
+          controlsHovered.current = true;
+          onInteractionChange?.(true);
+        }}
+        onPointerLeave={(event) => {
+          controlsHovered.current = false;
+          if (
+            !event.currentTarget.contains(document.activeElement) ||
+            !document.activeElement?.matches(":focus-visible")
+          )
+            onInteractionChange?.(false);
+        }}
+        onFocusCapture={(event) => {
+          if (!controlsPressed && event.target.matches(":focus-visible"))
+            onInteractionChange?.(true);
+        }}
+        onBlurCapture={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget))
+            onInteractionChange?.(controlsHovered.current);
+        }}
         className={cn(
-          // Keep the dock flush and compact. Its frost matches the photo controls; only the top
-          // catches the light, so a full-width inset rim doesn't frame the picture.
-          DOCKED_GLASS,
-          "absolute inset-x-0 bottom-0 z-30 flex flex-col rounded-t-xl px-3 py-1 text-foreground",
-          "transition-opacity duration-200 ease-out motion-reduce:transition-none",
+          "absolute z-30 flex flex-col px-3 py-1 text-foreground",
+          floatingBar
+            ? [FLOATING_GLASS, "inset-x-3 bottom-2 mx-auto max-w-3xl rounded-xl"]
+            : [DOCKED_GLASS, "inset-x-0 bottom-0 rounded-t-xl"],
+          // On narrower screens the rail's 24 px reveal area can reach the time and volume.
+          fullscreen && rail && "max-[80rem]:pb-6",
+          "transition-opacity duration-[125ms] ease-[var(--ease-out)] motion-reduce:transition-none",
           controls ? "opacity-100" : "pointer-events-none opacity-0",
         )}
       >
@@ -632,22 +704,6 @@ export function VideoPlayer({ videoRef, controls, keysRef, children }: VideoPlay
 
         <div className="flex min-w-0 items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-0.5">
-            <Tip label="Back 10 seconds" shortcut="J" side="top">
-              <button
-                type="button"
-                aria-label="Back 10 seconds"
-                className={BUTTON}
-                onClick={() => seekBy(-SEEK_SECONDS)}
-              >
-                <span
-                  aria-hidden="true"
-                  className="relative flex size-5 items-center justify-center"
-                >
-                  <RotateCcw className={cn(CONTROL_ICON, "absolute inset-0")} />
-                  <span className="pt-0.5 text-[7px] leading-none font-semibold">10</span>
-                </span>
-              </button>
-            </Tip>
             <Tip label={playLabel} shortcut="K" side="top">
               <button
                 type="button"
@@ -668,22 +724,6 @@ export function VideoPlayer({ videoRef, controls, keysRef, children }: VideoPlay
                   )}
                   aria-hidden="true"
                 />
-              </button>
-            </Tip>
-            <Tip label="Forward 10 seconds" shortcut="L" side="top">
-              <button
-                type="button"
-                aria-label="Forward 10 seconds"
-                className={BUTTON}
-                onClick={() => seekBy(SEEK_SECONDS)}
-              >
-                <span
-                  aria-hidden="true"
-                  className="relative flex size-5 items-center justify-center"
-                >
-                  <RotateCw className={cn(CONTROL_ICON, "absolute inset-0")} />
-                  <span className="pt-0.5 text-[7px] leading-none font-semibold">10</span>
-                </span>
               </button>
             </Tip>
 

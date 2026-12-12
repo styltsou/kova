@@ -1,6 +1,6 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { useUIStore } from "@/stores/ui-store";
 import { data } from "@/test/app-data";
@@ -17,6 +17,26 @@ vi.mock("@/lib/tauri/dialog", () => ({
 }));
 
 describe("viewer", () => {
+  it.each([1, 2, 3])(
+    "shows the enabled rail only with at least three items (%i photos)",
+    async (count) => {
+      const listing = data.listings[data.pictures];
+      if (!listing) throw new Error("Missing fixture listing");
+      const original = listing.images;
+      listing.images = [original[1], original[0], original[2]].slice(0, count);
+      onTestFinished(() => {
+        listing.images = original;
+      });
+      useUIStore.getState().setShowThumbnailRail(true);
+      const { viewer } = await openFirstPhoto();
+      const dock = within(viewer).queryByTestId("thumbnail-rail-dock");
+      expect(dock !== null).toBe(count >= 3);
+      const media = within(viewer).getByTestId("viewer-media-area");
+      if (count < 3) expect(media).not.toHaveClass("top-10");
+      else expect(media).toHaveClass("top-10");
+      expect(useUIStore.getState().showThumbnailRail).toBe(true);
+    },
+  );
   it("tucks the rail above fit, reveals on hover or focus, and restores it at fit", async () => {
     useUIStore.getState().setShowThumbnailRail(true);
     const { user, viewer } = await openFirstPhoto();

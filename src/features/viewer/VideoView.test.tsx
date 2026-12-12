@@ -147,7 +147,7 @@ describe("video viewer", () => {
     expect(useUIStore.getState().videoMuted).toBe(true);
   });
 
-  it("seeks 5 seconds with Shift+arrows and steps with plain arrows", async () => {
+  it("seeks 5 seconds with arrows and browses files only with Page keys", async () => {
     const user = userEvent.setup();
     const openViewer = vi.spyOn(useUIStore.getState(), "openViewer");
     useUIStore.setState({ openViewer });
@@ -155,14 +155,81 @@ describe("video viewer", () => {
     const element = video();
     Object.defineProperty(element, "duration", { value: 60, configurable: true });
     element.currentTime = 20;
-    await user.keyboard("{Shift>}{ArrowRight}{/Shift}");
+    await user.keyboard("{ArrowRight}");
     expect(element.currentTime).toBe(25);
-    await user.keyboard("{Shift>}{ArrowLeft}{ArrowLeft}{/Shift}");
+    await user.keyboard("{ArrowLeft}{ArrowLeft}");
     expect(element.currentTime).toBe(15);
     expect(openViewer).not.toHaveBeenCalled();
 
-    await user.keyboard("{ArrowRight}");
+    await user.keyboard("{PageDown}");
     expect(openViewer).toHaveBeenCalledWith("/clips/c.mp4");
+    await user.keyboard("{PageUp}");
+    expect(openViewer).toHaveBeenCalledWith("/clips/a.jpg");
+  });
+
+  it("keeps the same open rail across photos and videos while playback controls hide", () => {
+    vi.useFakeTimers();
+    useUIStore.getState().setShowThumbnailRail(true);
+    const view = renderViewer("/clips/a.jpg");
+    const dock = screen.getByTestId("thumbnail-rail-dock");
+    view.open("/clips/b.mp4");
+    fireEvent.play(video());
+    const player = screen.getByTestId("video-player");
+    expect(screen.getByTestId("thumbnail-rail-dock")).toBe(dock);
+    expect(player).not.toContainElement(dock);
+    expect(screen.getByTestId("viewer-media-area")).toHaveClass("top-10");
+    act(() => vi.advanceTimersByTime(2100));
+    expect(screen.getByTestId("video-controls")).toHaveAttribute("data-visible", "false");
+    const next = screen.getByRole("button", { name: "Next file" });
+    expect(next).toHaveClass("opacity-0");
+    fireEvent.pointerMove(video());
+    expect(next).toHaveClass("opacity-100");
+    expect(dock).toHaveAttribute("data-state", "open");
+    fireEvent.pause(video());
+    act(() => vi.advanceTimersByTime(2100));
+    expect(screen.getByTestId("video-controls")).toHaveAttribute("data-visible", "true");
+    view.open("/clips/c.mp4");
+    expect(screen.getByTestId("thumbnail-rail-dock")).toBe(dock);
+    view.open("/clips/a.jpg");
+    expect(screen.getByTestId("thumbnail-rail-dock")).toBe(dock);
+    expect(dock).toHaveAttribute("data-state", "open");
+  });
+
+  it("hides fullscreen controls under a resting pointer but not during a drag", () => {
+    vi.useFakeTimers();
+    useUIStore.getState().setShowThumbnailRail(true);
+    renderViewer("/clips/b.mp4");
+    const bar = screen.getByTestId("video-controls");
+    fireEvent.pointerEnter(bar);
+    const player = screen.getByTestId("video-player");
+    Object.defineProperty(document, "fullscreenElement", { configurable: true, value: player });
+    try {
+      fireEvent(document, new Event("fullscreenchange"));
+      fireEvent.pointerEnter(bar);
+      act(() => vi.advanceTimersByTime(2100));
+      expect(bar).toHaveAttribute("data-visible", "false");
+
+      fireEvent.pointerMove(video());
+      expect(bar).toHaveAttribute("data-visible", "true");
+      const progress = screen.getByRole("slider", { name: "Video progress" });
+      fireEvent.pointerDown(progress, { button: 0 });
+      act(() => vi.advanceTimersByTime(2100));
+      expect(bar).toHaveAttribute("data-visible", "true");
+      fireEvent.pointerUp(progress);
+      expect(bar).toHaveAttribute("data-visible", "false");
+
+      fireEvent.pointerMove(video());
+      const reveal = screen.getByRole("button", { name: "Show thumbnail rail" });
+      fireEvent.pointerEnter(reveal, { pointerType: "mouse", buttons: 0 });
+      expect(reveal).toHaveAttribute("aria-expanded", "true");
+      expect(bar).toHaveAttribute("data-visible", "false");
+      fireEvent.pointerLeave(reveal);
+      act(() => vi.advanceTimersByTime(151));
+      expect(reveal).toHaveAttribute("aria-expanded", "false");
+      expect(bar).toHaveAttribute("data-visible", "true");
+    } finally {
+      Reflect.deleteProperty(document, "fullscreenElement");
+    }
   });
 
   it("ignores zoom keys and double-click on a video", async () => {
