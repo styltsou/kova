@@ -22,6 +22,7 @@ export function ThumbnailRail({
   onSelect,
   zoomed = false,
   overlay = false,
+  infoOpen = false,
   onInteractionChange,
 }: {
   images: FileEntry[];
@@ -29,6 +30,7 @@ export function ThumbnailRail({
   onSelect: (path: string) => void;
   zoomed?: boolean;
   overlay?: boolean;
+  infoOpen?: boolean;
   onInteractionChange?: (active: boolean) => void;
 }) {
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -163,6 +165,7 @@ export function ThumbnailRail({
       className={cn(
         "viewer-rail pointer-events-none relative z-20 h-[84px] shrink-0",
         overlay && "overflow-hidden",
+        infoOpen && "mr-[min(20.75rem,100%)]",
       )}
       onPointerEnter={(event) => {
         if (event.buttons === 0 && event.pointerType !== "touch") reveal();

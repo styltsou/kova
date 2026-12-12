@@ -523,7 +523,8 @@ is not verified to cover native pinch on those platforms.
   scrolling and automatic movement to the current item are smooth unless reduced motion is set;
   horizontal trackpad scrolling follows the gesture. Both ends have the same inset. A 40 px inset
   above the photo or video balances the space taken by the rail; the floating controls keep their normal
-  positions.
+  positions. When the info panel is open, it extends to the bottom of the viewer and the rail
+  occupies the space to its left.
 - `I` toggles the info panel (file facts, and camera/lens/exposure when the file has EXIF).
 - **Background** (Settings → Viewer background, added 2026-12-08): **Plain** (default) is the app
   canvas. **Blurred photo** fills the space around the photo or video with the grid's cached

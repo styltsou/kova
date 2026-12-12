@@ -17,6 +17,20 @@ vi.mock("@/lib/tauri/dialog", () => ({
 }));
 
 describe("viewer", () => {
+  it("keeps the info panel full height and moves the rail aside", async () => {
+    useUIStore.getState().setShowThumbnailRail(true);
+    const { user, viewer } = await openFirstPhoto();
+    const panel = within(viewer).getByLabelText("Image info", { selector: "aside" });
+    const dock = within(viewer).getByTestId("thumbnail-rail-dock");
+    expect(panel.parentElement).toBe(viewer);
+    expect(panel).toHaveClass("bottom-3");
+    expect(dock).not.toHaveClass("mr-[min(20.75rem,100%)]");
+    await user.keyboard("i");
+    expect(panel).not.toHaveAttribute("inert");
+    expect(dock).toHaveClass("mr-[min(20.75rem,100%)]");
+    await user.keyboard("i");
+    expect(dock).not.toHaveClass("mr-[min(20.75rem,100%)]");
+  });
   it.each([1, 2, 3])(
     "shows the enabled rail only with at least three items (%i photos)",
     async (count) => {

@@ -821,23 +821,24 @@ export function Viewer({ path, images, metadata, toolsSlot, backToGridRef }: Vie
           </NavButton>
         ) : null}
 
-        <InfoPanel
-          onBackToGrid={backToGrid}
-          open={infoOpen && entry !== undefined}
-          entry={entry}
-          meta={meta}
-          details={details}
-          copied={copied}
-          onCopyPath={() => void copyPath()}
-          copyIcon={<Copy className="size-3.5" aria-hidden="true" />}
-        />
       </div>
+      <InfoPanel
+        onBackToGrid={backToGrid}
+        open={infoOpen && entry !== undefined}
+        entry={entry}
+        meta={meta}
+        details={details}
+        copied={copied}
+        onCopyPath={() => void copyPath()}
+        copyIcon={<Copy className="size-3.5" aria-hidden="true" />}
+      />
       {railVisible ? (
         <ThumbnailRail
           images={images}
           index={index}
           onSelect={openViewer}
           zoomed={!isVideo && zoomed && current.scale > fit * 1.005}
+          infoOpen={infoOpen}
         />
       ) : null}
       {editing && entry ? (
