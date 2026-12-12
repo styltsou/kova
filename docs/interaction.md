@@ -524,7 +524,9 @@ is not verified to cover native pinch on those platforms.
   horizontal trackpad scrolling follows the gesture. Both ends have the same inset. A 40 px inset
   above the photo or video balances the space taken by the rail; the floating controls keep their normal
   positions. When the info panel is open, it extends to the bottom of the viewer and the rail
-  occupies the space to its left.
+  occupies the space to its left. The rail and video controls move aside and back with the panel, in the panel's
+  200 ms on the same ease-out curve, staying centred in the space left (changed 2026-12-12; it
+  used to jump).
 - `I` toggles the info panel (file facts, and camera/lens/exposure when the file has EXIF).
 - **Colors** in the info panel (approved 2026-12-12): the last row shows the photo's palette as up
   to six **circles** of one size (36 px, 6 px apart; changed from equal-width bars the same day),
@@ -586,7 +588,7 @@ is not verified to cover native pinch on those platforms.
   new stream is put back to the stored one. The webview's built-in controls are off; Kova's own
   **player bar** (ported from mnemee) shows and hides with the glass controls during playback
   and stays visible when paused outside fullscreen. With a visible rail in the window, the bar
-  floats centred over the video, 8 px above its bottom edge, up to 48 rem wide, with rounded
+  floats centred over the video at its bottom edge, 8 px above the rail, up to 48 rem wide, with rounded
   corners and the rail's `FLOATING_GLASS` finish. Without a rail or in fullscreen it docks flush
   to the bottom edge at full width, with rounded top corners. This docked variant (`DOCKED_GLASS`)
   keeps the same frost with a faint top highlight instead of an enclosing rim. The bar is 56 px tall at the

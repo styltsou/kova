@@ -41,6 +41,7 @@ interface VideoPlayerProps {
   videoRef: RefObject<HTMLVideoElement | null>;
   /** The viewer's chrome state: the bar shows and hides with the toolbar. */
   controls: boolean;
+  infoOpen?: boolean;
   /** The viewer fills this with the player's key handler. */
   keysRef?: RefObject<VideoKeyHandler | null>;
   /** The `<video>` element, rendered inside the element that goes fullscreen. */
@@ -77,6 +78,7 @@ const CONTROL_ICON = "size-5 stroke-[1.75]";
 export function VideoPlayer({
   videoRef,
   controls: chromeVisible,
+  infoOpen = false,
   keysRef,
   children,
   rail,
@@ -607,216 +609,224 @@ export function VideoPlayer({
         </div>
       ) : null}
       <div
-        data-testid="video-controls"
-        data-visible={controls}
-        inert={!controls}
-        onPointerDown={(event) => {
-          stop(event);
-          setControlsPressed(true);
-        }}
-        onDoubleClick={stop}
-        onPointerEnter={() => {
-          if (fullscreen) return;
-          controlsHovered.current = true;
-          onInteractionChange?.(true);
-        }}
-        onPointerLeave={(event) => {
-          controlsHovered.current = false;
-          if (
-            !event.currentTarget.contains(document.activeElement) ||
-            !document.activeElement?.matches(":focus-visible")
-          )
-            onInteractionChange?.(false);
-        }}
-        onFocusCapture={(event) => {
-          if (!controlsPressed && event.target.matches(":focus-visible"))
-            onInteractionChange?.(true);
-        }}
-        onBlurCapture={(event) => {
-          if (!event.currentTarget.contains(event.relatedTarget))
-            onInteractionChange?.(controlsHovered.current);
-        }}
+        data-testid="video-controls-area"
         className={cn(
-          "absolute z-30 flex flex-col px-3 py-1 text-foreground",
-          floatingBar
-            ? [FLOATING_GLASS, "inset-x-3 bottom-2 mx-auto max-w-3xl rounded-xl"]
-            : [DOCKED_GLASS, "inset-x-0 bottom-0 rounded-t-xl"],
-          // On narrower screens the rail's 24 px reveal area can reach the time and volume.
-          fullscreen && rail && "max-[80rem]:pb-6",
-          "transition-opacity duration-[125ms] ease-[var(--ease-out)] motion-reduce:transition-none",
-          controls ? "opacity-100" : "pointer-events-none opacity-0",
+          "pointer-events-none absolute inset-0 transition-[margin-right] duration-200 ease-[var(--ease-out)] motion-reduce:transition-none",
+          !fullscreen && infoOpen && "mr-[min(20.75rem,100%)]",
         )}
       >
-        <div className="group/progress relative flex h-4 min-w-0 items-center">
-          {hover ? (
-            <div
-              aria-hidden="true"
-              data-testid="video-hover-time"
-              className={cn(
-                GLASS,
-                "pointer-events-none absolute bottom-full z-40 mb-2 -translate-x-1/2 rounded-md px-2 py-1 text-xs font-medium tabular-nums",
-              )}
-              style={{ left: `${clamp(hover.percent, 0, 100)}%` }}
-            >
-              {formatTime(hover.seconds)}
-            </div>
-          ) : null}
-          <div className="pointer-events-none absolute inset-x-0 h-0.75 overflow-hidden rounded-full bg-foreground/15 transition-[height] duration-150 ease-out group-focus-within/progress:h-1.25 group-hover/progress:h-1.25 motion-reduce:transition-none">
-            <span
-              data-testid="video-buffered"
-              className="absolute inset-y-0 left-0 bg-foreground/25"
-              style={{ width: `${clamp(bufferedPercent, 0, 100)}%` }}
-            />
-            <span
-              className="absolute inset-y-0 left-0 bg-foreground"
-              style={{ width: `${clamp(progress, 0, 100)}%` }}
-            />
-          </div>
-          <span
-            className="pointer-events-none absolute size-2.5 -translate-x-1/2 rounded-full bg-foreground opacity-0 shadow transition-opacity duration-150 ease-out group-focus-within/progress:opacity-100 group-hover/progress:opacity-100"
-            style={{ left: `${clamp(progress, 0, 100)}%` }}
-          />
-          <input
-            type="range"
-            min={0}
-            max={Math.max(duration, 0.01)}
-            step="any"
-            value={Math.min(currentTime, duration || 0.01)}
-            disabled={duration <= 0}
-            onChange={handleScrub}
-            onPointerDown={(event) => {
-              if (event.button === 0) startScrub();
-            }}
-            onPointerMove={(event) => {
-              if (!hoverAllowed() || event.pointerType === "touch" || duration <= 0) return;
-              const bounds = event.currentTarget.getBoundingClientRect();
-              const percent = clamp(((event.clientX - bounds.left) / bounds.width) * 100, 0, 100);
-              setHover({ seconds: (percent / 100) * duration, percent });
-            }}
-            onPointerLeave={() => setHover(null)}
-            onPointerUp={(event) => event.currentTarget.blur()}
-            onKeyDown={(event) => event.currentTarget.blur()}
-            className="absolute inset-0 m-0 size-full cursor-pointer opacity-0"
-            aria-label="Video progress"
-            aria-valuetext={`${formatTime(currentTime)} of ${formatTime(duration)}`}
-          />
-        </div>
-
-        <div className="flex min-w-0 items-center justify-between gap-2">
-          <div className="flex min-w-0 items-center gap-0.5">
-            <Tip label={playLabel} shortcut="K" side="top">
-              <button
-                type="button"
-                aria-label={`${playLabel} video`}
-                data-testid="video-toggle"
+        <div
+          data-testid="video-controls"
+          data-visible={controls}
+          inert={!controls}
+          onPointerDown={(event) => {
+            stop(event);
+            setControlsPressed(true);
+          }}
+          onDoubleClick={stop}
+          onPointerEnter={() => {
+            if (fullscreen) return;
+            controlsHovered.current = true;
+            onInteractionChange?.(true);
+          }}
+          onPointerLeave={(event) => {
+            controlsHovered.current = false;
+            if (
+              !event.currentTarget.contains(document.activeElement) ||
+              !document.activeElement?.matches(":focus-visible")
+            )
+              onInteractionChange?.(false);
+          }}
+          onFocusCapture={(event) => {
+            if (!controlsPressed && event.target.matches(":focus-visible"))
+              onInteractionChange?.(true);
+          }}
+          onBlurCapture={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget))
+              onInteractionChange?.(controlsHovered.current);
+          }}
+          className={cn(
+            "absolute z-30 flex flex-col px-3 py-1 text-foreground",
+            floatingBar
+              ? [FLOATING_GLASS, "inset-x-3 bottom-0 mx-auto max-w-3xl rounded-xl"]
+              : [DOCKED_GLASS, "inset-x-0 bottom-0 rounded-t-xl"],
+            // On narrower screens the rail's 24 px reveal area can reach the time and volume.
+            fullscreen && rail && "max-[80rem]:pb-6",
+            "transition-opacity duration-[125ms] ease-[var(--ease-out)] motion-reduce:transition-none",
+            controls ? "pointer-events-auto opacity-100" : "pointer-events-none opacity-0",
+          )}
+        >
+          <div className="group/progress relative flex h-4 min-w-0 items-center">
+            {hover ? (
+              <div
+                aria-hidden="true"
+                data-testid="video-hover-time"
                 className={cn(
-                  BUTTON,
-                  "bg-foreground/10 text-foreground hover:bg-foreground/15 active:bg-foreground/20",
+                  GLASS,
+                  "pointer-events-none absolute bottom-full z-40 mb-2 -translate-x-1/2 rounded-md px-2 py-1 text-xs font-medium tabular-nums",
                 )}
-                onClick={togglePlayback}
+                style={{ left: `${clamp(hover.percent, 0, 100)}%` }}
               >
-                <PlayIcon
-                  className={cn(
-                    // Filled transport glyphs need less area than the outlined controls to
-                    // carry the same visual weight. A stroke also makes Pause's bars too heavy.
-                    ended ? CONTROL_ICON : "size-4 fill-current stroke-0",
-                    !playing && !ended && "ml-0.5",
-                  )}
-                  aria-hidden="true"
-                />
-              </button>
-            </Tip>
-
-            <div
-              className="group/volume ml-1 flex items-center rounded-full transition-colors duration-150 ease-out focus-within:bg-foreground/10 hover:bg-foreground/10 motion-reduce:transition-none"
-              onPointerEnter={(event) => {
-                if (hoverAllowed() && event.pointerType !== "touch") setVolumeOpen(true);
+                {formatTime(hover.seconds)}
+              </div>
+            ) : null}
+            <div className="pointer-events-none absolute inset-x-0 h-0.75 overflow-hidden rounded-full bg-foreground/15 transition-[height] duration-150 ease-out group-focus-within/progress:h-1.25 group-hover/progress:h-1.25 motion-reduce:transition-none">
+              <span
+                data-testid="video-buffered"
+                className="absolute inset-y-0 left-0 bg-foreground/25"
+                style={{ width: `${clamp(bufferedPercent, 0, 100)}%` }}
+              />
+              <span
+                className="absolute inset-y-0 left-0 bg-foreground"
+                style={{ width: `${clamp(progress, 0, 100)}%` }}
+              />
+            </div>
+            <span
+              className="pointer-events-none absolute size-2.5 -translate-x-1/2 rounded-full bg-foreground opacity-0 shadow transition-opacity duration-150 ease-out group-focus-within/progress:opacity-100 group-hover/progress:opacity-100"
+              style={{ left: `${clamp(progress, 0, 100)}%` }}
+            />
+            <input
+              type="range"
+              min={0}
+              max={Math.max(duration, 0.01)}
+              step="any"
+              value={Math.min(currentTime, duration || 0.01)}
+              disabled={duration <= 0}
+              onChange={handleScrub}
+              onPointerDown={(event) => {
+                if (event.button === 0) startScrub();
               }}
               onPointerMove={(event) => {
-                if (hoverAllowed() && event.pointerType !== "touch") setVolumeOpen(true);
+                if (!hoverAllowed() || event.pointerType === "touch" || duration <= 0) return;
+                const bounds = event.currentTarget.getBoundingClientRect();
+                const percent = clamp(((event.clientX - bounds.left) / bounds.width) * 100, 0, 100);
+                setHover({ seconds: (percent / 100) * duration, percent });
               }}
-              onPointerLeave={() => {
-                if (volumeTimer.current === undefined) setVolumeOpen(false);
-              }}
-            >
-              <Tip label={silent ? "Unmute" : "Mute"} shortcut="M" side="top">
+              onPointerLeave={() => setHover(null)}
+              onPointerUp={(event) => event.currentTarget.blur()}
+              onKeyDown={(event) => event.currentTarget.blur()}
+              className="absolute inset-0 m-0 size-full cursor-pointer opacity-0"
+              aria-label="Video progress"
+              aria-valuetext={`${formatTime(currentTime)} of ${formatTime(duration)}`}
+            />
+          </div>
+
+          <div className="flex min-w-0 items-center justify-between gap-2">
+            <div className="flex min-w-0 items-center gap-0.5">
+              <Tip label={playLabel} shortcut="K" side="top">
                 <button
                   type="button"
-                  aria-label={silent ? "Unmute video" : "Mute video"}
-                  className={cn(BUTTON, "hover:bg-transparent")}
-                  onClick={(event) => {
-                    toggleMuted();
-                    event.currentTarget.blur();
-                  }}
-                >
-                  {silent ? (
-                    <VolumeX className={CONTROL_ICON} aria-hidden="true" />
-                  ) : (
-                    <Volume2 className={CONTROL_ICON} aria-hidden="true" />
+                  aria-label={`${playLabel} video`}
+                  data-testid="video-toggle"
+                  className={cn(
+                    BUTTON,
+                    "bg-foreground/10 text-foreground hover:bg-foreground/15 active:bg-foreground/20",
                   )}
+                  onClick={togglePlayback}
+                >
+                  <PlayIcon
+                    className={cn(
+                      // Filled transport glyphs need less area than the outlined controls to
+                      // carry the same visual weight. A stroke also makes Pause's bars too heavy.
+                      ended ? CONTROL_ICON : "size-4 fill-current stroke-0",
+                      !playing && !ended && "ml-0.5",
+                    )}
+                    aria-hidden="true"
+                  />
                 </button>
               </Tip>
+
               <div
-                data-testid="video-volume-slider"
-                data-open={volumeOpen}
-                className={cn(
-                  "relative h-8 overflow-hidden transition-[width,opacity] duration-150 ease-out group-focus-within/volume:w-20 group-focus-within/volume:opacity-100 motion-reduce:transition-none",
-                  volumeOpen ? "w-20 opacity-100" : "w-0 opacity-0",
-                )}
+                className="group/volume ml-1 flex items-center rounded-full transition-colors duration-150 ease-out focus-within:bg-foreground/10 hover:bg-foreground/10 motion-reduce:transition-none"
+                onPointerEnter={(event) => {
+                  if (hoverAllowed() && event.pointerType !== "touch") setVolumeOpen(true);
+                }}
+                onPointerMove={(event) => {
+                  if (hoverAllowed() && event.pointerType !== "touch") setVolumeOpen(true);
+                }}
+                onPointerLeave={() => {
+                  if (volumeTimer.current === undefined) setVolumeOpen(false);
+                }}
               >
-                <div className="pointer-events-none absolute top-1/2 right-2 left-1 h-1.5 -translate-y-1/2 overflow-hidden rounded-full bg-foreground/15">
-                  <span
-                    className="absolute inset-y-0 left-0 rounded-full bg-foreground"
-                    style={{ width: `${volumePercent}%` }}
+                <Tip label={silent ? "Unmute" : "Mute"} shortcut="M" side="top">
+                  <button
+                    type="button"
+                    aria-label={silent ? "Unmute video" : "Mute video"}
+                    className={cn(BUTTON, "hover:bg-transparent")}
+                    onClick={(event) => {
+                      toggleMuted();
+                      event.currentTarget.blur();
+                    }}
+                  >
+                    {silent ? (
+                      <VolumeX className={CONTROL_ICON} aria-hidden="true" />
+                    ) : (
+                      <Volume2 className={CONTROL_ICON} aria-hidden="true" />
+                    )}
+                  </button>
+                </Tip>
+                <div
+                  data-testid="video-volume-slider"
+                  data-open={volumeOpen}
+                  className={cn(
+                    "relative h-8 overflow-hidden transition-[width,opacity] duration-150 ease-out group-focus-within/volume:w-20 group-focus-within/volume:opacity-100 motion-reduce:transition-none",
+                    volumeOpen ? "w-20 opacity-100" : "w-0 opacity-0",
+                  )}
+                >
+                  <div className="pointer-events-none absolute top-1/2 right-2 left-1 h-1.5 -translate-y-1/2 overflow-hidden rounded-full bg-foreground/15">
+                    <span
+                      className="absolute inset-y-0 left-0 rounded-full bg-foreground"
+                      style={{ width: `${volumePercent}%` }}
+                    />
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={1}
+                    step={0.05}
+                    value={silent ? 0 : volume}
+                    onChange={handleVolumeInput}
+                    onPointerUp={(event) => event.currentTarget.blur()}
+                    onKeyDown={(event) => event.currentTarget.blur()}
+                    className="absolute top-0 left-1 m-0 h-full w-[calc(100%_-_0.75rem)] cursor-pointer opacity-0"
+                    aria-label="Video volume"
+                    aria-valuetext={`${Math.round(volumePercent)}%`}
                   />
                 </div>
-                <input
-                  type="range"
-                  min={0}
-                  max={1}
-                  step={0.05}
-                  value={silent ? 0 : volume}
-                  onChange={handleVolumeInput}
-                  onPointerUp={(event) => event.currentTarget.blur()}
-                  onKeyDown={(event) => event.currentTarget.blur()}
-                  className="absolute top-0 left-1 m-0 h-full w-[calc(100%_-_0.75rem)] cursor-pointer opacity-0"
-                  aria-label="Video volume"
-                  aria-valuetext={`${Math.round(volumePercent)}%`}
-                />
               </div>
+
+              <Tip label={showRemaining ? "Show elapsed" : "Show remaining"} side="top">
+                <button
+                  type="button"
+                  data-testid="video-time"
+                  disabled={duration <= 0}
+                  aria-label={showRemaining ? "Show elapsed time" : "Show remaining time"}
+                  onClick={() => setShowRemaining((value) => !value)}
+                  className="inline-flex h-8 shrink-0 cursor-pointer items-center rounded-full px-2 text-xs font-medium text-foreground/80 tabular-nums outline-none transition-colors duration-150 ease-out hover:bg-foreground/10 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default disabled:hover:bg-transparent motion-reduce:transition-none"
+                >
+                  {showRemaining
+                    ? `-${formatTime(Math.max(0, duration - currentTime))}`
+                    : formatTime(currentTime)}
+                  {` / ${formatTime(duration)}`}
+                </button>
+              </Tip>
             </div>
 
-            <Tip label={showRemaining ? "Show elapsed" : "Show remaining"} side="top">
+            <Tip label={fullscreen ? "Exit full screen" : "Full screen"} shortcut="F" side="top">
               <button
                 type="button"
-                data-testid="video-time"
-                disabled={duration <= 0}
-                aria-label={showRemaining ? "Show elapsed time" : "Show remaining time"}
-                onClick={() => setShowRemaining((value) => !value)}
-                className="inline-flex h-8 shrink-0 cursor-pointer items-center rounded-full px-2 text-xs font-medium text-foreground/80 tabular-nums outline-none transition-colors duration-150 ease-out hover:bg-foreground/10 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default disabled:hover:bg-transparent motion-reduce:transition-none"
+                aria-label={fullscreen ? "Exit full screen" : "Full screen"}
+                className={BUTTON}
+                onClick={toggleFullscreen}
               >
-                {showRemaining
-                  ? `-${formatTime(Math.max(0, duration - currentTime))}`
-                  : formatTime(currentTime)}
-                {` / ${formatTime(duration)}`}
+                {fullscreen ? (
+                  <Minimize className={cn(CONTROL_ICON, "size-4.5")} aria-hidden="true" />
+                ) : (
+                  <Maximize className={cn(CONTROL_ICON, "size-4.5")} aria-hidden="true" />
+                )}
               </button>
             </Tip>
           </div>
-
-          <Tip label={fullscreen ? "Exit full screen" : "Full screen"} shortcut="F" side="top">
-            <button
-              type="button"
-              aria-label={fullscreen ? "Exit full screen" : "Full screen"}
-              className={BUTTON}
-              onClick={toggleFullscreen}
-            >
-              {fullscreen ? (
-                <Minimize className={cn(CONTROL_ICON, "size-4.5")} aria-hidden="true" />
-              ) : (
-                <Maximize className={cn(CONTROL_ICON, "size-4.5")} aria-hidden="true" />
-              )}
-            </button>
-          </Tip>
         </div>
       </div>
     </div>

@@ -40,6 +40,7 @@ interface VideoViewProps {
   placeholderSrc: string;
   /** Whether the viewer chrome is visible: the player bar shows and hides with the toolbar. */
   controls: boolean;
+  infoOpen?: boolean;
   videoRef: RefObject<HTMLVideoElement | null>;
   /** The player puts its key handler here for the viewer's keyboard handling. */
   keysRef?: RefObject<VideoKeyHandler | null>;
@@ -56,6 +57,7 @@ export function VideoView({
   codec,
   placeholderSrc,
   controls,
+  infoOpen,
   videoRef,
   keysRef,
   rail,
@@ -153,6 +155,7 @@ export function VideoView({
         <VideoPlayer
           videoRef={videoRef}
           controls={controls}
+          infoOpen={infoOpen}
           keysRef={keysRef}
           rail={rail}
           onInteractionChange={onInteractionChange}

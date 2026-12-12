@@ -621,6 +621,7 @@ export function Viewer({ path, images, metadata, toolsSlot, backToGridRef }: Vie
               codec={meta?.codec}
               placeholderSrc={placeholderSrc ?? ""}
               controls={controlsVisible && !railActive}
+              infoOpen={infoOpen}
               videoRef={videoRef}
               keysRef={videoKeys}
               onInteractionChange={setPlayerActive}
@@ -820,7 +821,6 @@ export function Viewer({ path, images, metadata, toolsSlot, backToGridRef }: Vie
             {isVideo ? <SkipForward /> : <ChevronRight />}
           </NavButton>
         ) : null}
-
       </div>
       <InfoPanel
         onBackToGrid={backToGrid}

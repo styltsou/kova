@@ -18,9 +18,15 @@ const pause = vi.fn();
 function setup(controls = true, rail?: ReactNode) {
   const videoRef = { current: null as HTMLVideoElement | null };
   const keysRef = { current: null as VideoKeyHandler | null };
-  const tree = (visible: boolean) => (
+  const tree = (visible: boolean, infoOpen = false) => (
     <TooltipProvider>
-      <VideoPlayer videoRef={videoRef} controls={visible} keysRef={keysRef} rail={rail}>
+      <VideoPlayer
+        videoRef={videoRef}
+        controls={visible}
+        infoOpen={infoOpen}
+        keysRef={keysRef}
+        rail={rail}
+      >
         <video ref={videoRef} aria-label="clip" />
       </VideoPlayer>
     </TooltipProvider>
@@ -46,6 +52,7 @@ function setup(controls = true, rail?: ReactNode) {
     element,
     press,
     rerenderWith: (visible: boolean) => view.rerender(tree(visible)),
+    setInfoOpen: (open: boolean) => view.rerender(tree(controls, open)),
   };
 }
 
@@ -62,10 +69,31 @@ afterEach(() => {
 });
 
 describe("VideoPlayer", () => {
+  it("moves controls with the info panel in the window, but not in fullscreen", () => {
+    const { setInfoOpen } = setup(true, <span>Rail</span>);
+    const area = screen.getByTestId("video-controls-area");
+    expect(area).not.toHaveClass("mr-[min(20.75rem,100%)]");
+    setInfoOpen(true);
+    expect(area).toHaveClass("mr-[min(20.75rem,100%)]", "duration-200");
+    Object.defineProperty(document, "fullscreenElement", {
+      configurable: true,
+      value: screen.getByTestId("video-player"),
+    });
+    try {
+      fireEvent(document, new Event("fullscreenchange"));
+      expect(area).not.toHaveClass("mr-[min(20.75rem,100%)]");
+    } finally {
+      Reflect.deleteProperty(document, "fullscreenElement");
+    }
+    fireEvent(document, new Event("fullscreenchange"));
+    expect(area).toHaveClass("mr-[min(20.75rem,100%)]");
+    setInfoOpen(false);
+    expect(area).not.toHaveClass("mr-[min(20.75rem,100%)]");
+  });
   it("floats controls over windowed video and keeps the fullscreen rail at the bottom", () => {
     const { rerenderWith } = setup(true, <span>Rail</span>);
     const bar = screen.getByTestId("video-controls");
-    expect(bar).toHaveClass("max-w-3xl", "rounded-xl");
+    expect(bar).toHaveClass("bottom-0", "max-w-3xl", "rounded-xl");
     expect(screen.queryByText("Rail")).not.toBeInTheDocument();
     const player = screen.getByTestId("video-player");
     Object.defineProperty(document, "fullscreenElement", { configurable: true, value: player });

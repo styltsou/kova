@@ -165,6 +165,9 @@ export function ThumbnailRail({
       className={cn(
         "viewer-rail pointer-events-none relative z-20 h-[84px] shrink-0",
         overlay && "overflow-hidden",
+        // Makes room for the info card, moving with it: the card slides in 200 ms on the same
+        // curve, and the rail stays centred in the space it leaves.
+        "transition-[margin-right] duration-200 ease-[var(--ease-out)] motion-reduce:transition-none",
         infoOpen && "mr-[min(20.75rem,100%)]",
       )}
       onPointerEnter={(event) => {

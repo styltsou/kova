@@ -25,6 +25,8 @@ describe("viewer", () => {
     expect(panel.parentElement).toBe(viewer);
     expect(panel).toHaveClass("bottom-3");
     expect(dock).not.toHaveClass("mr-[min(20.75rem,100%)]");
+    // It moves aside with the card's own timing, not in a jump.
+    expect(dock).toHaveClass("transition-[margin-right]", "duration-200");
     await user.keyboard("i");
     expect(panel).not.toHaveAttribute("inert");
     expect(dock).toHaveClass("mr-[min(20.75rem,100%)]");
