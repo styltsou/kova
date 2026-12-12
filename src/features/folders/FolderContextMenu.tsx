@@ -53,8 +53,6 @@ export function GalleryFolderMenu({
             event.preventDefault();
             return;
           }
-          // Empty space: the menu is about the folder, so the selection goes, as in file managers.
-          if (path) useUIStore.getState().clearSelection();
         }}
       >
         {children}

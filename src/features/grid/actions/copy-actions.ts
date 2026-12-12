@@ -30,7 +30,7 @@ function failedOutcome(paths: string[], error: unknown): CopyOutcome {
   };
 }
 
-/** Report what was copied, make it one undo step, and select the new copies where they show. */
+/** Report copies as one undo step; only Duplicate selects the resulting files. */
 async function finish(verb: Verb, outcome: CopyOutcome, asked: number): Promise<void> {
   const toasts = useToastStore.getState();
   const { copied, failed, skipped } = outcome;
@@ -83,7 +83,7 @@ async function finish(verb: Verb, outcome: CopyOutcome, asked: number): Promise<
     .filter((path) => ui.viewMode === "allPhotos" || parentFolder(path) === ui.currentFolder);
   if (shown.length > 0) {
     if (ui.viewMode === "allPhotos") ui.refreshTree();
-    ui.selectAll(shown);
+    if (verb === "Duplicated") ui.selectAll(shown);
   }
 }
 

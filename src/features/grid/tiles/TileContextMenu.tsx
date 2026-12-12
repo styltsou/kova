@@ -20,21 +20,10 @@ import {
 import { useUIStore } from "@/stores/ui-store";
 
 /**
- * The grid's items, for tile menus to find what the selection holds. A getter, so tiles (which
+ * The grid's items, for tile menus to find their target. A getter, so tiles (which
  * are memoized) never re-render because the listing changed.
  */
 export const GalleryItemsContext = createContext<() => GalleryItem[]>(() => []);
-
-/**
- * A right-click on a tile outside the selection makes that tile the whole selection; on a tile
- * inside it, the selection stays. Either way the menu then acts on the selection, as file
- * managers do (decided 2026-12-10).
- */
-function selectForMenu(path: string): void {
-  const store = useUIStore.getState();
-  if (!store.selectedPaths.includes(path)) store.selectOnly(path);
-  store.setFocusedPath(path);
-}
 
 /** The selection's photos and folders, in grid order. */
 function selectedItems(items: GalleryItem[], selectedPaths: string[]): SelectedItems {
@@ -61,23 +50,26 @@ export function TileContextMenu({
   return (
     <ContextMenu>
       <Tip label={tooltip} side="top" followCursor>
-        <ContextMenuTrigger asChild onContextMenu={() => selectForMenu(path)}>
+        <ContextMenuTrigger
+          asChild
+          onContextMenu={() => useUIStore.getState().setFocusedPath(path)}
+        >
           {children}
         </ContextMenuTrigger>
       </Tip>
       <ContextMenuContent className={menuContentClass} onKeyDown={runMenuKey}>
-        <TileMenuItems />
+        <TileMenuItems path={path} />
       </ContextMenuContent>
     </ContextMenu>
   );
 }
 
 /** Drawn only while the menu is open, so closed menus watch nothing. */
-function TileMenuItems() {
+function TileMenuItems({ path }: { path: string }) {
   const items = useContext(GalleryItemsContext);
-  const selectedPaths = useUIStore((state) => state.selectedPaths);
   const flattening = useFolderActionStore((state) => state.flatteningPaths);
-  const actions = selectionActions(selectedItems(items(), selectedPaths), flattening);
+  // Tile menus always belong to this tile, independently of multiselection.
+  const actions = selectionActions(selectedItems(items(), [path]), flattening);
   return actions.map((action) => (
     <Fragment key={action.id}>
       {action.divided ? <ContextMenuSeparator /> : null}

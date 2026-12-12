@@ -39,11 +39,10 @@ the user asks, and once something is checked a click means "select".
 - Only the first click of a double-click counts (`event.detail > 1` is ignored), because
   opening a folder swaps the grid under the pointer.
 - There is no double-click behaviour on tiles.
-- **Right-click** (decided 2026-12-10, as in file managers): on a tile outside the selection, that
-  tile becomes the whole selection (anything else is unchecked; with nothing selected it is
-  checked, which enters selection mode). On a tile inside the selection, the selection stays.
-  Either way the tile's menu then acts on the selection (see Image context menu). A right-click
-  on empty gallery space clears the selection, since that menu is about the folder.
+- **Right-click** (revised 2026-12-12): moves focus to the tile and opens its menu, but never
+  checks it or changes the existing multiselection. Its menu always acts only on that tile,
+  even when the tile is checked (see Image context menu).
+  Right-clicking empty gallery space opens the folder menu without changing the selection.
 
 ### The check on a tile
 
@@ -893,8 +892,8 @@ type-to-jump. Items with no shortcut of their own show none.
 
 - **Duplicate** (Ctrl+D, the **Duplicate** item in a photo's context menu and the palette)
   copies each photo or video next to itself. Ctrl+D and the palette act on the selection, or the
-  focused photo when nothing is selected; the context menu acts on the selection (see
-  Right-click). Folders in a selection are ignored.
+   focused photo when nothing is selected; the context menu acts only on its own tile.
+   Folders in a selection are ignored.
 - **Paste** (Ctrl+V and **Paste** in the empty gallery's context menu) copies the
   photos and videos on the clipboard into the open folder. They come from Kova's Copy or from any
   other app that puts files on the clipboard; anything else on the clipboard (folders, documents,
@@ -906,8 +905,9 @@ type-to-jump. Items with no shortcut of their own show none.
   overwritten. The copy keeps the original's modified date, and is verified byte for byte before it
   takes its name.
 - **Feedback:** a toast ("Duplicated IMG_2 copy.jpg", "Pasted 3 photos") with **Undo**; a partial
-  failure says how many could not be copied and why. The new copies are selected when they show in
-  the open folder. Everything one action copied is one undo step.
+   failure says how many could not be copied and why. Duplicate selects its new copies when they
+   show in the open folder. Paste leaves the multiselection unchanged and never checks the new
+   files (revised 2026-12-12). Everything one action copied is one undo step.
 - **Undo** moves the copies to the Trash, never deleting them, and only while a copy is still
   exactly what was copied: one that was edited since stays, with a message.
 - **Platform:** reading the clipboard is Linux-only for now (see `docs/progress.md`); elsewhere
@@ -919,17 +919,13 @@ type-to-jump. Items with no shortcut of their own show none.
   **Duplicate**, **Copy path**, **Show in Files**,
   and **Move to Trash**. Copy path puts the full path on the clipboard as text; Show in Files opens
   the file manager with the file selected. Actions
-  apply to the selection: a right-click on a tile outside it selects that tile alone first (see
-  Right-click under Opening and selecting). Rename edits the filename
+  apply only to the clicked tile, even if it is checked, without changing
+  which items are checked (see Right-click under Opening and selecting). Rename edits the filename
   stem while preserving its extension; it refuses collisions and is undoable using the Rust
   ledger. Move to Trash uses the existing media Trash/Undo path without a confirmation.
-- **A selection's menu** (decided 2026-12-10): right-clicking a tile inside a selection of
-  several items shows actions for all of them, with counts in the labels: **Copy 3 images**
-  (**videos**, or **files** when mixed), **Duplicate 3 images**, **Copy 3 paths** (one per line),
-  **Show in Files** (all of them selected in the file manager), and **Move 2 photos and 1 folder
-  to Trash**, which asks first under the same rule as Delete (its label then ends in "…").
-  **Rename…** is greyed out, and **Flatten folder** is not offered. Copy and Duplicate leave
-  folders out and are missing when the selection holds only folders.
+- **Bulk actions**: tile context menus never act on the checked group (revised 2026-12-12).
+  Use the selection controls, palette's selection actions, or keyboard shortcuts for bulk work.
+  Checking several items does not disable Rename or hide Flatten folder in a tile's own menu.
 - **Trash a selection** (decided 2026-12-08): Delete, the selection pill's Trash button and the
   palette's Move to Trash take the selected photos **and folders** together. A folder goes with
   everything inside it. The toast names both (**Moved 3 photos and 2 folders to Trash**) and one
@@ -956,7 +952,7 @@ Approved 2026-12-08, including the dialog sizing, copy and Cancel treatment.
   disabled in the viewer; search keeps its own text-field context menus.
 - Right-click a **folder tile** for **Rename…**, **Flatten folder**, **Copy path**,
   **Show in Files**, a separator and **Move to Trash…**. These act on that folder, without opening
-  it; as with photos, a right-click outside the selection selects the folder alone first. Delete
+  it; as with photos, right-click leaves the multiselection unchanged. Delete
   and the selection pill trash selected folders too (see Trash a selection).
 - **Rename** changes only the folder's name, preserving its contents. New and renamed names
   cannot contain path separators, parent traversal or control characters. Existing names are
