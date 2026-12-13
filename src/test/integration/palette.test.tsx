@@ -22,6 +22,7 @@ import { useUIStore } from "@/stores/ui-store";
 import { FolderActionResult } from "@/types/gallery";
 import { data, searchData } from "@/test/app-data";
 import { findHeading, renderApp } from "@/test/app-harness";
+import { holdMeaningPause } from "@/test/meaning-pause";
 
 vi.mock("@/lib/bindings", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/bindings")>();
@@ -34,7 +35,10 @@ vi.mock("@/lib/tauri/dialog", () => ({
 }));
 
 describe("command palette (docs/interaction.md)", () => {
+  let meaningPause: () => Promise<void> = async () => undefined;
+
   beforeEach(() => {
+    meaningPause = holdMeaningPause();
     vi.mocked(searchStatus).mockImplementation(async () => searchData.status(true));
     vi.mocked(searchPhotos).mockImplementation(async (request: number, query: string) =>
       searchData.results(request, query),
@@ -212,6 +216,7 @@ describe("command palette (docs/interaction.md)", () => {
     });
     const { user, dialog } = await openPalette();
     await user.keyboard("zzzz");
+    await meaningPause();
     await within(dialog).findByRole("option", { name: "beach.jpg" });
     await user.keyboard("{Alt>}{Enter}{/Alt}1");
     expect(
@@ -271,6 +276,7 @@ describe("command palette (docs/interaction.md)", () => {
   it("right-click on a photo opens its actions, and a number runs one", async () => {
     const { user, dialog } = await openPalette();
     await user.keyboard("zzzz");
+    await meaningPause();
     const beach = await within(dialog).findByRole("option", { name: "beach.jpg" });
     await user.pointer({ keys: "[MouseRight]", target: beach });
     const menu = await screen.findByRole("listbox", { name: "beach.jpg" });
@@ -293,6 +299,8 @@ describe("command palette (docs/interaction.md)", () => {
   it("searches photos in every searchable folder after a pause, and opens one", async () => {
     const { user, dialog } = await openPalette();
     await user.keyboard("zzzz");
+    expect(searchPhotos).not.toHaveBeenCalled();
+    await meaningPause();
     await within(dialog).findByRole("option", { name: "beach.jpg" });
     expect(searchPhotos).toHaveBeenCalledTimes(1);
     expect(searchPhotos).toHaveBeenCalledWith(expect.any(Number), "zzzz", null, 12);
@@ -326,6 +334,7 @@ describe("command palette (docs/interaction.md)", () => {
   it("moves through folders and photos as a grid", async () => {
     const { user, dialog } = await openPalette();
     await user.keyboard("zzzz");
+    await meaningPause();
     await within(dialog).findByRole("option", { name: "beach.jpg" });
     const current = () => within(dialog).getByRole("option", { selected: true });
     expect(current()).toHaveAccessibleName("beach.jpg");
@@ -382,6 +391,7 @@ describe("command palette (docs/interaction.md)", () => {
     });
     const { user, dialog } = await openPalette();
     await user.keyboard("img");
+    await meaningPause();
 
     const beach = await within(dialog).findByRole("option", { name: "beach.jpg" });
     // One list, without a heading.
@@ -401,6 +411,7 @@ describe("command palette (docs/interaction.md)", () => {
     });
     const { user, dialog } = await openPalette();
     await user.keyboard("zzzz");
+    await meaningPause();
     // The same empty state as the folder search: its title, its line and the still.
     expect(await within(dialog).findByText("No results available")).toBeInTheDocument();
     expect(within(dialog).getByText("sunset over the sea")).toBeInTheDocument();

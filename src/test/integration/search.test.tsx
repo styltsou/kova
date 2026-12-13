@@ -24,6 +24,7 @@ import { clearTreeListingCache } from "@/features/tree/use-tree-listing";
 import type { TreeMessage, TreeRow } from "@/types/gallery";
 import { data, searchData } from "@/test/app-data";
 import { findHeading, renderApp } from "@/test/app-harness";
+import { holdMeaningPause } from "@/test/meaning-pause";
 
 vi.mock("@/lib/bindings", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/bindings")>();
@@ -40,7 +41,10 @@ describe("AI Search (docs/interaction.md)", () => {
   const shot = `${data.screenshots}/shot.png`;
   const img10 = `${data.pictures}/IMG_10.jpg`;
 
+  let meaningPause: () => Promise<void> = async () => undefined;
+
   beforeEach(() => {
+    meaningPause = holdMeaningPause();
     clearTreeListingCache();
     vi.mocked(openTree).mockReset();
     // All photos is reachable from search (Flat view): answer with one finished listing.
@@ -247,6 +251,7 @@ describe("AI Search (docs/interaction.md)", () => {
     expect(searchNames).toHaveBeenLastCalledWith("sunny beach", data.pictures, 100);
     expect(searchPhotos).not.toHaveBeenCalled();
 
+    await meaningPause();
     await screen.findByText("3 matches");
     expect(searchPhotos).toHaveBeenCalledTimes(1);
     expect(searchPhotos).toHaveBeenCalledWith(
