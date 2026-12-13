@@ -1,120 +1,25 @@
 import { useEffect, useMemo, useRef, type FocusEvent, type KeyboardEvent } from "react";
 import * as m from "motion/react-m";
-import { FolderPlus, Loader2, RefreshCw, Search, SearchX, Sparkles, X } from "lucide-react";
+import { Loader2, RefreshCw, Search, SearchX, X } from "lucide-react";
 import { Tip } from "@/components/ui/tooltip";
-import { GalleryView } from "@/features/grid/GalleryView";
-import type { GalleryItem } from "@/features/grid/items";
 import { GRID_PADDING } from "@/features/grid/layout/layout";
-import type { MetadataMap } from "@/hooks/use-metadata";
 import { ColorPills } from "@/features/search/ColorPills";
-import { useColorInput } from "@/features/search/use-color-input";
+import { watchColorWaiting } from "@/features/search/field-search";
+import { NotSearchable, NeedsSetup } from "@/features/search/bar/field-notes";
 import {
-  FIELD_LIMITS,
-  noColorsNote,
-  watchColorWaiting,
-  type FieldAnswer,
-} from "@/features/search/field-search";
-import { rankAnswer } from "@/features/search/scoped-search";
-import { SearchEmptyState } from "@/features/search/SearchEmptyState";
+  answerKey,
+  colorCoverageNotes,
+  coverageNotes,
+  searchMatches,
+} from "@/features/search/results/matches";
 import { resultsShown, useSearchStore } from "@/features/search/search-store";
-import { refreshSearchStatus, useSearchStatus } from "@/features/search/use-search-status";
-import { useToastStore } from "@/features/trash/toast-store";
-import { errorMessage, searchAddFolder } from "@/lib/bindings";
-import { basename, formatCount, isPathInside, parentPath, toastName } from "@/lib/format";
+import { useSearchStatus } from "@/features/search/use-search-status";
+import { useColorInput } from "@/features/search/use-color-input";
+import { basename, formatCount, isPathInside } from "@/lib/format";
 import { EASE_OUT } from "@/lib/motion/motion";
 import { cn } from "@/lib/utils";
 import { useUIStore } from "@/stores/ui-store";
-import { isVideoKind } from "@/types/gallery";
-import {
-  COLOR_SEARCH_MAX_PHOTOS,
-  MAX_SEARCH_COLORS,
-  SEARCH_MAX_QUERY_CHARS,
-  SEARCH_MAX_RESULTS,
-  type ColorCoverage,
-  type Coverage,
-} from "@/types/search";
-
-/**
- * The field's results as grid items. Words alone: the command palette's ranking, matching folders
- * first, then photos in rank order. With colors: the photos that have them, best first (folders
- * have no colors). Photos are captioned with their folder's name.
- */
-export function searchMatches(answer: FieldAnswer | null, showVideos: boolean): GalleryItem[] {
-  if (!answer) return [];
-  if (answer.colors.length > 0) {
-    return (answer.colored?.hits ?? [])
-      .filter((hit) => showVideos || !isVideoKind(hit.kind))
-      .slice(0, SEARCH_MAX_RESULTS)
-      .map((hit) => ({
-        kind: "image",
-        entry: {
-          path: hit.path,
-          name: hit.name,
-          size: hit.size,
-          modifiedAtMs: hit.modifiedAtMs,
-          kind: hit.kind,
-        },
-        folder: basename(parentPath(hit.path) ?? hit.path),
-      }));
-  }
-  const ranked = rankAnswer(answer, FIELD_LIMITS, (file) => showVideos || !isVideoKind(file.kind));
-  const folders = ranked.folders.map((hit): GalleryItem => ({
-    kind: "folder",
-    entry: { path: hit.path, name: hit.name, imageCount: null },
-  }));
-  const photos = ranked.photos.map((file): GalleryItem => ({
-    kind: "image",
-    entry: {
-      path: file.path,
-      name: file.name,
-      size: file.size,
-      modifiedAtMs: file.modifiedAtMs,
-      kind: file.kind,
-    },
-    folder: basename(parentPath(file.path) ?? file.path),
-  }));
-  return [...folders, ...photos].slice(0, SEARCH_MAX_RESULTS);
-}
-
-/** What the results cover, in one short line. Never implies more was searched than was. */
-export function coverageNotes(coverage: Coverage): string[] {
-  const notes: string[] = [];
-  if (coverage.kind === "partial") notes.push("Only part of this folder is searchable");
-  if (coverage.waiting > 0) {
-    notes.push(`${formatCount(coverage.waiting, "photo")} still being prepared`);
-  }
-  const unavailable = coverage.folders.filter((folder) => folder.state === "unavailable");
-  if (unavailable.length > 0) {
-    notes.push(
-      unavailable.length === 1
-        ? `${basename(unavailable[0]?.path ?? "")} is unavailable`
-        : `${unavailable.length} folders are unavailable`,
-    );
-  }
-  if (coverage.unusable > 0) {
-    notes.push(`${formatCount(coverage.unusable, "photo")} couldn't be prepared`);
-  }
-  return notes;
-}
-
-/** What color results cover, in short notes beside the field. */
-export function colorCoverageNotes(coverage: ColorCoverage): string[] {
-  const notes: string[] = [];
-  if (coverage.waiting > 0) {
-    notes.push(`Reading colors of ${formatCount(coverage.waiting, "photo")}`);
-  }
-  if (coverage.truncated) {
-    notes.push(
-      `Only the first ${COLOR_SEARCH_MAX_PHOTOS.toLocaleString("en-US")} photos were searched`,
-    );
-  }
-  return notes;
-}
-
-/** The results' own key: each search starts at the top. */
-export function answerKey(answer: FieldAnswer): string {
-  return [...answer.colors, answer.query].join(" ");
-}
+import { MAX_SEARCH_COLORS, SEARCH_MAX_QUERY_CHARS, SEARCH_MAX_RESULTS } from "@/types/search";
 
 /** Clear's inset from the right edge: the title bar's own (`pr-1`), so it sits under Close. */
 const CLEAR_INSET = 4;
@@ -371,102 +276,5 @@ export function SearchBar({ firstPath }: { firstPath: string | null }) {
         </span>
       </m.div>
     </m.div>
-  );
-}
-
-/** Words typed without AI Search: said beside the field, with a way to set it up. Colors in the
- * field still search. */
-function NeedsSetup() {
-  return (
-    <span className="flex items-center gap-1.5">
-      Set up AI Search to search by words
-      <button
-        type="button"
-        onMouseDown={(event) => event.preventDefault()}
-        onClick={() => useSearchStore.getState().setSetupOpen(true)}
-        className="inline-flex h-6 items-center gap-1 rounded-md px-1.5 text-kova-accent-text transition-colors hover:bg-foreground/[0.07]"
-      >
-        <Sparkles className="size-3" aria-hidden="true" />
-        Set up AI Search
-      </button>
-    </span>
-  );
-}
-
-/** A folder no searchable folder covers: said beside the field, with a way to add it. */
-function NotSearchable({ folder }: { folder: string | null }) {
-  const add = async () => {
-    if (!folder) return;
-    try {
-      await searchAddFolder(folder);
-      refreshSearchStatus();
-      useToastStore.getState().show({
-        kind: "info",
-        message: `Preparing ${toastName(basename(folder))} for search. Results appear as photos are ready.`,
-      });
-      useSearchStore.getState().refresh();
-    } catch (error) {
-      useToastStore.getState().show({ kind: "error", message: errorMessage(error) });
-    }
-  };
-  return (
-    <span className="flex items-center gap-1.5">
-      This folder isn't searchable yet
-      <button
-        type="button"
-        onMouseDown={(event) => event.preventDefault()}
-        onClick={() => void add()}
-        className="inline-flex h-6 items-center gap-1 rounded-md px-1.5 text-kova-accent-text transition-colors hover:bg-foreground/[0.07]"
-      >
-        <FolderPlus className="size-3" aria-hidden="true" />
-        Add this folder to AI Search
-      </button>
-    </span>
-  );
-}
-
-interface SearchResultsProps {
-  items: GalleryItem[];
-  metadata: MetadataMap | undefined;
-  onOpenFolder: (path: string) => void;
-  onOpenFolderDialog: () => void;
-  onVisiblePathsChange: (paths: string[]) => void;
-}
-
-/** The results, in the grid's place: the same tiles, in rank order. */
-export function SearchResultsView({
-  items,
-  metadata,
-  onOpenFolder,
-  onOpenFolderDialog,
-  onVisiblePathsChange,
-}: SearchResultsProps) {
-  const answer = useSearchStore((state) => state.answer);
-  if (!answer) return null;
-
-  if (items.length === 0) {
-    return (
-      <SearchEmptyState
-        waiting={answer.photos?.coverage.waiting ?? 0}
-        note={answer.colors.length > 0 ? noColorsNote(answer) : undefined}
-        className="flex-1 justify-center px-6 pb-16"
-      />
-    );
-  }
-
-  return (
-    <GalleryView
-      folderPath={answerKey(answer)}
-      items={items}
-      metadata={metadata}
-      isLoading={false}
-      error={null}
-      onRetry={() => useSearchStore.getState().refresh()}
-      onOpenFolder={onOpenFolder}
-      onOpenFolderDialog={onOpenFolderDialog}
-      search
-      fixedTopGutter
-      onVisiblePathsChange={onVisiblePathsChange}
-    />
   );
 }

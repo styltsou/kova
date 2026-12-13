@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { coverageNotes, searchMatches } from "@/features/search/SearchView";
+import { coverageNotes, searchMatches } from "@/features/search/results/matches";
 import { noResultsNote } from "@/features/search/scoped-search";
 import { folderStatus } from "@/features/search/settings/folder-status";
 import { modelStatus } from "@/features/search/settings/model-status";
