@@ -5,6 +5,7 @@ import { applyTheme } from "@/lib/theme";
 import { queryClient } from "@/lib/query/query-client";
 import { useToastStore } from "@/features/trash/toast-store";
 import { useUndoStore } from "@/features/trash/undo-store";
+import { useDragStore } from "@/features/drag/drag-store";
 import { useFolderActionStore } from "@/features/folders/folder-action-store";
 import { useTrashConfirmStore } from "@/features/trash/trash-confirm-store";
 import { INITIAL_UI_STATE, useUIStore } from "@/stores/ui-store";
@@ -78,6 +79,10 @@ beforeEach(async () => {
   useUndoStore.getState().clear();
   useFolderActionStore.setState({ request: null, flatteningPaths: [] });
   useTrashConfirmStore.setState({ request: null });
+  // A drop settles a moment after it lands; a test that ends sooner must not hand its lifted and
+  // leaving photos to the next one.
+  useDragStore.setState({ drag: null, leaving: [], carried: {} });
+  delete document.body.dataset.photoDrag;
   queryClient.clear();
   queryClient.setDefaultOptions({ queries: { retry: false, staleTime: 0 } });
   applyTheme("light");
