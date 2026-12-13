@@ -1,17 +1,22 @@
+import { COLOR_NAME_ALIASES, COLOR_NAMES, colorName } from "@/features/search/color-names";
 import { MAX_SEARCH_COLORS } from "@/types/search";
 
 /**
  * Colors typed in the search field (color T5, `docs/interaction.md`, AI Search): `#` and six hex
- * digits, or the short `#fa0`, case ignored. Without the `#` it stays a word (`facade`, `c0ffee`).
+ * digits, or the short `#fa0`, or `#` and a color name (`#blue`, decided 2026-12-13), case
+ * ignored. Without the `#` it stays a word (`facade`, `c0ffee`, `blue`).
  * A code becomes a pill once it is finished: when the cursor is no longer in or at the end of it
  * (a space typed after it, the cursor moved away), or at once on paste, Enter or leaving the field.
  */
 
 const HEX_CODE = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
 
-/** `#rrggbb`, lowercase, for a typed code; null when `token` is not a color. */
+/**
+ * The color a typed code stands for: `#rrggbb` (lowercase) for a hex code, the name for `#name`;
+ * null when `token` is not a color.
+ */
 export function parseColorCode(token: string): string | null {
-  if (!HEX_CODE.test(token)) return null;
+  if (!HEX_CODE.test(token)) return token.startsWith("#") ? colorName(token.slice(1)) : null;
   const digits = token.slice(1).toLowerCase();
   const full =
     digits.length === 3
@@ -23,13 +28,21 @@ export function parseColorCode(token: string): string | null {
   return `#${full}`;
 }
 
+/** Every name and alias, for telling a name being typed. */
+const NAME_WORDS = [...Object.keys(COLOR_NAMES), ...Object.keys(COLOR_NAME_ALIASES)];
+
 /**
- * The words to search while typing: none while the text is only a hex code on its way (`#`,
- * `#c0`, `#c0392b`), so typing a code does not search for it, and then show nothing found, before
- * it becomes a pill. Enter in the field searches the text as it is (a file named `#1234`).
+ * The words to search while typing: none while the text is only a color code on its way (`#`,
+ * `#c0`, `#c0392b`, `#bl`, `#blue`), so typing a code does not search for it, and then show
+ * nothing found, before it becomes a pill. Enter in the field searches the text as it is (a file
+ * named `#1234`).
  */
 export function wordsToSearch(text: string): string {
-  return /^\s*#[0-9a-f]{0,6}\s*$/i.test(text) ? "" : text;
+  const word = text.trim();
+  if (/^#[0-9a-f]{0,6}$/i.test(word)) return "";
+  const typed = word.slice(1).toLowerCase();
+  if (word.startsWith("#") && NAME_WORDS.some((name) => name.startsWith(typed))) return "";
+  return text;
 }
 
 export interface TakenColors {

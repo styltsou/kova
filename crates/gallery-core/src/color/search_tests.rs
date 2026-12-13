@@ -10,9 +10,9 @@ use std::time::{Duration, Instant, SystemTime};
 
 use image::{Rgb, RgbImage};
 
-use super::Oklab;
 use super::search::{ColorResults, ColorSearch, MAX_RESULTS};
 use super::store::ensure_palette;
+use super::{Oklab, hex};
 use crate::error::CoreError;
 use crate::meta::MetadataCache;
 use crate::thumbs::{ThumbnailConfig, ThumbnailService};
@@ -128,7 +128,7 @@ fn photos_with_the_color_are_found_closest_and_most_prominent_first() {
     assert_eq!(Fixture::names(&found), ["exact.jpg", "close.jpg"]);
     assert!(found.hits[0].relevance > found.hits[1].relevance);
     assert!(found.hits.iter().all(|hit| hit.relevance <= 1.0));
-    assert_eq!(found.colors, [RED]);
+    assert_eq!(found.colors, [hex(RED)]);
     assert_eq!(
         (
             found.coverage.photos,
@@ -158,7 +158,7 @@ fn a_photo_needs_every_searched_color_and_each_gets_its_own() {
     // Two searched colors that are almost the same one are the same search as one.
     let twin = [RED[0] + 1, RED[1], RED[2]];
     let merged = f.find(&[RED, twin]);
-    assert_eq!(merged.colors, [RED]);
+    assert_eq!(merged.colors, [hex(RED)]);
     assert_eq!(Fixture::names(&merged), ["red.jpg", "both.jpg"]);
 }
 
@@ -516,7 +516,8 @@ fn ranking_refuses_bad_requests_and_superseded_ones() {
     let photo = f.solid("a.jpg", RED);
     f.read(&photo);
     assert!(matches!(
-        f.search.rank(1, std::slice::from_ref(&photo), &[]),
+        f.search
+            .rank(1, std::slice::from_ref(&photo), &[] as &[[u8; 3]]),
         Err(CoreError::InvalidQuery(_))
     ));
     let many = vec![photo.clone(); super::search::MAX_RANKED + 1];
@@ -533,4 +534,24 @@ fn ranking_refuses_bad_requests_and_superseded_ones() {
         f.search.rank(4, &[photo], &[RED]),
         Err(CoreError::Cancelled)
     ));
+}
+
+#[test]
+fn a_color_name_finds_every_shade_of_it_and_nothing_else() {
+    let f = Fixture::new();
+    for (name, rgb) in [
+        ("navy.jpg", [0x1f, 0x2f, 0x5a]),
+        ("sky.jpg", [0x87, 0xce, 0xeb]),
+        ("gray.jpg", [0x80, 0x80, 0x80]),
+        ("red.jpg", RED),
+    ] {
+        let path = f.solid(name, rgb);
+        f.read(&path);
+    }
+    let blue = super::QueryColor::parse("blue").unwrap();
+    let found = f.search.search(1, &f.root, &[blue], 10).unwrap();
+    let mut names = Fixture::names(&found);
+    names.sort();
+    assert_eq!(names, ["navy.jpg", "sky.jpg"]);
+    assert_eq!(found.colors, ["blue"]);
 }

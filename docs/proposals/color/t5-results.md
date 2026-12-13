@@ -72,3 +72,35 @@ the command palette.
   at most six hex digits cannot be found by name there.
 - **Checks:** `typecheck`, `lint`, `test` (649 passed; 6 new palette tests, 1 for the ×, unit tests
   for `wordsToSearch`) and `build` pass. No Rust changed.
+
+## Color names, 2026-12-13
+
+Asked for by the human: color names for a ballpark search of a photo's colors in general, not
+for the color of a particular object. Decided with the human: names need the `#` (so `red car`
+stays words), their pills gather at the start like hex pills (the search knows palettes, not
+objects), and a name searches a **range**, not one hex code.
+
+- **Why a range:** a hex code matches palette colors within 0.12 (OKLab) of one point. CSS `blue`
+  (`#0000ff`) is almost never in a photo, and no single point covers navy to sky. Mapping a name to
+  several points would not work either, because several search colors mean "every one of them".
+- **Names** (`gallery-core/src/color/names.rs`): red, orange, yellow, green, teal, blue, purple,
+  pink, brown, beige, gray (alias grey), black, white. Each is an OKLCh region: a hue arc (none for
+  the neutrals), a lightness range and a chroma range, set from measured reference shades (navy,
+  sky, steel and denim for blue; forest, foliage and mint for green; chocolate and tan for brown;
+  cream and sand for beige; and so on, all asserted in tests). Regions overlap at their edges.
+- **Matching** (`ranking.rs`): a searched color is a point or a named region. A palette color
+  inside the region has distance 0; outside, the distance is to the region point reached by
+  clamping its lightness, chroma and hue, with a limit of 0.05 and a Gaussian of 0.02, tighter than
+  a hex code's 0.12 and 0.075, so a neutral gray scores under the search's floor for `#blue` while
+  slate, a gray with a little blue, is found. The assignment, prominence, cutoff and "every color"
+  rule are unchanged; the brute-force comparison now mixes names in.
+- **Commands** take `#rrggbb`, `#rgb` or a name; results report each color as `#rrggbb` or its
+  name. The field's list (`src/features/search/color-names.ts`) holds each name's typical shade for
+  the pill's dot; a Rust test checks that both lists have the same names.
+- **Field and palette:** `#name` becomes a pill like a hex code; while it is typed (`#bl`) nothing
+  is searched; Backspace into the pill gives back `#blue`.
+- **Not done:** CSS names as a second layer; names in other languages. The ranges are set from
+  reference shades, not yet from real libraries: the native check should try `#blue`, `#green`,
+  `#brown` and `#beige` on real photos.
+- **Checks:** `cargo fmt --check`, `clippy -D warnings` and `cargo test --workspace` (new tests in
+  `names.rs`, `ranking.rs`, `search_tests.rs`), `bun run typecheck`, `lint`, `test`, `build`.

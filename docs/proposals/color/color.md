@@ -234,6 +234,7 @@ Done when the info panel shows palettes and the human has checked them in the na
 |---|---|---|---|
 | T4 | Color search in Rust: scope enumeration, background filling with coverage, ranking; typed command | No | Built (`t4-results.md`) |
 | T5 | Typed colors as pills in the search field, words and colors together | Interaction approval | Approved 2026-12-12 and built (`t5-results.md`); waits for the native-window check |
+| T5b | Color names as ranges (`#blue`), × on pills, colors in the command palette | Asked for by the human on 2026-12-13 | Built (`t5-results.md`, follow-ups); waits for the native-window check |
 
 Platform: nothing here is platform-specific. The thumbnail and decode paths it builds on already run
 on all three targets.

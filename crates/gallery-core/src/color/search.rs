@@ -57,8 +57,8 @@ pub struct ColorCoverage {
 #[derive(Debug, Clone, PartialEq)]
 pub struct ColorResults {
     pub request: u64,
-    /// The colors searched, after near-duplicates were merged.
-    pub colors: Vec<[u8; 3]>,
+    /// The colors searched, after duplicates were merged: `#rrggbb`, or a name.
+    pub colors: Vec<String>,
     pub hits: Vec<ColorHit>,
     pub coverage: ColorCoverage,
 }
@@ -89,11 +89,11 @@ impl ColorSearch {
     /// Search `folder` and its subfolders for photos with all of `colors` (one to five, as sRGB).
     /// `request` must grow with every search: an older one still running ends with `Cancelled`,
     /// so a late answer never replaces a newer one.
-    pub fn search(
+    pub fn search<C: Copy + Into<QueryColor>>(
         &self,
         request: u64,
         folder: &Path,
-        colors: &[[u8; 3]],
+        colors: &[C],
         limit: usize,
     ) -> CoreResult<ColorResults> {
         check_colors(colors)?;
@@ -171,11 +171,11 @@ impl ColorSearch {
     /// palette is not cached yet is left out, counted as waiting and read in the background;
     /// paths that are not photos (folders, videos, missing files) are ignored. Requests work as
     /// in [`ColorSearch::search`].
-    pub fn rank(
+    pub fn rank<C: Copy + Into<QueryColor>>(
         &self,
         request: u64,
         photos: &[PathBuf],
-        colors: &[[u8; 3]],
+        colors: &[C],
     ) -> CoreResult<ColorResults> {
         check_colors(colors)?;
         if photos.len() > MAX_RANKED {
@@ -278,7 +278,7 @@ impl ColorSearch {
     }
 }
 
-fn check_colors(colors: &[[u8; 3]]) -> CoreResult<()> {
+fn check_colors<C>(colors: &[C]) -> CoreResult<()> {
     if colors.is_empty() || colors.len() > MAX_QUERY_COLORS {
         return Err(CoreError::InvalidQuery(format!(
             "Search for between 1 and {MAX_QUERY_COLORS} colors."
@@ -295,7 +295,7 @@ fn results(
 ) -> ColorResults {
     ColorResults {
         request,
-        colors: query.iter().map(|color| color.rgb).collect(),
+        colors: query.iter().map(QueryColor::label).collect(),
         hits,
         coverage,
     }

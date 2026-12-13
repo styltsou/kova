@@ -6,11 +6,13 @@
 //!
 //! A photo matches when every searched color can be given its own palette color within
 //! [`MAX_MATCH_DISTANCE`] (OKLab distance), so one palette color cannot stand for two searched
-//! colors. Among the possible assignments the one with the least total distance wins, and
+//! colors. A searched color is a point (a hex code) or a named region (`#blue`, see
+//! [`super::names`]), which is measured from its nearest edge with its own, tighter limits. Among the possible assignments the one with the least total distance wins, and
 //! prominence only breaks ties. The score multiplies how close each match is by how prominent the
 //! matched palette color is, then blends the geometric mean with the worst match.
 
-use super::oklab::Oklab;
+use super::names::{NamedColor, REGION_MAX_DISTANCE, REGION_SIGMA, named_color};
+use super::oklab::{Oklab, hex, parse_hex};
 use super::palette::{MAX_COLORS, PaletteColor};
 
 /// Most colors a search can hold.
@@ -26,11 +28,14 @@ pub const ABSOLUTE_FLOOR: f32 = 0.24;
 /// A result needs at least this share of the best result's relevance.
 pub const RELATIVE_FLOOR: f32 = 0.4;
 
-/// A color the user searched for.
+/// A color the user searched for: an exact color, or a name standing for a region of colors.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct QueryColor {
+    /// The exact color, or the name's typical shade.
     pub rgb: [u8; 3],
     pub oklab: Oklab,
+    /// The name, for a named color.
+    pub named: Option<&'static NamedColor>,
 }
 
 impl QueryColor {
@@ -38,19 +43,77 @@ impl QueryColor {
         Self {
             rgb,
             oklab: Oklab::from_srgb(rgb),
+            named: None,
+        }
+    }
+
+    pub fn named(named: &'static NamedColor) -> Self {
+        Self {
+            named: Some(named),
+            ..Self::new(named.swatch)
+        }
+    }
+
+    /// A color as the search field sends it: `#rrggbb`, `#rgb` (the `#` optional), or a name.
+    pub fn parse(text: &str) -> Option<Self> {
+        parse_hex(text)
+            .map(Self::new)
+            .or_else(|| named_color(text.trim().trim_start_matches('#')).map(Self::named))
+    }
+
+    /// `#rrggbb`, or the name.
+    pub fn label(&self) -> String {
+        self.named
+            .map_or_else(|| hex(self.rgb), |named| named.name.to_owned())
+    }
+
+    /// How far `color` is from what was searched: from the point, or from the region's edge.
+    pub fn distance(&self, color: Oklab) -> f32 {
+        match self.named {
+            Some(named) => named.distance(color),
+            None => self.oklab.distance(color),
+        }
+    }
+
+    /// Past this distance a palette color cannot stand for this searched color.
+    pub fn max_distance(&self) -> f32 {
+        if self.named.is_some() {
+            REGION_MAX_DISTANCE
+        } else {
+            MAX_MATCH_DISTANCE
+        }
+    }
+
+    fn sigma(&self) -> f32 {
+        if self.named.is_some() {
+            REGION_SIGMA
+        } else {
+            SIGMA
+        }
+    }
+
+    /// The same search color: the same name, or exact colors closer than [`DUPLICATE_DISTANCE`].
+    fn duplicates(&self, other: &Self) -> bool {
+        match (self.named, other.named) {
+            (Some(a), Some(b)) => a.name == b.name,
+            (None, None) => self.oklab.distance(other.oklab) <= DUPLICATE_DISTANCE,
+            _ => false,
         }
     }
 }
 
-/// The searched colors without near-duplicates (the first of a group stays), in the order given.
-pub fn normalize_query(colors: &[[u8; 3]]) -> Vec<QueryColor> {
+impl From<[u8; 3]> for QueryColor {
+    fn from(rgb: [u8; 3]) -> Self {
+        Self::new(rgb)
+    }
+}
+
+/// The searched colors without duplicates (the first of a group stays), in the order given.
+pub fn normalize_query<C: Copy + Into<QueryColor>>(colors: &[C]) -> Vec<QueryColor> {
     let mut kept: Vec<QueryColor> = Vec::new();
-    for &rgb in colors {
-        let color = QueryColor::new(rgb);
-        if kept
-            .iter()
-            .all(|existing| existing.oklab.distance(color.oklab) > DUPLICATE_DISTANCE)
-        {
+    for &color in colors {
+        let color = color.into();
+        if !kept.iter().any(|existing| existing.duplicates(&color)) {
             kept.push(color);
         }
     }
@@ -67,7 +130,7 @@ pub struct Match {
     pub distance: f32,
 }
 
-/// A cost no allowed pairing reaches: a pairing further apart than [`MAX_MATCH_DISTANCE`].
+/// A cost no allowed pairing reaches: a pairing further apart than its color's limit.
 const FORBIDDEN: f64 = 1e3;
 /// How much a prominent palette color is preferred over an equally close one: far below any
 /// difference in distance, so it only settles exact ties.
@@ -94,9 +157,9 @@ pub fn assign(query: &[QueryColor], palette: &[PaletteColor]) -> Option<Vec<Matc
     for (i, q) in query.iter().enumerate() {
         let mut any = false;
         for (j, color) in palette.iter().enumerate() {
-            let d = q.oklab.distance(color.oklab);
+            let d = q.distance(color.oklab);
             distance[i + 1][j + 1] = d;
-            if d <= MAX_MATCH_DISTANCE {
+            if d <= q.max_distance() {
                 any = true;
                 let prominence = f64::from(color.coverage + color.salience);
                 cost[i + 1][j + 1] = f64::from(d) - PROMINENCE_PREFERENCE * prominence;
@@ -171,7 +234,7 @@ pub fn assign(query: &[QueryColor], palette: &[PaletteColor]) -> Option<Vec<Matc
     // A forbidden pairing in the best assignment means no allowed assignment exists.
     if matches
         .iter()
-        .any(|found| found.distance > MAX_MATCH_DISTANCE)
+        .any(|found| found.distance > query[found.query].max_distance())
     {
         return None;
     }
@@ -187,7 +250,8 @@ pub fn relevance(query: &[QueryColor], palette: &[PaletteColor]) -> Option<f32> 
         .iter()
         .map(|m| {
             let color = &palette[m.palette];
-            let closeness = (-0.5 * (m.distance / SIGMA).powi(2)).exp();
+            let sigma = query[m.query].sigma();
+            let closeness = (-0.5 * (m.distance / sigma).powi(2)).exp();
             let prominence = 0.7 + 0.15 * color.coverage.sqrt() + 0.15 * color.salience;
             closeness * prominence
         })
@@ -224,6 +288,7 @@ mod tests {
         QueryColor {
             rgb: oklab.to_srgb(),
             oklab,
+            named: None,
         }
     }
 
@@ -357,8 +422,8 @@ mod tests {
             }
             let mut best: Option<f32> = None;
             for j in 0..palette.len() {
-                let d = query[at].oklab.distance(palette[j].oklab);
-                if used[j] || d > MAX_MATCH_DISTANCE {
+                let d = query[at].distance(palette[j].oklab);
+                if used[j] || d > query[at].max_distance() {
                     continue;
                 }
                 used[j] = true;
@@ -392,7 +457,19 @@ mod tests {
             };
             let queries = 1 + (next() * 4.99) as usize;
             let colors = 1 + (next() * 9.99) as usize;
-            let query: Vec<_> = (0..queries).map(|_| query(around(&mut next))).collect();
+            // Every third case mixes in names: grays around the middle gray, and muted hues.
+            let names = ["gray", "beige", "blue", "brown", "green"];
+            let query: Vec<_> = (0..queries)
+                .map(|_| {
+                    let pick = next();
+                    if case % 3 == 0 && pick < 0.4 {
+                        let name = names[(next() * 4.99) as usize];
+                        QueryColor::named(named_color(name).unwrap())
+                    } else {
+                        query(around(&mut next))
+                    }
+                })
+                .collect();
             let palette: Vec<_> = (0..colors)
                 .map(|_| color(around(&mut next), next(), next(), false))
                 .collect();
@@ -416,7 +493,11 @@ mod tests {
                         matches.iter().map(|m| m.query).collect::<Vec<_>>(),
                         (0..query.len()).collect::<Vec<_>>()
                     );
-                    assert!(matches.iter().all(|m| m.distance <= MAX_MATCH_DISTANCE));
+                    assert!(
+                        matches
+                            .iter()
+                            .all(|m| m.distance <= query[m.query].max_distance())
+                    );
                 }
                 (expected, got) => panic!("case {case}: {expected:?} against {got:?}"),
             }
@@ -426,6 +507,46 @@ mod tests {
             found > 500 && refused > 500,
             "{found} found, {refused} refused"
         );
+    }
+
+    #[test]
+    fn a_name_matches_any_shade_in_its_region_fully_and_neutral_gray_not_at_all() {
+        let blue = QueryColor::named(named_color("blue").unwrap());
+        let shade = |rgb: [u8; 3]| color(Oklab::from_srgb(rgb), 0.5, 0.5, false);
+        // Navy and sky are both blue, equally: no distance inside the region.
+        let navy = relevance(&[blue], &[shade([0x1f, 0x2f, 0x5a])]).unwrap();
+        let sky = relevance(&[blue], &[shade([0x87, 0xce, 0xeb])]).unwrap();
+        assert!((navy - sky).abs() < 1e-6, "{navy} {sky}");
+        // A hex code for the swatch would miss navy entirely.
+        assert!(relevance(&[QueryColor::new(blue.rgb)], &[shade([0x1f, 0x2f, 0x5a])]).is_none());
+        // Neutral gray is no blue: below the floor every search applies. A bluish gray (slate) is
+        // blue enough to be found, though less than a real blue.
+        let gray = relevance(&[blue], &[shade([0x80, 0x80, 0x80])]).unwrap_or(0.0);
+        assert!(gray < ABSOLUTE_FLOOR, "{gray}");
+        let slate = relevance(&[blue], &[shade([0x6a, 0x70, 0x78])]).unwrap();
+        assert!(slate >= ABSOLUTE_FLOOR && slate < navy, "{slate} {navy}");
+    }
+
+    #[test]
+    fn names_and_hex_codes_parse_and_label_as_the_field_sends_them() {
+        assert_eq!(
+            QueryColor::parse("#C0392B").map(|c| c.label()),
+            Some("#c0392b".into())
+        );
+        assert_eq!(
+            QueryColor::parse("blue").map(|c| c.label()),
+            Some("blue".into())
+        );
+        assert_eq!(
+            QueryColor::parse("#Grey").map(|c| c.label()),
+            Some("gray".into())
+        );
+        assert_eq!(QueryColor::parse("papayawhip"), None);
+        // The same name twice is one color; a name and its own swatch's hex are two.
+        let blue = QueryColor::parse("blue").unwrap();
+        let swatch = QueryColor::new(blue.rgb);
+        assert_eq!(normalize_query(&[blue, blue]).len(), 1);
+        assert_eq!(normalize_query(&[blue, swatch]).len(), 2);
     }
 
     #[test]

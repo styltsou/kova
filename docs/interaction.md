@@ -211,20 +211,26 @@ Searching everything (global search) will get its own design later.
   by words" with **Set up AI Search**, which opens the setup dialog.
 - **Colors** (color T5, decided 2026-12-12, `docs/proposals/color/t5-design.md`) are typed as hex
   codes among the words: `#` and six hex digits, or the short `#fa0`, case ignored. Without the
-  `#` it stays a word (`facade`, `c0ffee`). A code becomes a **pill** once finished: when the
+  `#` it stays a word (`facade`, `c0ffee`). **Color names** (decided 2026-12-13) are typed the same
+  way: `#red`, `#orange`, `#yellow`, `#green`, `#teal`, `#blue`, `#purple`, `#pink`, `#brown`,
+  `#beige`, `#gray` (or `#grey`), `#black`, `#white`. A name is a ballpark, not one color: it
+  searches a range (`#blue` finds navy, denim, sky and steel alike), for photos with that color
+  anywhere in their palette, not for an object of that color. Its pill shows a dot of a typical
+  shade and the name. Names are not CSS colors: there is no `#papayawhip`, and `#blue` is not
+  `#0000ff`. A code becomes a **pill** once finished: when the
   cursor is no longer in it or at its end (a space typed after it), or at once on paste, Enter or
   leaving the field, so `#fa0` does not turn into a pill on the way to `#fa0c3e`. Pills gather
   before the words in typed order: a rounded capsule with a dot of the color and its hex in a
   small monospace. Up to five; a sixth code stays text and the field says "Up to 5 colors". A
   color already there is not added twice. **Backspace** at the start of the words turns the last
-  pill back into text (the cursor after it). **Left** at the start of the words, or a click,
+  pill back into text (the cursor after it; a name comes back as `#blue`). **Left** at the start of the words, or a click,
   selects the last pill (pills are not in the tab order); Left and Right move between pills and
   back to the words, **Backspace** or **Delete** removes the selected one, and so does the **×**
   that opens inside the selected pill (decided 2026-12-13; the mouse can remove one pill without the
   keyboard, and the field takes focus back). Keys a pill handles do not reach the window's
   shortcuts, so Delete on a selected pill never moves photos to the Trash. Typing goes on in the
-  words. Clear removes the words and the pills. Text that is only a hex code on its way (`#`,
-  `#c0`, `#c0392b`) searches nothing yet, so typing a code shows no "nothing found" before it
+  words. Clear removes the words and the pills. Text that is only a color code on its way (`#`,
+  `#c0`, `#c0392b`, `#bl`) searches nothing yet, so typing a code shows no "nothing found" before it
   becomes a pill; Enter searches the text as it is. There is no picker and no search action on the
   info panel's swatches: a swatch's copied hex is pasted here.
 - **The field** appears at the top left of the content area, above the grid: a search icon and a

@@ -79,6 +79,35 @@ describe("typed colors (docs/interaction.md, AI Search)", () => {
   });
 });
 
+describe("color names", () => {
+  it("reads # and a known name as that name, case ignored, aliases followed", () => {
+    expect(parseColorCode("#blue")).toBe("blue");
+    expect(parseColorCode("#Teal")).toBe("teal");
+    expect(parseColorCode("#grey")).toBe("gray");
+    // Without the # it is a word; an unknown name is not a color.
+    expect(parseColorCode("blue")).toBeNull();
+    expect(parseColorCode("#papayawhip")).toBeNull();
+  });
+
+  it("takes a finished name like a hex code, and keeps one pill per name", () => {
+    expect(takeColors("sunset #orange #pink ", 21, [], false)).toMatchObject({
+      text: "sunset ",
+      colors: ["orange", "pink"],
+    });
+    expect(takeColors("#Gray ", 6, ["gray"], false)).toMatchObject({ text: "", colors: ["gray"] });
+    // On its way: #blu is still being typed.
+    expect(takeColors("#blu", 4, [], false).colors).toEqual([]);
+  });
+
+  it("searches nothing while a name is typed", () => {
+    for (const text of ["#b", "#bl", "#blu", "#blue", "#gre", "#grey"]) {
+      expect(wordsToSearch(text)).toBe("");
+    }
+    expect(wordsToSearch("#blueberry")).toBe("#blueberry");
+    expect(wordsToSearch("#zzz")).toBe("#zzz");
+  });
+});
+
 describe("words while a code is typed", () => {
   it("searches nothing for text that is only a hex code on its way", () => {
     for (const text of ["#", "#c0", "#c0392b", " #FA0 ", "#123456"]) {

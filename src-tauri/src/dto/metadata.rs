@@ -1,7 +1,7 @@
 //! Image metadata, progress counters and the viewer's info panel.
 
 use gallery_core::MediaKind;
-use gallery_core::color::{ColorCoverage, ColorHit, ColorResults, PaletteColor, hex};
+use gallery_core::color::{ColorCoverage, ColorHit, ColorResults, PaletteColor};
 use gallery_core::{ExifDetails, ImageMeta};
 use serde::Serialize;
 
@@ -154,7 +154,7 @@ impl From<ColorCoverage> for ColorCoverageDto {
 #[serde(rename_all = "camelCase")]
 pub struct ColorResultsDto {
     pub request: u64,
-    /// The colors searched, `#rrggbb`, after near-duplicates were merged.
+    /// The colors searched, `#rrggbb` or a name, after duplicates were merged.
     pub colors: Vec<String>,
     pub hits: Vec<ColorHitDto>,
     pub coverage: ColorCoverageDto,
@@ -164,7 +164,7 @@ impl From<ColorResults> for ColorResultsDto {
     fn from(results: ColorResults) -> Self {
         Self {
             request: results.request,
-            colors: results.colors.into_iter().map(hex).collect(),
+            colors: results.colors,
             hits: results.hits.into_iter().filter_map(color_hit_dto).collect(),
             coverage: results.coverage.into(),
         }
@@ -196,10 +196,10 @@ mod tests {
     }
 
     #[test]
-    fn color_results_are_sent_with_hex_colors_and_tile_fields() {
+    fn color_results_are_sent_with_their_colors_and_tile_fields() {
         let results = ColorResults {
             request: 7,
-            colors: vec![[200, 30, 30], [0, 0, 255]],
+            colors: vec!["#c81e1e".into(), "blue".into()],
             hits: vec![
                 ColorHit {
                     path: "/photos/a/red.jpg".into(),
@@ -224,7 +224,7 @@ mod tests {
         };
         let value = serde_json::to_value(ColorResultsDto::from(results)).expect("json");
         assert_eq!(value["request"], 7);
-        assert_eq!(value["colors"], serde_json::json!(["#c81e1e", "#0000ff"]));
+        assert_eq!(value["colors"], serde_json::json!(["#c81e1e", "blue"]));
         assert_eq!(value["hits"].as_array().map(Vec::len), Some(1));
         assert_eq!(value["hits"][0]["name"], "red.jpg");
         assert_eq!(value["hits"][0]["kind"], "jpeg");

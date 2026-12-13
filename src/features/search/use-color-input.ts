@@ -83,7 +83,9 @@ export function useColorInput({ inputRef, text, colors, apply }: ColorInputOptio
       if (!atStart || colors.length === 0) return false;
       if (event.key === "Backspace") {
         event.preventDefault();
-        const last = colors[colors.length - 1] ?? "";
+        // A name goes back as the code that made it: `#blue`.
+        const color = colors[colors.length - 1] ?? "";
+        const last = color.startsWith("#") ? color : `#${color}`;
         set(text === "" ? last : `${last} ${text}`, colors.slice(0, -1), last.length);
         return true;
       }

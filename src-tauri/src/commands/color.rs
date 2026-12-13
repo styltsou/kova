@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use gallery_core::CoreError;
-use gallery_core::color::{ColorSearch, parse_hex};
+use gallery_core::color::{ColorSearch, QueryColor};
 use tauri::State;
 
 use crate::dto::{ApiError, ColorResultsDto};
@@ -71,11 +71,11 @@ pub fn color_search_waiting(state: State<'_, AppState>) -> usize {
         .map_or(0, |service| service.waiting())
 }
 
-fn parse_colors(colors: &[String]) -> ApiResult<Vec<[u8; 3]>> {
+fn parse_colors(colors: &[String]) -> ApiResult<Vec<QueryColor>> {
     colors
         .iter()
         .map(|color| {
-            parse_hex(color)
+            QueryColor::parse(color)
                 .ok_or_else(|| CoreError::InvalidQuery(format!("{color:?} is not a color.")))
         })
         .collect::<Result<Vec<_>, _>>()

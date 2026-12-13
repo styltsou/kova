@@ -1,5 +1,6 @@
 import { X } from "lucide-react";
 import { useImperativeHandle, useRef, type KeyboardEvent, type Ref } from "react";
+import { colorSwatch } from "@/features/search/color-names";
 import { cn } from "@/lib/utils";
 
 /** Moves keyboard focus onto the pills from the field. */
@@ -20,7 +21,8 @@ interface ColorPillsProps {
 
 /**
  * The colors typed in the search field, as pills before the words (color T5): a dot of the color
- * and its hex. They are not in the tab order: Left from the start of the words, or a click, selects one, and Left
+ * and its hex, or for a name (decided 2026-12-13) a dot of its typical shade and the name. They
+ * are not in the tab order: Left from the start of the words, or a click, selects one, and Left
  * and Right move between them and back to the words. Backspace or Delete removes the selected
  * one, and so does the × that opens on it while it is selected (decided 2026-12-13). Keys a pill
  * handles stop here: a focused button is not a text field, so the window's shortcuts (Delete
@@ -97,7 +99,7 @@ export function ColorPills({ colors, onRemove, onLeave, onEscape, ref }: ColorPi
             <span
               aria-hidden="true"
               className="size-3 rounded-full shadow-[inset_0_0_0_1px_rgb(0_0_0/0.18)]"
-              style={{ backgroundColor: color }}
+              style={{ backgroundColor: colorSwatch(color) }}
             />
             {color}
           </button>

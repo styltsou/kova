@@ -146,6 +146,20 @@ describe("color search in the search field (docs/interaction.md, AI Search)", ()
     expect(trashImages).not.toHaveBeenCalled();
   });
 
+  it("#name becomes a pill with the name, searches it as a name, and Backspace gives back #name", async () => {
+    const { user, field } = await openField();
+    await user.type(field, "#bl");
+    expect(colorSearch).not.toHaveBeenCalled();
+    await user.type(field, "ue ");
+    expect(pills()).toEqual(["blue"]);
+    expect(screen.getByRole("button", { name: "Color blue" })).toBeInTheDocument();
+    expect(colorSearch).toHaveBeenLastCalledWith(expect.any(Number), ["blue"], data.pictures, 100);
+    await screen.findByText("2 matches");
+    await user.keyboard("{Backspace}");
+    expect(pills()).toEqual([]);
+    expect(field).toHaveValue("#blue");
+  });
+
   it("takes up to five colors; a sixth stays text and the field says so", async () => {
     const { user, field } = await openField();
     await user.type(field, "#000 #111 #222 #333 #444 #555 ");
