@@ -37,8 +37,17 @@ describe("dragging a photo onto a folder (docs/interaction.md)", () => {
     document.elementFromPoint = () => under;
   });
 
+  // A mouse, as in the app. Without a pointer type the press counts as a touch, and the photo's
+  // and the gallery's context menus start their long-press timers (700 ms): on a slow run they
+  // open mid-test and turn off pointer events on the whole page.
   const drag = (tile: HTMLElement, onto: Element | null) => {
-    fireEvent.pointerDown(tile, { button: 0, buttons: 1, clientX: 0, clientY: 0 });
+    fireEvent.pointerDown(tile, {
+      button: 0,
+      buttons: 1,
+      clientX: 0,
+      clientY: 0,
+      pointerType: "mouse",
+    });
     under = onto;
     fireEvent.pointerMove(window, { buttons: 1, clientX: 40, clientY: 40 });
   };
