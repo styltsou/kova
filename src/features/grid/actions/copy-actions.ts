@@ -1,5 +1,6 @@
 import { useSearchStore } from "@/features/search/search-store";
-import { refreshListings, undoLastAction } from "@/features/trash/actions";
+import { refreshListings } from "@/features/trash/actions/shared";
+import { undoLastAction } from "@/features/trash/actions/undo";
 import { useToastStore } from "@/features/trash/toast-store";
 import { useUndoStore } from "@/features/trash/undo-store";
 import { copyFiles, errorMessage, pasteFiles } from "@/lib/bindings";

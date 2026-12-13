@@ -3,12 +3,9 @@ import { useEditStore } from "@/features/edit/edit-store";
 import { itemPath, type GalleryItem } from "@/features/grid/items";
 import { masonryMoveVertical, type MasonryLayout } from "@/features/grid/layout/masonry";
 import { moveVertical, type GridRow } from "@/features/grid/layout/rows";
-import {
-  requestTrash,
-  rotatePhotos,
-  type TrashRequest,
-  VIDEOS_LOCKED_MESSAGE,
-} from "@/features/trash/actions";
+import { rotatePhotos } from "@/features/trash/actions/rotate";
+import { VIDEOS_LOCKED_MESSAGE } from "@/features/trash/actions/shared";
+import { requestTrash, type TrashRequest } from "@/features/trash/actions/trash";
 import { useToastStore } from "@/features/trash/toast-store";
 import type { MetadataMap } from "@/hooks/use-metadata";
 import { useUIStore } from "@/stores/ui-store";

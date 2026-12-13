@@ -2,7 +2,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { trashFolder, trashImages, undoFileActions } from "@/lib/bindings";
-import { requestTrash } from "@/features/trash/actions";
+import { requestTrash } from "@/features/trash/actions/trash";
 import { TrashConfirmDialog } from "@/features/trash/TrashConfirmDialog";
 import { useTrashConfirmStore } from "@/features/trash/trash-confirm-store";
 import { useToastStore } from "@/features/trash/toast-store";
@@ -87,9 +87,7 @@ describe("Trash confirmation", () => {
     expect(trashFolder).toHaveBeenCalledWith(trips.path);
     expect(trashFolder).toHaveBeenCalledWith(pets.path);
     await waitFor(() =>
-      expect(useToastStore.getState().toast?.message).toBe(
-        "Moved 3 photos and 2 folders to Trash",
-      ),
+      expect(useToastStore.getState().toast?.message).toBe("Moved 3 photos and 2 folders to Trash"),
     );
 
     // One Undo brings everything back.

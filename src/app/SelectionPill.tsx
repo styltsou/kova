@@ -4,7 +4,7 @@ import { AnimatePresence } from "motion/react";
 import * as m from "motion/react-m";
 import { Tip } from "@/components/ui/tooltip";
 import type { GalleryItem } from "@/features/grid/items";
-import { requestTrash, trashRequestFor } from "@/features/trash/actions";
+import { requestTrash, trashRequestFor } from "@/features/trash/actions/trash";
 import { formatCount } from "@/lib/format";
 import { ACCENT_GLASS, DESTRUCTIVE_GLASS } from "@/lib/glass";
 import { EASE_OUT } from "@/lib/motion/motion";

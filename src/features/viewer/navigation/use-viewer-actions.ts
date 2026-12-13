@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useEditStore } from "@/features/edit/edit-store";
 import { usePaletteStore } from "@/features/palette/palette-store";
-import { rotatePhotos, trashPhotos } from "@/features/trash/actions";
+import { rotatePhotos } from "@/features/trash/actions/rotate";
+import { trashPhotos } from "@/features/trash/actions/trash";
 import { useToastStore } from "@/features/trash/toast-store";
 import type { Size } from "@/features/viewer/transform";
 import { useUIStore } from "@/stores/ui-store";

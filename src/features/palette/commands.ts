@@ -37,12 +37,12 @@ import { openSearch } from "@/features/search/open-search";
 import { useSearchStore } from "@/features/search/search-store";
 import { refreshSearchStatus } from "@/features/search/use-search-status";
 import { useToastStore } from "@/features/trash/toast-store";
+import { rotatePhotos } from "@/features/trash/actions/rotate";
 import {
   describeTrashRequest,
   requestTrash,
-  rotatePhotos,
   trashRequestFor,
-} from "@/features/trash/actions";
+} from "@/features/trash/actions/trash";
 import { TRASH_CONFIRM_THRESHOLD } from "@/features/trash/trash-confirm-store";
 import { errorMessage, searchAddFolder } from "@/lib/bindings";
 import { basename, formatCount, isPathInside, parentPath, toastName } from "@/lib/format";

@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import type { TrashRequest } from "@/features/trash/actions";
+import type { TrashRequest } from "@/features/trash/actions/trash";
 
 /** Moving this many photos or more to the Trash at once asks first (decided 2026-12-08). */
 export const TRASH_CONFIRM_THRESHOLD = 20;

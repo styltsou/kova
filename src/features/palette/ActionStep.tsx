@@ -5,7 +5,7 @@ import { initialActionName, invalidActionName } from "@/features/folders/action-
 import { performFolderAction } from "@/features/folders/actions";
 import type { ActionStep } from "@/features/palette/action-step";
 import { usePaletteStore } from "@/features/palette/palette-store";
-import { describeTrashRequest, trashSelection } from "@/features/trash/actions";
+import { describeTrashRequest, trashSelection } from "@/features/trash/actions/trash";
 import { errorMessage } from "@/lib/bindings";
 import { toastName } from "@/lib/format";
 import { cn } from "@/lib/utils";

@@ -4,7 +4,7 @@ import {
   type DropTarget,
   type PhotoDrag,
 } from "@/features/drag/drag-store";
-import { movePhotos } from "@/features/trash/actions";
+import { movePhotos } from "@/features/trash/actions/move";
 import { parentFolder } from "@/lib/format";
 import type { FileEntry } from "@/types/gallery";
 

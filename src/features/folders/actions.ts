@@ -6,7 +6,8 @@ import {
   renameMedia,
   trashFolder,
 } from "@/lib/bindings";
-import { refreshListings, undoLastAction } from "@/features/trash/actions";
+import { refreshListings } from "@/features/trash/actions/shared";
+import { undoLastAction } from "@/features/trash/actions/undo";
 import { useUndoStore } from "@/features/trash/undo-store";
 import { useToastStore } from "@/features/trash/toast-store";
 import { useSearchStore } from "@/features/search/search-store";

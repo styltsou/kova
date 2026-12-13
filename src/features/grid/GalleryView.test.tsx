@@ -13,7 +13,7 @@ import type { GalleryItem } from "@/features/grid/items";
 import { SECTION_HEADER_HEIGHT } from "@/features/grid/layout/layout";
 import { useAppShortcuts } from "@/app/shortcuts/use-app-shortcuts";
 import { trashImages } from "@/lib/bindings";
-import { trashSelection } from "@/features/trash/actions";
+import { trashSelection } from "@/features/trash/actions/trash";
 import { useTrashConfirmStore } from "@/features/trash/trash-confirm-store";
 import { resetUnplayablePreviews } from "@/features/grid/tiles/HoverPreview";
 import { installHoverLifecycle } from "@/lib/hover";

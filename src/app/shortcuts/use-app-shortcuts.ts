@@ -9,7 +9,7 @@ import { useTrashConfirmStore } from "@/features/trash/trash-confirm-store";
 import { usePaletteStore } from "@/features/palette/palette-store";
 import { openSearch } from "@/features/search/open-search";
 import { resultsShown, useSearchStore } from "@/features/search/search-store";
-import { undoLastAction } from "@/features/trash/actions";
+import { undoLastAction } from "@/features/trash/actions/undo";
 import { isEditableTarget } from "@/lib/shortcuts";
 import { useUIStore } from "@/stores/ui-store";
 

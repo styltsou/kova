@@ -13,7 +13,7 @@ import { useFolderActionStore } from "@/features/folders/folder-action-store";
 import type { ActionStep } from "@/features/palette/action-step";
 import { duplicatePhotos } from "@/features/grid/actions/copy-actions";
 import { copyPhotos, mediaNoun } from "@/features/grid/actions/copy-photo";
-import { describeTrashRequest, requestTrash, trashPhotos } from "@/features/trash/actions";
+import { describeTrashRequest, requestTrash, trashPhotos } from "@/features/trash/actions/trash";
 import { TRASH_CONFIRM_THRESHOLD } from "@/features/trash/trash-confirm-store";
 import { useToastStore } from "@/features/trash/toast-store";
 import { errorMessage, reveal } from "@/lib/bindings";

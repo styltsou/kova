@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef } from "react";
 import { isDirty, outputPixels, toPayload, useEditStore } from "@/features/edit/edit-store";
-import { saveEditedPhoto } from "@/features/trash/actions";
+import { saveEditedPhoto } from "@/features/trash/actions/save";
 import type { SaveMode } from "@/types/gallery";
 
 /** Owns exit cleanup and saving; the store remains the sole edit-state owner. */

@@ -12,7 +12,7 @@ import {
   describeTrashRequest,
   trashSelection,
   type TrashRequest,
-} from "@/features/trash/actions";
+} from "@/features/trash/actions/trash";
 import { useTrashConfirmStore } from "@/features/trash/trash-confirm-store";
 
 /** Asks before a selection with folders, or a large one, goes to the Trash. Mounted once, in the app shell. */

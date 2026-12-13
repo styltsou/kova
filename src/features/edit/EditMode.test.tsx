@@ -4,11 +4,11 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { EditMode } from "@/features/edit/EditMode";
 import { useEditStore } from "@/features/edit/edit-store";
 import { useCropGeometry } from "@/features/edit/preview/use-crop-geometry";
-import { saveEditedPhoto } from "@/features/trash/actions";
+import { saveEditedPhoto } from "@/features/trash/actions/save";
 import { useUIStore } from "@/stores/ui-store";
 import type { FileEntry, SaveResult } from "@/types/gallery";
 
-vi.mock("@/features/trash/actions", () => ({ saveEditedPhoto: vi.fn() }));
+vi.mock("@/features/trash/actions/save", () => ({ saveEditedPhoto: vi.fn() }));
 
 const entry: FileEntry = {
   path: "/fixtures/photo.jpg",
