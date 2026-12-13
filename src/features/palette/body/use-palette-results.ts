@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { commandGroups } from "@/features/palette/commands";
+import { commandGroups } from "@/features/palette/commands/groups";
 import {
   MAX_FOLDERS,
   MAX_NAME_PHOTOS,

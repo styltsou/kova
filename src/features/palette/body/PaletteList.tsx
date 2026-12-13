@@ -3,7 +3,7 @@ import { Play, Search } from "lucide-react";
 import { Shortcut } from "@/components/ui/kbd";
 import { OpenMark } from "@/features/palette/OpenMark";
 import { PaletteActionStep } from "@/features/palette/ActionStep";
-import type { CommandGroup } from "@/features/palette/commands";
+import type { CommandGroup } from "@/features/palette/commands/types";
 import {
   SKELETON_PHOTOS,
   gridClass,

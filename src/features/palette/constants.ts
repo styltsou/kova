@@ -1,7 +1,7 @@
 import { Monitor, Moon, Sun } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { ThemeMode } from "@/types/gallery";
-import type { Command } from "@/features/palette/commands";
+import type { Command } from "@/features/palette/commands/types";
 import type { Mode, PickerKind } from "@/features/palette/types";
 
 /** Folders and photos share one grid: a row of folders, then up to three rows of photos. */

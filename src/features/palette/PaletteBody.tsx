@@ -10,7 +10,7 @@ import { usePaletteInput } from "@/features/palette/body/use-palette-input";
 import { usePalettePicker } from "@/features/palette/body/use-palette-picker";
 import { usePaletteResults } from "@/features/palette/body/use-palette-results";
 import { usePaletteSelection } from "@/features/palette/body/use-palette-selection";
-import { type Command } from "@/features/palette/commands";
+import { type Command } from "@/features/palette/commands/types";
 import { CARD, MODE_TEXT } from "@/features/palette/constants";
 import { usePaletteStore } from "@/features/palette/palette-store";
 import { PickerPopover } from "@/features/palette/picker/PickerPopover";

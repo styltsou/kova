@@ -1,5 +1,5 @@
 import { defaultFilter } from "cmdk";
-import type { CommandGroup } from "@/features/palette/commands";
+import type { CommandGroup } from "@/features/palette/commands/types";
 
 /** Without a query, the groups as they are; with one, matching commands, best group first. */
 export function rankGroups(groups: CommandGroup[], query: string): CommandGroup[] {
