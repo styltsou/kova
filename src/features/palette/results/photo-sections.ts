@@ -18,11 +18,14 @@ export function photoSections({
   recent,
   ranked,
   waiting,
+  note,
 }: {
   typed: boolean;
   recent: FileEntry[];
   ranked: Ranked | null;
   waiting: number;
+  /** The list's heading, when the search has something to say about what it covered (colors). */
+  note?: string;
 }): PhotoSection[] {
   if (!typed) {
     return recent.length > 0
@@ -33,6 +36,7 @@ export function photoSections({
   if (photos.length === 0) return [];
   // One list (decided 2026-12-09), without a heading; only a note while photos are still being
   // prepared.
-  const heading = waiting > 0 ? `${formatCount(waiting, "photo")} still being prepared` : "";
+  const heading =
+    note ?? (waiting > 0 ? `${formatCount(waiting, "photo")} still being prepared` : "");
   return [{ id: "photos", heading, photos }];
 }

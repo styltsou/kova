@@ -1,5 +1,10 @@
 import { create } from "zustand";
-import { startFieldSearch, type FieldAnswer } from "@/features/search/field-search";
+import {
+  fieldSearchOptions,
+  startFieldSearch,
+  type FieldAnswer,
+} from "@/features/search/field-search";
+import { wordsToSearch } from "@/features/search/color-query";
 import { SEARCH_STATUS_KEY } from "@/features/search/status-key";
 import { queryClient } from "@/lib/query/query-client";
 import { isPathInside } from "@/lib/format";
@@ -64,7 +69,7 @@ export interface SearchState {
   /** Searches as you type; emptying the field clears the results. Keeps the colors. */
   setDraft: (draft: string) => void;
   /** Change the words and the colors together; emptying both clears the results. */
-  edit: (draft: string, colors: string[]) => void;
+  edit: (draft: string, colors: string[], now?: boolean) => void;
   /** Search the field's words and colors, or `text` when given, asking the model at once. */
   submit: (text?: string) => void;
   /** Run the shown query again (after indexing progressed or files changed). */
@@ -167,7 +172,8 @@ export const useSearchStore = create<SearchState>()((set, get) => {
    */
   const run = (text: string, colors: string[], now: boolean) => {
     const state = get();
-    const query = text.trim();
+    // Text that is only a hex code on its way searches nothing yet (Enter searches it as it is).
+    const query = (now ? text : wordsToSearch(text)).trim();
     if (!state.active || state.folder === null || (query === "" && colors.length === 0)) return;
     const status = queryClient.getQueryData<SearchStatus>(SEARCH_STATUS_KEY);
     const words =
@@ -187,7 +193,7 @@ export const useSearchStore = create<SearchState>()((set, get) => {
     stop = startFieldSearch(
       query,
       colors,
-      { folder: state.folder, words, now, keep: state.answer?.photos ?? null },
+      fieldSearchOptions(state.folder, { words, now, keep: state.answer?.photos ?? null }),
       (answer) => {
         if (!get().active) return;
         set({ answer, searching: answer.searching, outdated: false });
@@ -237,7 +243,7 @@ export const useSearchStore = create<SearchState>()((set, get) => {
 
     setDraft: (draft) => get().edit(draft, get().colors),
 
-    edit: (draft, colors) => {
+    edit: (draft, colors, now) => {
       const previous = get();
       const wordsChanged = draft.trim() !== previous.draft.trim();
       const colorsChanged = !sameColors(colors, previous.colors);
@@ -247,7 +253,7 @@ export const useSearchStore = create<SearchState>()((set, get) => {
         if (state.answer !== null || state.searching) endResults(true);
       } else if (wordsChanged || colorsChanged) {
         // Colors search at once; words keep their pause while they are being typed.
-        run(draft, colors, !wordsChanged);
+        run(draft, colors, now ?? !wordsChanged);
       }
     },
 

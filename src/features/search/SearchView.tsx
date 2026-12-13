@@ -1,12 +1,4 @@
-import {
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  type FocusEvent,
-  type KeyboardEvent,
-} from "react";
+import { useEffect, useMemo, useRef, type FocusEvent, type KeyboardEvent } from "react";
 import * as m from "motion/react-m";
 import { FolderPlus, Loader2, RefreshCw, Search, SearchX, Sparkles, X } from "lucide-react";
 import { Tip } from "@/components/ui/tooltip";
@@ -14,9 +6,14 @@ import { GalleryView } from "@/features/grid/GalleryView";
 import type { GalleryItem } from "@/features/grid/items";
 import { GRID_PADDING } from "@/features/grid/layout/layout";
 import type { MetadataMap } from "@/hooks/use-metadata";
-import { ColorPills, type ColorPillsHandle } from "@/features/search/ColorPills";
-import { takeColors } from "@/features/search/color-query";
-import { FIELD_LIMITS, watchColorWaiting, type FieldAnswer } from "@/features/search/field-search";
+import { ColorPills } from "@/features/search/ColorPills";
+import { useColorInput } from "@/features/search/use-color-input";
+import {
+  FIELD_LIMITS,
+  noColorsNote,
+  watchColorWaiting,
+  type FieldAnswer,
+} from "@/features/search/field-search";
 import { rankAnswer } from "@/features/search/scoped-search";
 import { SearchEmptyState } from "@/features/search/SearchEmptyState";
 import { resultsShown, useSearchStore } from "@/features/search/search-store";
@@ -144,13 +141,12 @@ export function SearchBar({ firstPath }: { firstPath: string | null }) {
   const showVideos = useUIStore((state) => state.showVideos);
   const focusField = useSearchStore((state) => state.focusField);
   const inputRef = useRef<HTMLInputElement | null>(null);
-  const pillsRef = useRef<ColorPillsHandle | null>(null);
-  /** Where the cursor goes once the field shows the words just set. */
-  const cursorRef = useRef<number | null>(null);
-  /** The next change comes from a paste: every code in it is finished. */
-  const pastedRef = useRef(false);
-  /** A sixth color was typed and stayed text. */
-  const [overflow, setOverflow] = useState(false);
+  const colorInput = useColorInput({
+    inputRef,
+    text: draft,
+    colors,
+    apply: edit,
+  });
 
   const status = useSearchStatus().data;
   const listed = useMemo(() => status?.folders.map((entry) => entry.path) ?? [], [status]);
@@ -175,13 +171,6 @@ export function SearchBar({ firstPath }: { firstPath: string | null }) {
     input.select();
   }, [focusField]);
 
-  useLayoutEffect(() => {
-    const cursor = cursorRef.current;
-    if (cursor === null) return;
-    cursorRef.current = null;
-    inputRef.current?.setSelectionRange(cursor, cursor);
-  }, [draft, colors]);
-
   // While palettes are read, offer to refresh once fewer photos wait than these results saw.
   const waiting = answer?.colored?.coverage.waiting ?? 0;
   useEffect(() => {
@@ -189,67 +178,14 @@ export function SearchBar({ firstPath }: { firstPath: string | null }) {
     return watchColorWaiting(waiting, () => useSearchStore.getState().markOutdated());
   }, [answer, waiting, outdated]);
 
-  /** Set the words and colors, putting the cursor at `cursor` in the words. */
-  const change = (text: string, nextColors: string[], cursor: number | null) => {
-    cursorRef.current = cursor;
-    if (nextColors.length < MAX_SEARCH_COLORS) setOverflow(false);
-    edit(text, nextColors);
-  };
-
-  /** Finish every code in the field (Enter, leaving it): finished codes become pills. */
-  const finishCodes = (input: HTMLInputElement) => {
-    const taken = takeColors(input.value, input.selectionStart ?? input.value.length, colors, true);
-    setOverflow(taken.overflow);
-    if (taken.text !== input.value) {
-      cursorRef.current = taken.cursor;
-      useSearchStore.setState({ draft: taken.text, colors: taken.colors });
-    }
-    return taken;
-  };
-
-  const handleChange = (input: HTMLInputElement) => {
-    const finishAll = pastedRef.current;
-    pastedRef.current = false;
-    const taken = takeColors(
-      input.value,
-      input.selectionStart ?? input.value.length,
-      colors,
-      finishAll,
-    );
-    setOverflow(taken.overflow);
-    change(taken.text, taken.colors, taken.text !== input.value ? taken.cursor : null);
-  };
-
-  /** Back from the pills to the start of the words, with a character typed there. */
-  const leavePills = (typed?: string) => {
-    const input = inputRef.current;
-    if (!input) return;
-    input.focus();
-    if (typed) change(typed + draft, colors, typed.length);
-    else input.setSelectionRange(0, 0);
-  };
-
   const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    const input = event.currentTarget;
-    const atStart = input.selectionStart === 0 && input.selectionEnd === 0;
     if (event.key === "Enter") {
       event.preventDefault();
-      finishCodes(input);
-      submit();
+      // A code just finished searches at once; otherwise Enter asks the model without the pause.
+      if (!colorInput.finish(event.currentTarget)) submit();
       return;
     }
-    if (atStart && colors.length > 0 && event.key === "Backspace") {
-      // The last pill becomes text again, the cursor after it.
-      event.preventDefault();
-      const last = colors[colors.length - 1] ?? "";
-      change(draft === "" ? last : `${last} ${draft}`, colors.slice(0, -1), last.length);
-      return;
-    }
-    if (atStart && colors.length > 0 && event.key === "ArrowLeft") {
-      event.preventDefault();
-      pillsRef.current?.focusLast();
-      return;
-    }
+    if (colorInput.key(event)) return;
     if (event.key === "Escape") {
       event.preventDefault();
       event.stopPropagation();
@@ -270,10 +206,10 @@ export function SearchBar({ firstPath }: { firstPath: string | null }) {
   // An empty field closes when focus moves elsewhere in the window: nothing was searched, so
   // nothing is lost. Switching to another window keeps it.
   const handleBlur = (event: FocusEvent<HTMLInputElement>) => {
-    const taken = finishCodes(event.currentTarget);
-    if (taken.text !== event.currentTarget.value) useSearchStore.getState().submit();
+    // A code left unfinished becomes a pill, and the field is not empty then.
+    if (colorInput.finish(event.currentTarget)) return;
     if (!document.hasFocus()) return;
-    if (taken.text.trim() !== "" || taken.colors.length > 0) return;
+    if (event.currentTarget.value.trim() !== "" || colors.length > 0) return;
     const state = useSearchStore.getState();
     if (state.answer !== null || state.searching) return;
     leave();
@@ -356,16 +292,10 @@ export function SearchBar({ firstPath }: { firstPath: string | null }) {
           />
         )}
         <ColorPills
-          ref={pillsRef}
+          ref={colorInput.pillsRef}
           colors={colors}
-          onRemove={(index) =>
-            change(
-              draft,
-              colors.filter((_, at) => at !== index),
-              null,
-            )
-          }
-          onLeave={leavePills}
+          onRemove={colorInput.remove}
+          onLeave={colorInput.leavePills}
           onEscape={() => leave()}
         />
         <input
@@ -373,10 +303,8 @@ export function SearchBar({ firstPath }: { firstPath: string | null }) {
           type="search"
           value={draft}
           maxLength={SEARCH_MAX_QUERY_CHARS}
-          onChange={(event) => handleChange(event.currentTarget)}
-          onPaste={() => {
-            pastedRef.current = true;
-          }}
+          onChange={(event) => colorInput.change(event.currentTarget)}
+          onPaste={colorInput.paste}
           onKeyDown={handleKeyDown}
           onBlur={handleBlur}
           placeholder={
@@ -404,7 +332,7 @@ export function SearchBar({ firstPath }: { firstPath: string | null }) {
           ) : notSearchable ? (
             <NotSearchable folder={folder} />
           ) : null}
-          {overflow ? <span>Up to {MAX_SEARCH_COLORS} colors</span> : null}
+          {colorInput.overflow ? <span>Up to {MAX_SEARCH_COLORS} colors</span> : null}
           {summary ? <span className="text-foreground/80">{summary}</span> : null}
           {notes.length > 0 ? <span>{notes.join(" · ")}</span> : null}
           {outdated && shown ? (
@@ -426,8 +354,7 @@ export function SearchBar({ firstPath }: { firstPath: string | null }) {
               aria-label="Clear search"
               onMouseDown={(event) => event.preventDefault()}
               onClick={() => {
-                setOverflow(false);
-                edit("", []);
+                colorInput.clear();
                 inputRef.current?.focus();
               }}
               className="inline-flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-[background-color,color,transform] duration-150 ease-out hover:bg-foreground/[0.08] hover:text-foreground active:scale-[0.94] [&_svg]:size-[18px]"
@@ -542,15 +469,4 @@ export function SearchResultsView({
       onVisiblePathsChange={onVisiblePathsChange}
     />
   );
-}
-
-/** The empty state's line for a search with colors. */
-export function noColorsNote(answer: FieldAnswer): string {
-  const waiting = answer.colored?.coverage.waiting ?? 0;
-  if (waiting > 0) {
-    return `Kova is still reading the colors of ${formatCount(waiting, "photo")}. A later search may find more.`;
-  }
-  return answer.colors.length === 1
-    ? "No photo here has this color."
-    : "No photo here has these colors.";
 }

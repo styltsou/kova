@@ -1,3 +1,4 @@
+import { X } from "lucide-react";
 import { useImperativeHandle, useRef, type KeyboardEvent, type Ref } from "react";
 import { cn } from "@/lib/utils";
 
@@ -19,9 +20,11 @@ interface ColorPillsProps {
 
 /**
  * The colors typed in the search field, as pills before the words (color T5): a dot of the color
- * and its hex. They are not in the tab order: Left from the start of the words, or a click,
- * selects one, and Left and Right move between them and back to the words. Backspace or Delete
- * removes the selected one.
+ * and its hex. They are not in the tab order: Left from the start of the words, or a click, selects one, and Left
+ * and Right move between them and back to the words. Backspace or Delete removes the selected
+ * one, and so does the × that opens on it while it is selected (decided 2026-12-13). Keys a pill
+ * handles stop here: a focused button is not a text field, so the window's shortcuts (Delete
+ * moves photos to the Trash) must not see them.
  */
 export function ColorPills({ colors, onRemove, onLeave, onEscape, ref }: ColorPillsProps) {
   const pills = useRef<(HTMLButtonElement | null)[]>([]);
@@ -33,15 +36,19 @@ export function ColorPills({ colors, onRemove, onLeave, onEscape, ref }: ColorPi
 
   const handleKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
     const plain = !event.ctrlKey && !event.metaKey && !event.altKey;
-    if (event.key === "ArrowLeft") {
+    const handled = () => {
       event.preventDefault();
+      event.stopPropagation();
+    };
+    if (event.key === "ArrowLeft") {
+      handled();
       if (index > 0) focus(index - 1);
     } else if (event.key === "ArrowRight") {
-      event.preventDefault();
+      handled();
       if (index < colors.length - 1) focus(index + 1);
       else onLeave();
     } else if (event.key === "Backspace" || event.key === "Delete") {
-      event.preventDefault();
+      handled();
       // Backspace selects the pill before, Delete the one after; past either end, the words.
       const next = event.key === "Backspace" ? index - 1 : index;
       onRemove(index);
@@ -50,12 +57,11 @@ export function ColorPills({ colors, onRemove, onLeave, onEscape, ref }: ColorPi
         window.requestAnimationFrame(() => focus(next));
       } else onLeave();
     } else if (event.key === "Escape") {
-      event.preventDefault();
-      event.stopPropagation();
+      handled();
       onEscape();
     } else if (plain && event.key.length === 1) {
       // Typing goes on in the words.
-      event.preventDefault();
+      handled();
       onLeave(event.key);
     }
   };
@@ -63,7 +69,15 @@ export function ColorPills({ colors, onRemove, onLeave, onEscape, ref }: ColorPi
   return (
     <div className="flex shrink-0 items-center gap-1.5" role="list" aria-label="Colors">
       {colors.map((color, index) => (
-        <div key={color} role="listitem" className="flex">
+        <div
+          key={color}
+          role="listitem"
+          className={cn(
+            "group/pill flex translate-y-[1.5px] items-center rounded-full bg-foreground/[0.07] text-foreground",
+            "transition-[background-color,box-shadow] duration-150 ease-out",
+            "focus-within:bg-foreground/[0.12] focus-within:ring-2 focus-within:ring-ring/60",
+          )}
+        >
           <button
             ref={(node) => {
               pills.current[index] = node;
@@ -78,11 +92,7 @@ export function ColorPills({ colors, onRemove, onLeave, onEscape, ref }: ColorPi
               event.currentTarget.focus();
             }}
             onKeyDown={(event) => handleKeyDown(event, index)}
-            className={cn(
-              "inline-flex h-6 translate-y-[1.5px] items-center gap-1.5 rounded-full bg-foreground/[0.07] pr-2 pl-1.5 font-mono text-[12px] text-foreground outline-none",
-              "transition-[background-color,box-shadow] duration-150 ease-out",
-              "focus:bg-foreground/[0.12] focus:ring-2 focus:ring-ring/60",
-            )}
+            className="inline-flex h-6 items-center gap-1.5 rounded-full pr-2 pl-1.5 font-mono text-[12px] outline-none group-focus-within/pill:pr-1"
           >
             <span
               aria-hidden="true"
@@ -91,6 +101,25 @@ export function ColorPills({ colors, onRemove, onLeave, onEscape, ref }: ColorPi
             />
             {color}
           </button>
+          {/* Opens on the selected pill: the grid column grows from nothing, so the pill widens
+              rather than jumps. The button keeps the pill selected while it is pressed. */}
+          <div className="grid grid-cols-[0fr] transition-[grid-template-columns] duration-150 ease-out group-focus-within/pill:grid-cols-[1fr] motion-reduce:transition-none">
+            <div className="overflow-hidden">
+              <button
+                type="button"
+                tabIndex={-1}
+                aria-label={`Remove ${color}`}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => {
+                  onRemove(index);
+                  onLeave();
+                }}
+                className="mr-1 inline-flex size-4 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-foreground/[0.12] hover:text-foreground"
+              >
+                <X className="size-3" aria-hidden="true" />
+              </button>
+            </div>
+          </div>
         </div>
       ))}
     </div>

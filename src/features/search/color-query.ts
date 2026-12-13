@@ -23,6 +23,15 @@ export function parseColorCode(token: string): string | null {
   return `#${full}`;
 }
 
+/**
+ * The words to search while typing: none while the text is only a hex code on its way (`#`,
+ * `#c0`, `#c0392b`), so typing a code does not search for it, and then show nothing found, before
+ * it becomes a pill. Enter in the field searches the text as it is (a file named `#1234`).
+ */
+export function wordsToSearch(text: string): string {
+  return /^\s*#[0-9a-f]{0,6}\s*$/i.test(text) ? "" : text;
+}
+
 export interface TakenColors {
   /** The field's text with the finished codes taken out. */
   text: string;

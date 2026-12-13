@@ -44,11 +44,15 @@ import { folderName, mergeFolders, paletteFolders } from "@/features/palette/res
 import { photoSections } from "@/features/palette/results/photo-sections";
 import { rankGroups } from "@/features/palette/results/ranking";
 import { Thumbnail } from "@/features/palette/results/Thumbnail";
-import { rankAnswer, useSearch } from "@/features/search/scoped-search";
+import { ColorPills } from "@/features/search/ColorPills";
+import { wordsToSearch } from "@/features/search/color-query";
+import { coloredFiles, noColorsNote, useFieldSearch } from "@/features/search/field-search";
+import { rankAnswer } from "@/features/search/scoped-search";
 import { SearchEmptyState } from "@/features/search/SearchEmptyState";
 import { useSearchStore } from "@/features/search/search-store";
+import { useColorInput } from "@/features/search/use-color-input";
 import { isSearchReady, useSearchStatus } from "@/features/search/use-search-status";
-import { basename, parentPath } from "@/lib/format";
+import { basename, formatCount, parentPath } from "@/lib/format";
 import { applyTheme } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 import { useUIStore } from "@/stores/ui-store";
@@ -70,6 +74,8 @@ export function PaletteBody({
 }) {
   const [mode, setMode] = useState<Mode>("search");
   const [query, setQuery] = useState("");
+  /** Colors typed in the search field, as pills (decided 2026-12-13); the Search tab's only. */
+  const [colors, setColors] = useState<string[]>([]);
   const [step, setStep] = useState<ActiveStep | null>(null);
   const busy = usePaletteStore((state) => state.busy);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -81,19 +87,42 @@ export function PaletteBody({
   const flatteningPaths = useFolderActionStore((state) => state.flatteningPaths);
   const showVideos = useUIStore((state) => state.showVideos);
   const ready = isSearchReady(searchStatus);
-  // Across every searchable folder; the model only once photo search is set up.
-  const answer = useSearch(query, mode === "search", {
+  const currentFolder = useUIStore((state) => state.currentFolder);
+  // Words search every searchable folder; the model only once photo search is set up. Colors alone
+  // search the open folder and its subfolders (they need no setup); with words, the colors choose
+  // among the words' results wherever they are.
+  const words = wordsToSearch(query);
+  const answer = useFieldSearch(words, colors, mode === "search", {
     scope: null,
-    nameLimit: PALETTE_NAME_LIMIT,
-    photoLimit: PALETTE_PHOTO_LIMIT,
+    colorFolder: currentFolder,
+    words: true,
     meaning: ready,
     minMeaningChars: 2,
+    nameLimit: PALETTE_NAME_LIMIT,
+    photoLimit: PALETTE_PHOTO_LIMIT,
+    colorLimit: PALETTE_NAME_LIMIT,
   });
+  const colored = mode === "search" && answer !== null && answer.colors.length > 0;
 
   const changeMode = (next: Mode) => {
     setMode(next);
     setSelected("");
+    // The pills belong to the Search tab: focus on one would be lost with it.
+    inputRef.current?.focus();
   };
+
+  const colorInput = useColorInput({
+    inputRef,
+    text: query,
+    colors,
+    apply: (text, next) => {
+      if (usePaletteStore.getState().busy) return;
+      setStep(null);
+      setQuery(text);
+      setColors(next);
+      setSelected("");
+    },
+  });
 
   /**
    * Sort by and Change theme open a popover beside their row, and Alt+Enter on a search result
@@ -163,15 +192,30 @@ export function PaletteBody({
   const recentPhotos = useUIStore((state) => state.recentPhotos);
   /** Recent photos whose file is gone (deleted or moved outside Kova): left out. */
   const [missing, setMissing] = useState<ReadonlySet<string>>(() => new Set());
-  const typed = query.trim() !== "";
+  const typed = words.trim() !== "" || (mode === "search" && colors.length > 0);
   const visible = (photo: FileEntry) =>
     (showVideos || !isVideoKind(photo.kind)) && !missing.has(photo.path);
+  // With colors the photos are the ones that have them, best first; folders have no colors.
   const ranked = answer
-    ? rankAnswer(answer, { names: MAX_NAME_PHOTOS, close: MAX_PHOTOS }, visible)
+    ? colored
+      ? { folders: [], photos: coloredFiles(answer).filter(visible) }
+      : rankAnswer(answer, { names: MAX_NAME_PHOTOS, close: MAX_PHOTOS }, visible)
     : null;
+  const colorWaiting = answer?.colored?.coverage.waiting ?? 0;
+  const colorNote = colored
+    ? [
+        // Colors alone look in the open folder only, so say where.
+        answer.query === "" && currentFolder !== null
+          ? `In ${basename(currentFolder)} and its subfolders`
+          : null,
+        colorWaiting > 0 ? `Reading colors of ${formatCount(colorWaiting, "photo")}` : null,
+      ]
+        .filter((part) => part !== null)
+        .join(" · ")
+    : undefined;
   const searching = answer === null ? typed && mode === "search" : answer.searching;
   const folders =
-    mode === "search"
+    mode === "search" && colors.length === 0
       ? mergeFolders(
           paletteFolders(query, subfolders, dirs, MAX_FOLDERS),
           typed ? (ranked?.folders ?? []) : [],
@@ -184,12 +228,15 @@ export function PaletteBody({
           recent: recentPhotos.filter(visible),
           ranked,
           waiting: answer?.photos?.coverage.waiting ?? 0,
+          note: colorNote,
         })
       : [];
   const tiles = sections.flatMap((section) => section.photos);
   // Holds the grid's shape while the first answer is on its way.
   const loading = typed && searching && tiles.length === 0;
-  const needsSetup = mode === "search" && searchStatus !== undefined && !ready;
+  // Setup is for words: colors alone search without it (decided 2026-12-13).
+  const colorsOnly = colors.length > 0 && query.trim() === "";
+  const needsSetup = mode === "search" && searchStatus !== undefined && !ready && !colorsOnly;
   const groups =
     mode === "actions"
       ? rankGroups(
@@ -404,7 +451,9 @@ export function PaletteBody({
                   aria-hidden="true"
                   className={cn(
                     "size-5 shrink-0 transition-colors duration-150",
-                    query === "" ? "text-muted-foreground/80" : "text-foreground",
+                    query === "" && colors.length === 0
+                      ? "text-muted-foreground/80"
+                      : "text-foreground",
                   )}
                 />
               )
@@ -413,6 +462,16 @@ export function PaletteBody({
                 {text.chip}
               </span>
             )}
+            {mode === "search" ? (
+              <ColorPills
+                ref={colorInput.pillsRef}
+                colors={colors}
+                onRemove={colorInput.remove}
+                onLeave={colorInput.leavePills}
+                // The dialog closes itself on Escape.
+                onEscape={() => undefined}
+              />
+            ) : null}
             <Cmdk.Input
               ref={inputRef}
               autoFocus
@@ -424,11 +483,30 @@ export function PaletteBody({
               }}
               onValueChange={(value) => {
                 if (usePaletteStore.getState().busy) return;
+                if (mode === "search" && inputRef.current) {
+                  // A hex code that is finished becomes a pill.
+                  colorInput.change(inputRef.current);
+                  return;
+                }
                 setStep(null);
                 setQuery(value);
                 setSelected("");
               }}
-              placeholder={text.placeholder}
+              onPaste={mode === "search" ? colorInput.paste : undefined}
+              onKeyDown={(event) => {
+                if (mode !== "search" || busy) return;
+                if (event.key === "Enter") {
+                  // A code just typed becomes a pill; Enter does not open a result then.
+                  if (colorInput.finish(event.currentTarget)) {
+                    event.preventDefault();
+                    event.stopPropagation();
+                  }
+                } else if (colorInput.key(event)) event.stopPropagation();
+              }}
+              onBlur={(event) => {
+                if (mode === "search" && !busy) colorInput.finish(event.currentTarget);
+              }}
+              placeholder={mode === "search" && colors.length > 0 ? "" : text.placeholder}
               // Lifted 1px: Geist centres its capitals, so lowercase text would sit low next to
               // the icon.
               className="h-full min-w-0 flex-1 -translate-y-px bg-transparent text-[17px] outline-none placeholder:text-muted-foreground"
@@ -596,6 +674,7 @@ export function PaletteBody({
                   // The same empty state as the folder search (2026-12-10).
                   <SearchEmptyState
                     waiting={answer?.photos?.coverage.waiting ?? 0}
+                    note={colored ? noColorsNote(answer) : undefined}
                     titleAs="p"
                     className="px-3 pt-9 pb-10"
                   />

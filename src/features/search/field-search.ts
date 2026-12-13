@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from "react";
 import {
   cancelColorSearch,
   colorRank,
@@ -5,8 +6,10 @@ import {
   colorSearchWaiting,
   isApiError,
 } from "@/lib/bindings";
+import { wordsToSearch } from "@/features/search/color-query";
 import { rankAnswer, startSearch, type SearchAnswer } from "@/features/search/scoped-search";
-import type { ApiError } from "@/types/gallery";
+import { formatCount } from "@/lib/format";
+import type { ApiError, FileEntry } from "@/types/gallery";
 import { SEARCH_MAX_RESULTS, type ColorResults, type SearchResults } from "@/types/search";
 
 /**
@@ -18,6 +21,79 @@ import { SEARCH_MAX_RESULTS, type ColorResults, type SearchResults } from "@/typ
 
 /** The field's share of the shared word ranking: whole pages of each kind. */
 export const FIELD_LIMITS = { names: SEARCH_MAX_RESULTS, close: SEARCH_MAX_RESULTS };
+
+/** The search field's own settings: its folder, whole pages, and every query asks the model so a
+ * folder search can tell when nothing covers it. */
+export function fieldSearchOptions(
+  folder: string,
+  rest: Pick<FieldSearchOptions, "words" | "now" | "keep">,
+): FieldSearchOptions {
+  return {
+    scope: folder,
+    colorFolder: folder,
+    meaning: true,
+    minMeaningChars: 1,
+    nameLimit: FIELD_LIMITS.names,
+    photoLimit: FIELD_LIMITS.close,
+    colorLimit: SEARCH_MAX_RESULTS,
+    ...rest,
+  };
+}
+
+/**
+ * `startFieldSearch` for a component: searches as `text` and `colors` change (when `enabled`).
+ * The last answer stays until the next one arrives. The palette uses it.
+ */
+export function useFieldSearch(
+  text: string,
+  colors: string[],
+  enabled: boolean,
+  options: Omit<FieldSearchOptions, "now" | "keep">,
+): FieldAnswer | null {
+  const query = enabled ? wordsToSearch(text).trim() : "";
+  const active = enabled && (query !== "" || colors.length > 0);
+  const [answer, setAnswer] = useState<FieldAnswer | null>(null);
+  const kept = useRef<SearchResults | null>(null);
+  kept.current = answer?.photos ?? null;
+  const key = colors.join(",");
+  const { scope, colorFolder, words, meaning, minMeaningChars, nameLimit, photoLimit, colorLimit } =
+    options;
+
+  useEffect(() => {
+    if (!active) return;
+    return startFieldSearch(
+      query,
+      key === "" ? [] : key.split(","),
+      {
+        scope,
+        colorFolder,
+        words,
+        meaning,
+        minMeaningChars,
+        nameLimit,
+        photoLimit,
+        colorLimit,
+        now: false,
+        keep: kept.current,
+      },
+      setAnswer,
+    );
+  }, [
+    active,
+    query,
+    key,
+    scope,
+    colorFolder,
+    words,
+    meaning,
+    minMeaningChars,
+    nameLimit,
+    photoLimit,
+    colorLimit,
+  ]);
+
+  return active ? answer : null;
+}
 
 /** What the field's search found so far. */
 export interface FieldAnswer extends SearchAnswer {
@@ -31,10 +107,23 @@ export interface FieldAnswer extends SearchAnswer {
 }
 
 export interface FieldSearchOptions {
-  /** The folder the field was opened over. */
-  folder: string;
-  /** Words can search (AI Search is ready and covers this folder). */
+  /** Where words look: the field's folder and its subfolders, or (null) every searchable folder. */
+  scope: string | null;
+  /**
+   * Where colors alone look: a folder and its subfolders. Null: no folder is open, so colors
+   * alone find nothing. With words, colors choose among the words' results wherever they are.
+   */
+  colorFolder: string | null;
+  /** Words can search at all (the field: a model is installed and covers the folder). */
   words: boolean;
+  /** Words are also searched by meaning. */
+  meaning: boolean;
+  /** The model is asked only from this many characters. */
+  minMeaningChars: number;
+  nameLimit: number;
+  photoLimit: number;
+  /** Photos colors alone may find. */
+  colorLimit: number;
   /** Ask the model at once rather than after the pause. */
   now: boolean;
   /** Meaning results to keep showing until this query's arrive. */
@@ -61,16 +150,15 @@ export function startFieldSearch(
   options: FieldSearchOptions,
   onAnswer: (answer: FieldAnswer) => void,
 ): () => void {
-  const query = text.trim();
+  const query = (options.now ? text : wordsToSearch(text)).trim();
   const wordsSkipped = query !== "" && !options.words && colors.length > 0;
   const useWords = query !== "" && options.words;
   const wordSearch = {
-    scope: options.folder,
-    nameLimit: SEARCH_MAX_RESULTS,
-    photoLimit: SEARCH_MAX_RESULTS,
-    meaning: true,
-    // Every query asks the model, so a folder search can tell when nothing covers it.
-    minMeaningChars: 1,
+    scope: options.scope,
+    nameLimit: options.nameLimit,
+    photoLimit: options.photoLimit,
+    meaning: options.meaning,
+    minMeaningChars: options.minMeaningChars,
     now: options.now,
     keep: options.keep,
   };
@@ -121,15 +209,20 @@ export function startFieldSearch(
   if (useWords) {
     stopWords = startSearch(query, wordSearch, (words) => {
       const base: FieldAnswer = { ...words, colors, colored: null, wordsSkipped: false };
-      const photos = rankAnswer(words, FIELD_LIMITS).photos.map((photo) => photo.path);
+      const photos = rankAnswer(words, {
+        names: options.nameLimit,
+        close: options.photoLimit,
+      }).photos.map((photo) => photo.path);
       ask((request) => colorRank(request, photos, colors), base, words.searching);
     });
+  } else if (options.colorFolder !== null) {
+    const folder = options.colorFolder;
+    ask((request) => colorSearch(request, colors, folder, options.colorLimit), empty, false);
   } else {
-    ask(
-      (request) => colorSearch(request, colors, options.folder, SEARCH_MAX_RESULTS),
-      empty,
-      false,
-    );
+    // No folder to look in: nothing to find, and nothing to wait for.
+    queueMicrotask(() => {
+      if (live) onAnswer({ ...empty, searching: false });
+    });
   }
 
   return () => {
@@ -165,4 +258,30 @@ export function watchColorWaiting(waiting: number, onFewer: () => void): () => v
     live = false;
     window.clearInterval(timer);
   };
+}
+
+/** The empty state's line for a search with colors. */
+export function noColorsNote(answer: FieldAnswer): string {
+  // Colors alone with no folder open: nothing was searched.
+  if (answer.colored === null && !answer.searching && answer.query === "") {
+    return "Open a folder to search it by color.";
+  }
+  const waiting = answer.colored?.coverage.waiting ?? 0;
+  if (waiting > 0) {
+    return `Kova is still reading the colors of ${formatCount(waiting, "photo")}. A later search may find more.`;
+  }
+  return answer.colors.length === 1
+    ? "No photo here has this color."
+    : "No photo here has these colors.";
+}
+
+/** The photos colors found, best first, as the palette lists them. */
+export function coloredFiles(answer: FieldAnswer): FileEntry[] {
+  return (answer.colored?.hits ?? []).map((hit) => ({
+    path: hit.path,
+    name: hit.name,
+    size: hit.size,
+    modifiedAtMs: hit.modifiedAtMs,
+    kind: hit.kind,
+  }));
 }

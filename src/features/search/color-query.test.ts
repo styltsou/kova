@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { parseColorCode, takeColors } from "@/features/search/color-query";
+import { parseColorCode, takeColors, wordsToSearch } from "@/features/search/color-query";
 
 vi.mock("@/lib/bindings", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/bindings")>();
@@ -76,6 +76,17 @@ describe("typed colors (docs/interaction.md, AI Search)", () => {
       text: "sun beach",
       cursor: 2,
     });
+  });
+});
+
+describe("words while a code is typed", () => {
+  it("searches nothing for text that is only a hex code on its way", () => {
+    for (const text of ["#", "#c0", "#c0392b", " #FA0 ", "#123456"]) {
+      expect(wordsToSearch(text)).toBe("");
+    }
+    for (const text of ["beach", "beach #c0", "#c0392b9", "#xyz", "a#b", "#c0 beach"]) {
+      expect(wordsToSearch(text)).toBe(text);
+    }
   });
 });
 

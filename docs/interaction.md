@@ -219,8 +219,13 @@ Searching everything (global search) will get its own design later.
   color already there is not added twice. **Backspace** at the start of the words turns the last
   pill back into text (the cursor after it). **Left** at the start of the words, or a click,
   selects the last pill (pills are not in the tab order); Left and Right move between pills and
-  back to the words, **Backspace** or **Delete** removes the selected one, and typing goes on in
-  the words. Clear removes the words and the pills. There is no picker and no search action on the
+  back to the words, **Backspace** or **Delete** removes the selected one, and so does the **×**
+  that opens inside the selected pill (decided 2026-12-13; the mouse can remove one pill without the
+  keyboard, and the field takes focus back). Keys a pill handles do not reach the window's
+  shortcuts, so Delete on a selected pill never moves photos to the Trash. Typing goes on in the
+  words. Clear removes the words and the pills. Text that is only a hex code on its way (`#`,
+  `#c0`, `#c0392b`) searches nothing yet, so typing a code shows no "nothing found" before it
+  becomes a pill; Enter searches the text as it is. There is no picker and no search action on the
   info panel's swatches: a swatch's copied hex is pasted here.
 - **The field** appears at the top left of the content area, above the grid: a search icon and a
   line of text (placeholder "Search <folder>"). The human chose the solid version on 2026-12-11
@@ -369,6 +374,22 @@ search.
   Name search covers the searchable folders only, and not videos yet (the search catalog skips
   them). The floor (0.08 for SigLIP 2) was first measured on a real library on 2026-12-10.
   Before AI Search is set up, one row offers to set it up.
+- **Colors in the Search tab** (decided 2026-12-13): the field takes hex codes as the folder search
+  does (see AI Search, Colors): `#` and six hex digits or `#fa0`, a pill once finished, up to five,
+  the same keys (Backspace and Left at the start of the text, the × on a selected pill) and the
+  same note when a sixth stays text. The pills sit between the search icon and the text and belong
+  to the Search tab: Tab to Actions hides them, Tab back shows them again. Colors alone search the
+  **open folder and its subfolders**, not every searchable folder (colors have no index to search
+  everywhere with), need no AI Search, and list their photos best first under the heading "In
+  <folder> and its subfolders", with "Reading colors of N photos" added while palettes are read.
+  With words, the words search as they do here (every searchable folder, names and meaning) and the
+  colors keep only the photos that have every color, in color order, with no heading. With colors
+  there are no folder results (folders have no colors) and no "Set up AI Search" row for colors
+  alone. Empty: "No photo here has this color." / "these colors", or that Kova is still reading
+  colors. Results are a snapshot: the palette does not offer Refresh, so a search typed again
+  finds photos read since. Closing the palette cancels the color search; what was read stays
+  cached. With no folder open, colors alone find nothing and say "Open a folder to search it by
+  color."
 - **Keys:** Up and Down keep the column. Left and Right step through the grid while the text
   cursor is at the end of the field; Left on the first item moves the cursor. Enter opens a
   folder, or a photo in the viewer over its folder.

@@ -2,6 +2,7 @@ import { act, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
+  trashImages,
   cancelColorSearch,
   colorRank,
   colorSearch,
@@ -39,7 +40,7 @@ function pills(): string[] {
   const list = screen.queryByRole("list", { name: "Colors" });
   if (!list) return [];
   return within(list)
-    .getAllByRole("button")
+    .getAllByRole("button", { name: /^Color / })
     .map((pill) => pill.textContent ?? "");
 }
 
@@ -122,6 +123,27 @@ describe("color search in the search field (docs/interaction.md, AI Search)", ()
       data.pictures,
       100,
     );
+  });
+
+  it("the × on a selected pill removes it, and keys on a pill never reach the window's shortcuts", async () => {
+    const { user, field } = await openField();
+    await user.type(field, "#c0392b #2f4f7f ");
+    await screen.findByText("2 matches");
+    // Select a result, then a pill: Delete must remove the pill, not move the photo to the Trash.
+    await user.keyboard("{Control>}");
+    await user.click(screen.getByRole("button", { name: /^beach\.jpg/ }));
+    await user.keyboard("{/Control}");
+    expect(screen.getByText("1 item selected")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Color #2f4f7f" }));
+    await user.keyboard("{Delete}");
+    expect(pills()).toEqual(["#c0392b"]);
+    expect(trashImages).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: "Color #c0392b" }));
+    await user.click(screen.getByRole("button", { name: "Remove #c0392b" }));
+    expect(pills()).toEqual([]);
+    await waitFor(() => expect(field).toHaveFocus());
+    expect(trashImages).not.toHaveBeenCalled();
   });
 
   it("takes up to five colors; a sixth stays text and the field says so", async () => {
