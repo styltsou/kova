@@ -725,16 +725,20 @@ Plan: [`model-switching-plan.md`](proposals/local-retrieval/model-switching-plan
 - [ ] Unmeasured: memory with both models loaded during a switch (at most two are loaded; the
       unused one unloads after the idle time).
 
-### Next: T7, Linux folder opening (not started)
+### T7, Linux folder opening
 
 Technical plan §9 and PRD §7. A way to choose **Open with Kova** on a folder in the file manager,
-without Kova becoming the default folder handler. `kova some/folder` and handing a second launch to
-the running window already work; what is missing is the desktop registration.
+without Kova becoming the default folder handler.
 
-- Done when: cold and already-running opening work with spaces and non-ASCII names; file URIs and
-  invalid targets are tested; install and uninstall are checked on a real package.
+- [x] Desktop registration (2026-12-14): `scripts/install-local.sh` lists `inode/directory`
+      beside the image types, so Kova is offered in "Open with" for folders. Nothing sets a
+      default; `docs/interaction.md` was updated ("Open with").
+- [x] Folder and `file://` URI arguments were already resolved in `gallery-core/src/launch.rs`
+      (`kova some/folder` and a second launch forwarded to the running window). A new Rust test
+      covers non-ASCII names from both a path and a URI.
+- [ ] Native Linux: cold and already-running opening with spaces and non-ASCII names, and
+      install/uninstall with the launcher. See `docs/review-queue.md`.
 - Opening a folder this way never downloads the model or makes the folder searchable.
-- Needs approval to change `docs/interaction.md` ("Open with": Kova "does not claim folders").
 
 After it: T8 (integration and release evidence: required checks, native safety, performance and
 quality report). T9 (indexing while Kova is closed) is optional and not in this release.

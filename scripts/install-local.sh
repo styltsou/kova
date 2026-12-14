@@ -32,9 +32,9 @@ for size in 16 24 32 48 64 128 256 512; do
 done
 install -Dm644 assets/icon/kova.svg "$PREFIX/share/icons/hicolor/scalable/apps/kova.svg"
 
-# %F passes the chosen files; MimeType lists Kova under "Open with" for these image types.
-# It does not make Kova the default for anything (that stays the user's choice), and folders
-# are deliberately not claimed so the file manager keeps opening them.
+# %F passes the chosen files; MimeType lists Kova under "Open with" for these image types and
+# for folders. It does not make Kova the default for anything (that stays the user's choice):
+# the file manager keeps opening folders unless the user picks Kova for them.
 mkdir -p "$PREFIX/share/applications"
 cat > "$PREFIX/share/applications/kova.desktop" <<DESKTOP
 [Desktop Entry]
@@ -48,7 +48,7 @@ Terminal=false
 Categories=Graphics;Viewer;Photography;
 Keywords=photos;images;gallery;viewer;pictures;
 StartupWMClass=kova
-MimeType=image/jpeg;image/png;image/webp;image/gif;image/bmp;image/tiff;
+MimeType=image/jpeg;image/png;image/webp;image/gif;image/bmp;image/tiff;inode/directory;
 DESKTOP
 
 command -v desktop-file-validate >/dev/null && desktop-file-validate "$PREFIX/share/applications/kova.desktop" || true

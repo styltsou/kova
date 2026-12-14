@@ -158,6 +158,29 @@ mod tests {
     }
 
     #[test]
+    fn non_ascii_names_open_from_paths_and_uris() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let root = temp.path().canonicalize().expect("canonical");
+        let folder = root.join("Café 2024");
+        fs::create_dir(&folder).expect("dir");
+        let photo = folder.join("déjà vu 🎂.jpg");
+        fs::write(&photo, b"jpg").expect("photo");
+
+        let target = resolve_launch_target(photo.to_str().expect("utf8"), None).expect("photo");
+        assert_eq!(target.folder, folder);
+        assert_eq!(target.file, Some(photo));
+
+        // A file URI keeps the slashes and encodes everything else.
+        use percent_encoding::{NON_ALPHANUMERIC, utf8_percent_encode};
+
+        const PATH_SET: percent_encoding::AsciiSet = NON_ALPHANUMERIC.remove(b'/');
+        let encoded = utf8_percent_encode(folder.to_str().expect("utf8"), &PATH_SET);
+        let target = resolve_launch_target(&format!("file://{encoded}"), None).expect("folder uri");
+        assert_eq!(target.folder, folder);
+        assert_eq!(target.file, None);
+    }
+
+    #[test]
     fn non_images_missing_paths_and_remote_uris_are_refused() {
         let (_temp, root) = fixture();
         let code = |argument: &str| {

@@ -707,8 +707,9 @@ is not verified to cover native pinch on those platforms.
 
 - `kova photo.jpg` (or "Open with Kova" in the file manager) opens the photo's folder and shows
   the photo; `kova some/folder` opens the folder. A second launch goes to the running window.
-- Kova is listed for JPEG, PNG, WebP, GIF, BMP and TIFF, never set as the default, and does not
-  claim folders.
+- Kova is listed for JPEG, PNG, WebP, GIF, BMP and TIFF, and for folders, never set as the
+  default: "Open with Kova" is offered on a folder too, but the file manager keeps opening
+  folders itself unless the user chooses Kova (decided 2026-12-14, T7).
 
 ## Opening from outside
 
