@@ -22,7 +22,8 @@ use std::time::Duration;
 
 use lru::LruCache;
 
-use super::{Inner, cache_key, read_disk_cache};
+use super::cache::{cache_key, read_disk_cache};
+use super::service::Inner;
 use crate::color::compute_palette;
 use crate::color::palette::PALETTE_BUCKET;
 use crate::color::store::{palette_from_thumbnail, store_if_unchanged};
