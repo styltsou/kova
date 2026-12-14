@@ -1,32 +1,28 @@
-import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
+import { useEffect, useImperativeHandle, useRef, useState } from "react";
 import type { Ref } from "react";
 import { Copy } from "lucide-react";
 import { EditMode } from "@/features/edit/EditMode";
-import { useCropGeometry } from "@/features/edit/preview/use-crop-geometry";
 import { InfoPanel } from "@/features/viewer/InfoPanel";
-import { ViewerMessage } from "@/features/viewer/ViewerMessage";
 import { ViewerControls } from "@/features/viewer/controls/ViewerControls";
 import { ViewerTools } from "@/features/viewer/controls/ViewerTools";
 import { useViewerChrome } from "@/features/viewer/controls/use-viewer-chrome";
 import { useEditSpeed } from "@/features/viewer/controls/use-edit-speed";
 import { BlurredBackdrop } from "@/features/viewer/image/BlurredBackdrop";
-import { ImageStage } from "@/features/viewer/image/ImageStage";
-import { useImageTransform } from "@/features/viewer/image/use-image-transform";
 import { useImageGestures } from "@/features/viewer/image/use-image-gestures";
 import { useImagePreload } from "@/features/viewer/image/use-image-preload";
 import { ThumbnailRail } from "@/features/viewer/navigation/ThumbnailRail";
 import { useViewerActions } from "@/features/viewer/navigation/use-viewer-actions";
 import { useViewerKeyboard } from "@/features/viewer/navigation/use-viewer-keyboard";
+import { MediaArea } from "@/features/viewer/stage/MediaArea";
+import { useViewerStage } from "@/features/viewer/use-viewer-stage";
+import { useViewerMedia, useViewerSubject } from "@/features/viewer/use-viewer-subject";
 import { useViewerTransition } from "@/features/viewer/use-viewer-transition";
 import type { VideoKeyHandler } from "@/features/viewer/video/types";
-import { VideoView } from "@/features/viewer/video/VideoView";
 import { useImageDetails } from "@/hooks/use-image-details";
-import { useElementSize } from "@/hooks/use-element-size";
 import type { MetadataMap } from "@/hooks/use-metadata";
-import { mediaUrl, thumbnailBucket, thumbnailUrl } from "@/lib/media/urls";
 import { cn } from "@/lib/utils";
 import { useUIStore } from "@/stores/ui-store";
-import { isVideoKind, type FileEntry } from "@/types/gallery";
+import type { FileEntry } from "@/types/gallery";
 
 interface ViewerProps {
   path: string;
@@ -50,10 +46,7 @@ export function ViewerSlot({
 export function Viewer({ path, images, metadata, toolsSlot, backToGridRef }: ViewerProps) {
   const openViewer = useUIStore((state) => state.openViewer);
   const closeViewer = useUIStore((state) => state.closeViewer);
-  const index = useMemo(() => images.findIndex((image) => image.path === path), [images, path]);
-  const entry = index >= 0 ? images[index] : undefined;
-  const meta = entry ? metadata?.get(entry.path) : undefined;
-  const isVideo = entry !== undefined && isVideoKind(entry.kind);
+  const { index, entry, meta, isVideo } = useViewerSubject(path, images, metadata);
   const [openedOnVideo] = useState(isVideo);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const videoKeys = useRef<VideoKeyHandler | null>(null);
@@ -64,41 +57,16 @@ export function Viewer({ path, images, metadata, toolsSlot, backToGridRef }: Vie
   const [railActive, setRailActive] = useState(false);
   const [playerActive, setPlayerActive] = useState(false);
   const [placeholderShown, setPlaceholderShown] = useState(false);
-  const thumbnailSize = useUIStore((state) => state.thumbnailSize);
   const backdrop = useUIStore((state) => state.viewerBackdrop);
   const showThumbnailRail = useUIStore((state) => state.showThumbnailRail);
   // The dock keeps its space even when its controls give way to the edit toolbar.
   const railVisible = showThumbnailRail && images.length > 2 && entry !== undefined;
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
-  const [measureRef, container] = useElementSize<HTMLDivElement>();
-  const stageRef = useRef<HTMLDivElement | null>(null);
-  const mediaAreaRef = useRef<HTMLDivElement | null>(null);
-  const setMediaAreaRef = useCallback(
-    (node: HTMLDivElement | null) => {
-      measureRef(node);
-      mediaAreaRef.current = node;
-    },
-    [measureRef],
-  );
-  const transform = useImageTransform(container, railVisible, isVideo);
+  const { src, preview, tileSrc, placeholderSrc, failed } = useViewerMedia(entry, failedSrc);
+  const { container, stageRef, mediaAreaRef, setMediaAreaRef, transform, edit, editing } =
+    useViewerStage({ path, railVisible, isVideo });
   const { view, setView, natural, setNatural, fit, current, resetFit, zoomBy } = transform;
-  const edit = useCropGeometry(
-    path,
-    container,
-    natural,
-    transform.overflow,
-    transform.editOverhang,
-  );
-  const editing = edit !== null;
-  const src = entry ? mediaUrl(entry.path, entry.modifiedAtMs) : null;
-  // Reuse the clicked tile's cached thumbnail until decode, unless the file has changed.
-  const preview = useUIStore((state) => state.viewerPreview);
-  const tileSrc = preview && preview.modifiedAtMs === entry?.modifiedAtMs ? preview.src : null;
-  const placeholderSrc = entry
-    ? (tileSrc ?? thumbnailUrl(entry.path, entry.modifiedAtMs, thumbnailBucket(thumbnailSize)))
-    : null;
-  const failed = src !== null && failedSrc === src;
   // Keep the animated layer, its lifecycle, and the title-bar handoff here, not in ImageStage.
   const backToGrid = useViewerTransition({
     mediaRef: mediaAreaRef,
@@ -194,73 +162,34 @@ export function Viewer({ path, images, metadata, toolsSlot, backToGridRef }: Vie
           zoomed ? "cursor-grab active:cursor-grabbing" : "cursor-default",
         )}
       >
-        <div
-          ref={setMediaAreaRef}
-          data-testid="viewer-media-area"
-          className={cn("absolute inset-0", railVisible && "top-10")}
-        >
-          {!entry ? (
-            <ViewerMessage
-              title="This image is no longer available"
-              body="It was moved or deleted while it was open."
-              onClose={closeViewer}
-            />
-          ) : isVideo ? (
-            <VideoView
-              key={entry.path}
-              entry={entry}
-              codec={meta?.codec}
-              placeholderSrc={placeholderSrc ?? ""}
-              controls={controlsVisible && !railActive}
-              infoOpen={infoOpen}
-              videoRef={videoRef}
-              keysRef={videoKeys}
-              onInteractionChange={setPlayerActive}
-              rail={
-                railVisible ? (
-                  <ThumbnailRail
-                    images={images}
-                    index={index}
-                    onSelect={openViewer}
-                    zoomed
-                    overlay
-                    onInteractionChange={setRailActive}
-                  />
-                ) : undefined
-              }
-            />
-          ) : failed ? (
-            <ViewerMessage
-              title="This image can't be displayed"
-              body="The file may be damaged or use an encoding Kova can't show yet."
-              onClose={closeViewer}
-            />
-          ) : (
-            <ImageStage
-              src={src}
-              name={entry.name}
-              edit={edit}
-              placeholderSrc={placeholderSrc}
-              placeholderShown={placeholderShown}
-              tileSrc={tileSrc}
-              natural={natural}
-              current={current}
-              container={container}
-              meta={meta}
-              onPlaceholderShown={() => setPlaceholderShown(true)}
-              onNatural={setNatural}
-              onFailed={() => setFailedSrc(src)}
-            />
-          )}
-          {entry && !isVideo && !failed && !natural && !placeholderShown && !tileSrc ? (
-            <span
-              role="status"
-              className="pointer-events-none absolute inset-0 flex items-center justify-center text-xs text-muted-foreground"
-            >
-              Loading image…
-            </span>
-          ) : null}
-        </div>
+        <MediaArea
+          mediaRef={setMediaAreaRef}
+          railVisible={railVisible}
+          subject={{ entry, meta, isVideo, src, failed }}
+          photo={{
+            edit,
+            placeholderSrc,
+            placeholderShown,
+            tileSrc,
+            natural,
+            current,
+            container,
+            onPlaceholderShown: () => setPlaceholderShown(true),
+            onNatural: setNatural,
+            onFailed: () => setFailedSrc(src),
+          }}
+          video={{
+            controls: controlsVisible && !railActive,
+            infoOpen,
+            videoRef,
+            keysRef: videoKeys,
+            onInteractionChange: setPlayerActive,
+            railActive,
+            onRailActive: setRailActive,
+          }}
+          rail={{ images, index, onSelect: openViewer }}
+          onClose={closeViewer}
+        />
 
         <ViewerControls
           editing={editing}
