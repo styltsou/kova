@@ -212,10 +212,14 @@ Searching everything (global search) will get its own design later.
 - **Colors** (color T5, decided 2026-12-12, `docs/proposals/color/t5-design.md`) are typed as hex
   codes among the words: `#` and six hex digits, or the short `#fa0`, case ignored. Without the
   `#` it stays a word (`facade`, `c0ffee`). **Color names** (decided 2026-12-13) are typed the same
-  way: `#red`, `#orange`, `#yellow`, `#green`, `#teal`, `#blue`, `#purple`, `#pink`, `#brown`,
-  `#beige`, `#gray` (or `#grey`), `#black`, `#white`. A name is a ballpark, not one color: it
-  searches a range (`#blue` finds navy, denim, sky and steel alike), for photos with that color
-  anywhere in their palette, not for an object of that color. Its pill shows a dot of a typical
+  way: `#red`, `#orange`, `#yellow`, `#green`, `#blue`, `#purple`, `#pink`, `#black`, `#white`:
+  the basic colors only (decided 2026-12-20, T6; teal, brown, beige and gray were dropped, and
+  `#brown` is now a word). A name is a ballpark, not one color: it searches a broad, soft band
+  (`#blue` finds navy, denim, sky and steel alike; teal counts for both `#green` and `#blue`), not
+  an object of that color. A hex code searches a small area around it. A photo is found only when
+  **the color covers a real part of it**: a hex code or a hued name at least 5% of the photo,
+  `#black` or `#white` at least 20%, with or without words (decided 2026-12-20, T6), so a speck of
+  red does not make a photo red. Its pill shows a dot of a typical
   shade and the name. Names are not CSS colors: there is no `#papayawhip`, and `#blue` is not
   `#0000ff`. A code becomes a **pill** once finished: when the
   cursor is no longer in it or at its end (a space typed after it), or at once on paste, Enter or
@@ -225,7 +229,7 @@ Searching everything (global search) will get its own design later.
   color already there is not added twice. **Backspace** at the start of the words turns the last
   pill back into text (the cursor after it; a name comes back as `#blue`). **Left** at the start of the words, or a click,
   selects the last pill (pills are not in the tab order); Left and Right move between pills and
-  back to the words, **Backspace** or **Delete** removes the selected one, and so does the **×**
+  back to the words, **Down** goes on to the results (T6b, below), **Backspace** or **Delete** removes the selected one, and so does the **×**
   that opens inside the selected pill (decided 2026-12-13; the mouse can remove one pill without the
   keyboard, and the field takes focus back). Keys a pill handles do not reach the window's
   shortcuts, so Delete on a selected pill never moves photos to the Trash. Typing goes on in the
@@ -251,9 +255,10 @@ Searching everything (global search) will get its own design later.
   follow after a 300 ms pause, or at once on Enter. A new search replaces the previous one, and an
   older answer never overwrites a newer one. Results are capped at 100 ("Top 100 matches"); scores
   are never shown. **Colors alone** search the folder and its subfolders for photos that have
-  every color, best first, at once (no pause); videos are not searched. **Words and colors:** the
-  words find and the colors choose: the word results (names and meaning, up to 100 of each),
-  keeping only the photos with every color, in color order (`field-search.ts`). Folder cards drop
+  every color, the most of it first (equal: newest first), at once (no pause); videos are not
+  searched. **Words and colors** (decided 2026-12-20, T6): the words find and order, the colors
+  filter: the word results (names and meaning, up to 100 of each), keeping only the photos with
+  every color, **in the words' order** (`field-search.ts`). Folder cards drop
   out, since folders have no colors. Where words cannot search (no model, or a folder no searchable
   folder covers), the colors search on their own and the field says why.
 - **Scope** is always the folder the field was opened over and its subfolders. There is no scope
@@ -296,8 +301,17 @@ Searching everything (global search) will get its own design later.
   results and brings back the folder's grid as it was; the field stays open and focused.
 - **Escape:** closes search directly, cancels any running query and restores the folder's grid
   and selection, whether focus is in the field or the results. Menus, dialogs, the viewer and
-  edit mode keep their own Escape. Arrow Down in the field
-  moves into the grid.
+  edit mode keep their own Escape.
+- **Keys** (decided 2026-12-20, color T6b, `docs/proposals/color/t6-design.md`): three places, the
+  words, the pills (part of the field, never a tab stop) and the results (or the folder's grid
+  before a search). **In the words**, Left and Right move the text cursor; Left at the start
+  selects the last pill. **On a pill**, Left and Right move between pills, Right past the last goes
+  back to the words, Left on the first stays. From the words or a pill, **Down** goes onto the
+  first result itself and **Tab** onto the result focused there before (the first if none); a
+  code half typed becomes a pill first. **In the results** the arrows only move between results,
+  in the grid's own layout: Left and Right never leave them, and **Up from the first row** or
+  **Shift+Tab** goes back to the words, the cursor after them. The buttons beside the field are
+  not on that Tab path: Refresh results is also F5, and Escape closes the search.
 - **Closing:** an empty field (no words, no pills) closes when focus moves elsewhere in the window (switching to
   another window keeps it). Escape, Ctrl+F, the search button, or opening any folder or view (sidebar,
   breadcrumb, Back/Forward, Flat view in the main menu or Ctrl+1, the viewer's folder link) also
@@ -389,16 +403,22 @@ search.
   everywhere with), need no AI Search, and list their photos best first under the heading "In
   <folder> and its subfolders", with "Reading colors of N photos" added while palettes are read.
   With words, the words search as they do here (every searchable folder, names and meaning) and the
-  colors keep only the photos that have every color, in color order, with no heading. With colors
+  colors keep only the photos that have every color, in the words' order, with no heading. With colors
   there are no folder results (folders have no colors) and no "Set up AI Search" row for colors
   alone. Empty: "No photo here has this color." / "these colors", or that Kova is still reading
   colors. Results are a snapshot: the palette does not offer Refresh, so a search typed again
   finds photos read since. Closing the palette cancels the color search; what was read stays
   cached. With no folder open, colors alone find nothing and say "Open a folder to search it by
   color."
-- **Keys:** Up and Down keep the column. Left and Right step through the grid while the text
-  cursor is at the end of the field; Left on the first item moves the cursor. Enter opens a
-  folder, or a photo in the viewer over its folder.
+- **Keys** (decided 2026-12-20, color T6b): the field keeps focus and the results are a
+  highlighted grid; the arrows go either to the words or to the results, never both. **In the
+  words**, Left and Right move the text cursor (Left at the start selects the last pill) and Up
+  does nothing. **Down** goes into the results: the first result is already highlighted while
+  typing, so Down moves on a row from it. **In the results**, Up and Down keep the column and stop
+  at the last row, Left and Right step through the results and stop at either end, and **Up from
+  the first row** goes back to the words, the cursor after them. Down on a pill goes into the
+  results the same way. Typing, a click in the field or switching tabs puts the keys back in the
+  words. Enter opens the highlighted folder, or a photo in the viewer over its folder.
 - **Options on a result** (decided 2026-12-09): **Alt+Enter** on the highlighted folder or photo,
   or a right-click on it, opens its own actions in the same popover as the pickers below, titled
   with its name: the actions its context menu in the grid offers (a folder: Rename, Flatten folder,

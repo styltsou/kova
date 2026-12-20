@@ -91,7 +91,7 @@ describe("colors in the command palette's Search tab (docs/interaction.md)", () 
     await screen.findByRole("dialog", { name: "Viewing beach.jpg" });
   });
 
-  it("with words, the words find anywhere and the colors choose among them, in color order", async () => {
+  it("with words, the words find anywhere and order, and the colors filter them", async () => {
     vi.mocked(searchStatus).mockImplementation(async () => searchData.status(true));
     const { user, dialog, field } = await openPalette();
     await user.type(field, "sunny #c0392b ");
@@ -103,13 +103,14 @@ describe("colors in the command palette's Search tab (docs/interaction.md)", () 
       ),
     );
     expect(searchPhotos).toHaveBeenLastCalledWith(expect.any(Number), "sunny", null, 12);
-    // The ranking's order (reversed by the mock); no heading about the open folder.
+    // The words' order, less what the colors left out (the mock drops the second); no heading
+    // about the open folder.
     await within(dialog).findByRole("option", { name: "IMG_10.jpg" });
     expect(
       within(dialog)
         .getAllByRole("option")
         .map((option) => option.getAttribute("aria-label")),
-    ).toEqual(["IMG_10.jpg", "shot.png", "beach.jpg"]);
+    ).toEqual(["beach.jpg", "IMG_10.jpg"]);
     expect(within(dialog).queryByText(/subfolders/)).not.toBeInTheDocument();
     expect(colorSearch).not.toHaveBeenCalled();
   });
@@ -136,6 +137,27 @@ describe("colors in the command palette's Search tab (docs/interaction.md)", () 
       data.pictures,
       24,
     );
+  });
+
+  it("in the results the arrows move between them and never reach the pills (T6b)", async () => {
+    const { user, dialog, field } = await openPalette();
+    await user.type(field, "#c0392b ");
+    await within(dialog).findByRole("option", { name: "beach.jpg" });
+    const current = () => within(dialog).getByRole("option", { selected: true });
+    const pill = within(dialog).getByRole("button", { name: "Color #c0392b" });
+    // In the words, Left at the start selects the pill; Down from it goes into the results.
+    await user.keyboard("{ArrowLeft}");
+    expect(pill).toHaveFocus();
+    await user.keyboard("{ArrowDown}");
+    await waitFor(() => expect(field).toHaveFocus());
+    await user.keyboard("{ArrowRight}");
+    expect(current()).toHaveAccessibleName("IMG_10.jpg");
+    await user.keyboard("{ArrowLeft}{ArrowLeft}");
+    expect(current()).toHaveAccessibleName("beach.jpg");
+    expect(field).toHaveFocus();
+    // Up from the first row: back in the words, where Left selects the pill again.
+    await user.keyboard("{ArrowUp}{ArrowLeft}");
+    expect(pill).toHaveFocus();
   });
 
   it("the pills belong to the Search tab, and closing the palette cancels the color search", async () => {

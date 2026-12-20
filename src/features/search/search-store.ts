@@ -58,10 +58,14 @@ export interface SearchState {
   outdated: boolean;
   /** Bumped to move keyboard focus into the field. */
   focusField: number;
+  /** Where the text cursor goes when it does: the words selected, or after them. */
+  fieldCursor: "select" | "end";
   saved: SavedBrowse | null;
   /** The setup dialog is open. */
   setupOpen: boolean;
   enter: (folder: string) => void;
+  /** Back to the field from the results, the cursor after the words (T6b). */
+  returnToField: () => void;
   /** Close the field; `restore` brings back the folder's selection and scroll. */
   leave: (restore?: boolean) => void;
   /** Back to the folder's grid, keeping the field open. */
@@ -94,6 +98,7 @@ export const INITIAL_SEARCH_STATE = {
   colors: [] as string[],
   folder: null,
   focusField: 0,
+  fieldCursor: "select" as "select" | "end",
   saved: null,
   setupOpen: false,
   ...IDLE,
@@ -219,7 +224,7 @@ export const useSearchStore = create<SearchState>()((set, get) => {
     enter: (folder) => {
       const state = get();
       if (state.active) {
-        set({ focusField: state.focusField + 1 });
+        set({ focusField: state.focusField + 1, fieldCursor: "select" });
         return;
       }
       set({
@@ -229,8 +234,14 @@ export const useSearchStore = create<SearchState>()((set, get) => {
         colors: [],
         saved: null,
         focusField: state.focusField + 1,
+        fieldCursor: "select",
         ...IDLE,
       });
+    },
+
+    returnToField: () => {
+      const state = get();
+      if (state.active) set({ focusField: state.focusField + 1, fieldCursor: "end" });
     },
 
     leave: (restore = true) => {

@@ -17,7 +17,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
-use super::ranking::{MAX_QUERY_COLORS, QueryColor, cutoff, normalize_query, relevance};
+use super::ranking::{MAX_QUERY_COLORS, QueryColor, normalize_query, relevance};
 use super::store::file_version;
 use crate::error::{CoreError, CoreResult};
 use crate::meta::MetadataCache;
@@ -37,7 +37,7 @@ pub struct ColorHit {
     pub path: PathBuf,
     pub size: u64,
     pub modified_at_ms: u64,
-    /// 0 to 1: how close and how prominent the matching colors are.
+    /// 0 to 1: the share of the photo its weakest searched color covers.
     pub relevance: f32,
 }
 
@@ -148,11 +148,14 @@ impl ColorSearch {
                 .collect(),
         );
 
-        found.sort_by(|a, b| b.0.total_cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
-        let floor = found.first().map_or(0.0, |best| cutoff(best.0));
+        // More of the color first; equal shares newest first, then by path for a stable order.
+        found.sort_by(|a, b| {
+            b.0.total_cmp(&a.0)
+                .then_with(|| b.3.cmp(&a.3))
+                .then_with(|| a.1.cmp(&b.1))
+        });
         let hits = found
             .into_iter()
-            .take_while(|hit| hit.0 >= floor)
             .take(limit)
             .map(|(relevance, path, size, modified_at_ms)| ColorHit {
                 path: PathBuf::from(path),
@@ -164,10 +167,9 @@ impl ColorSearch {
         Ok(results(request, &query, hits, coverage))
     }
 
-    /// Order `photos` (the results of a word search) by how well they have all of `colors`,
-    /// leaving out those that do not have every one: words find, colors choose (`color.md`
-    /// section 7). Photos of equal relevance keep their order in `photos`. There is no cutoff
-    /// beyond having every color, since the words already chose these photos. A photo whose
+    /// Keep those of `photos` (the results of a word search, in their order) that have every one
+    /// of `colors`, by the same minimums as a color search: words find and order, colors filter
+    /// (`t6-design.md`, decided 2026-12-20). The order of `photos` is kept. A photo whose
     /// palette is not cached yet is left out, counted as waiting and read in the background;
     /// paths that are not photos (folders, videos, missing files) are ignored. Requests work as
     /// in [`ColorSearch::search`].
@@ -187,8 +189,8 @@ impl ColorSearch {
         let cancel = self.begin(request)?;
         let mut coverage = ColorCoverage::default();
         let mut unread = Vec::new();
-        let mut found: Vec<(f32, usize, ColorHit)> = Vec::new();
-        for (order, path) in photos.iter().enumerate() {
+        let mut found: Vec<ColorHit> = Vec::new();
+        for path in photos {
             if cancel.load(Ordering::Relaxed) {
                 return Err(CoreError::Cancelled);
             }
@@ -215,7 +217,7 @@ impl ColorSearch {
                             modified_at_ms: mtime,
                             relevance: score,
                         };
-                        found.push((score, order, hit));
+                        found.push(hit);
                     }
                 }
                 None => unread.push((path.clone(), size, mtime)),
@@ -226,13 +228,7 @@ impl ColorSearch {
             return Err(CoreError::Cancelled);
         }
         self.fill(request, &cancel, unread);
-        found.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)));
-        Ok(results(
-            request,
-            &query,
-            found.into_iter().map(|f| f.2).collect(),
-            coverage,
-        ))
+        Ok(results(request, &query, found, coverage))
     }
 
     /// Withdraw request `request` and every older one, and stop reading palettes for the search:

@@ -66,6 +66,17 @@ impl Fixture {
         self.write(relative, |x, _| Rgb(if x < 300 { left } else { right }))
     }
 
+    /// A `background` photo with a `side` px square of `spot` in its corner.
+    fn spot(&self, relative: &str, background: [u8; 3], spot: [u8; 3], side: u32) -> PathBuf {
+        self.write(relative, |x, y| {
+            Rgb(if x < side && y < side {
+                spot
+            } else {
+                background
+            })
+        })
+    }
+
     fn write(&self, relative: &str, pixel: impl Fn(u32, u32) -> Rgb<u8>) -> PathBuf {
         let path = self.root.join(relative);
         fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -116,7 +127,8 @@ fn at_distance(from: [u8; 3], distance: f32) -> [u8; 3] {
 #[test]
 fn photos_with_the_color_are_found_closest_and_most_prominent_first() {
     let f = Fixture::new();
-    let near = at_distance(RED, 0.04);
+    // Past the code's core, so it counts for less than the color itself.
+    let near = at_distance(RED, 0.06);
     let exact = f.solid("exact.jpg", RED);
     let close = f.solid("close.jpg", near);
     let other = f.solid("green.jpg", GREEN);
@@ -163,18 +175,28 @@ fn a_photo_needs_every_searched_color_and_each_gets_its_own() {
 }
 
 #[test]
-fn a_weak_match_is_left_out_next_to_a_much_better_one() {
+fn a_shade_past_the_codes_area_is_not_found_and_one_inside_ranks_below_the_color() {
     let f = Fixture::new();
-    // Within the match distance, but far enough that its score is under 40% of the best.
-    let weak = at_distance(RED, 0.11);
-    let strong = f.solid("strong.jpg", RED);
-    let faint = f.solid("faint.jpg", weak);
-    f.read(&strong);
-    f.read(&faint);
-    assert_eq!(Fixture::names(&f.find(&[RED])), ["strong.jpg"]);
-    // Alone, the same photo is a result: the floor is absolute, not relative to nothing.
-    fs::remove_file(&strong).unwrap();
-    assert_eq!(Fixture::names(&f.find(&[RED])), ["faint.jpg"]);
+    let exact = f.solid("exact.jpg", RED);
+    let inside = f.solid("inside.jpg", at_distance(RED, 0.05));
+    let past = f.solid("past.jpg", at_distance(RED, 0.11));
+    for path in [&exact, &inside, &past] {
+        f.read(path);
+    }
+    assert_eq!(Fixture::names(&f.find(&[RED])), ["exact.jpg", "inside.jpg"]);
+}
+
+#[test]
+fn a_photo_with_only_a_spot_of_the_color_is_left_out() {
+    let f = Fixture::new();
+    // About 1% of the photo red, then about a quarter.
+    let spot = f.spot("spot.jpg", GREEN, RED, 50);
+    let patch = f.spot("patch.jpg", GREEN, RED, 250);
+    f.read(&spot);
+    f.read(&patch);
+    let found = f.find(&[RED]);
+    assert_eq!(Fixture::names(&found), ["patch.jpg"]);
+    assert!(found.hits[0].relevance > 0.2, "{}", found.hits[0].relevance);
 }
 
 #[test]
@@ -309,21 +331,25 @@ fn a_palette_row_for_a_file_that_is_gone_is_ignored() {
 }
 
 #[test]
-fn results_are_limited_and_ties_keep_path_order() {
+fn results_are_limited_and_equal_shares_list_newest_first() {
     let f = Fixture::new();
-    for n in 0..5 {
+    let start = std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_700_000_000);
+    for (n, hours) in [(0, 3), (1, 1), (2, 4), (3, 0), (4, 2)] {
         let path = f.solid(&format!("same{n}.jpg"), RED);
+        fs::File::options()
+            .write(true)
+            .open(&path)
+            .unwrap()
+            .set_modified(start + std::time::Duration::from_secs(hours * 3_600))
+            .unwrap();
         f.read(&path);
     }
     let request = f.requests.fetch_add(1, Ordering::SeqCst) + 1;
     let found = f.search.search(request, &f.root, &[RED], 3).unwrap();
-    assert_eq!(found.hits.len(), 3);
-    let names: Vec<_> = found
-        .hits
-        .iter()
-        .map(|hit| hit.path.file_name().unwrap().to_string_lossy().into_owned())
-        .collect();
-    assert_eq!(names, ["same0.jpg", "same1.jpg", "same2.jpg"]);
+    assert_eq!(
+        Fixture::names(&found),
+        ["same2.jpg", "same0.jpg", "same4.jpg"]
+    );
 }
 
 #[test]
@@ -417,22 +443,29 @@ fn the_thumbnail_service_can_shut_down_with_work_waiting() {
 }
 
 #[test]
-fn ranking_word_results_keeps_those_with_every_color_in_color_order() {
+fn colors_filter_word_results_and_keep_the_words_order() {
     let f = Fixture::new();
     let near = at_distance(RED, 0.05);
     let close = f.solid("close.jpg", near);
     let blue = f.solid("blue.jpg", BLUE);
     let exact = f.solid("exact.jpg", RED);
     let both = f.halves("both.jpg", RED, BLUE);
-    for path in [&close, &blue, &exact, &both] {
+    let spot = f.spot("spot.jpg", BLUE, RED, 50);
+    for path in [&close, &blue, &exact, &both, &spot] {
         f.read(path);
     }
-    // In the words' order: the closer match moves up, the photo without red drops out.
-    let words = [close.clone(), blue.clone(), exact.clone(), both.clone()];
+    // The words' order stays; the photos without (enough) red drop out.
+    let words = [
+        close.clone(),
+        blue.clone(),
+        spot.clone(),
+        exact.clone(),
+        both.clone(),
+    ];
     let ranked = f.search.rank(1, &words, &[RED]).unwrap();
     assert_eq!(
         Fixture::names(&ranked),
-        ["exact.jpg", "both.jpg", "close.jpg"]
+        ["close.jpg", "exact.jpg", "both.jpg"]
     );
     assert_eq!(
         (
@@ -440,7 +473,7 @@ fn ranking_word_results_keeps_those_with_every_color_in_color_order() {
             ranked.coverage.ready,
             ranked.coverage.waiting
         ),
-        (4, 4, 0)
+        (5, 5, 0)
     );
     // Every color is needed.
     let two = f.search.rank(2, &words, &[RED, BLUE]).unwrap();

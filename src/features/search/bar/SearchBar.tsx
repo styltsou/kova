@@ -73,8 +73,34 @@ export function SearchBar({ firstPath }: { firstPath: string | null }) {
     const input = inputRef.current;
     if (!input) return;
     input.focus();
-    input.select();
+    if (useSearchStore.getState().fieldCursor === "end") {
+      input.setSelectionRange(input.value.length, input.value.length);
+    } else input.select();
   }, [focusField]);
+
+  /**
+   * Keyboard focus to the grid below (the results, or the folder's grid before a search): onto
+   * the first tile, or with `kept` onto the tile focused there before. False when there is none.
+   */
+  const toGrid = (kept: boolean): boolean => {
+    const grid = document.querySelector<HTMLElement>(
+      '[role="region"][aria-labelledby="gallery-heading"]',
+    );
+    const ui = useUIStore.getState();
+    const target = kept && ui.focusedPath ? ui.focusedPath : firstPath;
+    if (!grid || !target) return false;
+    // A code half typed becomes a pill first, as on leaving the field.
+    const input = inputRef.current;
+    if (input) colorInput.finish(input);
+    ui.setFocusedPath(target);
+    // The focused tile is the grid's tab stop; when focus did not change, it is already drawn.
+    const tile =
+      target === firstPath
+        ? grid.querySelector<HTMLElement>('[data-gallery-index="0"]')
+        : grid.querySelector<HTMLElement>('[data-gallery-index][tabindex="0"]');
+    (tile ?? grid).focus();
+    return true;
+  };
 
   // While palettes are read, offer to refresh once fewer photos wait than these results saw.
   const waiting = answer?.colored?.coverage.waiting ?? 0;
@@ -97,14 +123,12 @@ export function SearchBar({ firstPath }: { firstPath: string | null }) {
       leave();
       return;
     }
-    if (event.key === "ArrowDown") {
-      const grid = document.querySelector<HTMLElement>(
-        '[role="region"][aria-labelledby="gallery-heading"]',
-      );
-      if (!grid || !firstPath) return;
-      event.preventDefault();
-      useUIStore.getState().setFocusedPath(firstPath);
-      grid.focus();
+    // Down onto the first result; Tab onto the one focused there before (T6b, 2026-12-20).
+    const plain = !event.ctrlKey && !event.metaKey && !event.altKey;
+    if (event.key === "ArrowDown" && plain && !event.shiftKey) {
+      if (toGrid(false)) event.preventDefault();
+    } else if (event.key === "Tab" && plain && !event.shiftKey) {
+      if (toGrid(true)) event.preventDefault();
     }
   };
 
@@ -202,6 +226,8 @@ export function SearchBar({ firstPath }: { firstPath: string | null }) {
           onRemove={colorInput.remove}
           onLeave={colorInput.leavePills}
           onEscape={() => leave()}
+          onDown={() => toGrid(false)}
+          onTab={() => toGrid(true)}
         />
         <input
           ref={inputRef}

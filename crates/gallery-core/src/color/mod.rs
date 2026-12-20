@@ -17,7 +17,7 @@ mod store_tests;
 #[cfg(test)]
 mod tests;
 
-pub use names::{NAMED_COLORS, NamedColor, named_color};
+pub use names::{NAMED_COLORS, NameKind, NamedColor, named_color};
 pub use oklab::{Oklab, hex, parse_hex};
 pub use palette::{
     DISPLAY_COLORS, MAX_COLORS, PALETTE_BUCKET, PALETTE_VERSION, PaletteColor, PaletteOptions,

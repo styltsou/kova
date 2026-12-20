@@ -15,8 +15,9 @@ import { SEARCH_MAX_RESULTS, type ColorResults, type SearchResults } from "@/typ
 /**
  * The search field's search (color T5, `docs/interaction.md`, AI Search): words, colors, or both.
  * Words search as the palette does (names, then meaning). Colors search the folder and its
- * subfolders on their own and need no AI Search. Both together: the words find, the colors choose,
- * keeping the word results that have every color, in color order (`color.md` section 7).
+ * subfolders on their own and need no AI Search. Both together: the words find and order, the
+ * colors filter, keeping the word results that have every color, in the words' order
+ * (`t6-design.md`, decided 2026-12-20).
  */
 
 /** The field's share of the shared word ranking: whole pages of each kind. */
@@ -111,7 +112,7 @@ export interface FieldSearchOptions {
   scope: string | null;
   /**
    * Where colors alone look: a folder and its subfolders. Null: no folder is open, so colors
-   * alone find nothing. With words, colors choose among the words' results wherever they are.
+   * alone find nothing. With words, colors filter the words' results wherever they are.
    */
   colorFolder: string | null;
   /** Words can search at all (the field: a model is installed and covers the folder). */

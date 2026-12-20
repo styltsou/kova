@@ -17,7 +17,7 @@ import { PickerPopover } from "@/features/palette/picker/PickerPopover";
 import { pickerTitle } from "@/features/palette/picker/picker-entries";
 import { folderName } from "@/features/palette/results/folder-results";
 import type { ActiveStep, Row } from "@/features/palette/types";
-import { moveInGrid } from "@/features/palette/navigation";
+import { moveInGrid, resultGrid, verticalStep } from "@/features/palette/navigation";
 import { ColorPills } from "@/features/search/ColorPills";
 import { useSearchStore } from "@/features/search/search-store";
 import { useSearchStatus } from "@/features/search/use-search-status";
@@ -48,10 +48,15 @@ export function PaletteBody({
 
   const { selected, setSelected, keyboardNav, setKeyboardNav, highlight } =
     usePaletteSelection(listRef);
+  /** The arrows move through the results rather than the words (T6b); typing ends it. */
+  const [inResults, setInResults] = useState(false);
   const { mode, changeMode, query, setQuery, colors, words, colorInput } = usePaletteInput({
     inputRef,
     clearStep: () => setStep(null),
-    clearSelection: () => setSelected(""),
+    clearSelection: () => {
+      setSelected("");
+      setInResults(false);
+    },
   });
   const searchStatus = useSearchStatus().data;
   const flatteningPaths = useFolderActionStore((state) => state.flatteningPaths);
@@ -197,9 +202,32 @@ export function PaletteBody({
     } else if (event.key === "Backspace" && mode === "actions" && query === "") {
       event.preventDefault();
       changeMode("search");
-    } else if (moveInGrid({ event, mode, folders, sections, needsSetup, highlighted, highlight })) {
+    } else if (
+      moveInGrid({
+        event,
+        mode,
+        grid: resultGrid(folders, sections, needsSetup),
+        highlighted,
+        highlight,
+        inResults,
+        setInResults,
+      })
+    ) {
       event.preventDefault();
     }
+  };
+
+  /** Down on a pill: back to the field, and on into the results as from the words. */
+  const pillsDown = () => {
+    const input = inputRef.current;
+    if (!input) return;
+    input.focus();
+    input.setSelectionRange(input.value.length, input.value.length);
+    const grid = resultGrid(folders, sections, needsSetup);
+    if (grid.length === 0) return;
+    setKeyboardNav(true);
+    setInResults(true);
+    highlight(verticalStep(grid, highlighted, 1) ?? highlighted);
   };
 
   const text = MODE_TEXT[mode];
@@ -267,6 +295,7 @@ export function PaletteBody({
                 onLeave={colorInput.leavePills}
                 // The dialog closes itself on Escape.
                 onEscape={() => undefined}
+                onDown={pillsDown}
               />
             ) : null}
             <Cmdk.Input
@@ -290,8 +319,12 @@ export function PaletteBody({
                 setSelected("");
               }}
               onPaste={mode === "search" ? colorInput.paste : undefined}
+              // A click in the field puts the keys back in the words.
+              onPointerDown={() => setInResults(false)}
               onKeyDown={(event) => {
                 if (mode !== "search" || busy) return;
+                // In the results Left and Right move between them, never to the pills.
+                if (inResults && (event.key === "ArrowLeft" || event.key === "ArrowRight")) return;
                 if (event.key === "Enter") {
                   // A code just typed becomes a pill; Enter does not open a result then.
                   if (colorInput.finish(event.currentTarget)) {

@@ -16,6 +16,10 @@ interface ColorPillsProps {
   onLeave: (typed?: string) => void;
   /** Escape on a pill: as in the field. */
   onEscape: () => void;
+  /** Down on a pill: on to the results, as from the words (T6b). */
+  onDown?: () => void;
+  /** Tab on a pill: as from the words. False when the key should do what it would. */
+  onTab?: () => boolean;
   ref?: Ref<ColorPillsHandle>;
 }
 
@@ -23,12 +27,20 @@ interface ColorPillsProps {
  * The colors typed in the search field, as pills before the words (color T5): a dot of the color
  * and its hex, or for a name (decided 2026-12-13) a dot of its typical shade and the name. They
  * are not in the tab order: Left from the start of the words, or a click, selects one, and Left
- * and Right move between them and back to the words. Backspace or Delete removes the selected
+ * and Right move between them and back to the words; Down goes on to the results (T6b). Backspace or Delete removes the selected
  * one, and so does the × that opens on it while it is selected (decided 2026-12-13). Keys a pill
  * handles stop here: a focused button is not a text field, so the window's shortcuts (Delete
  * moves photos to the Trash) must not see them.
  */
-export function ColorPills({ colors, onRemove, onLeave, onEscape, ref }: ColorPillsProps) {
+export function ColorPills({
+  colors,
+  onRemove,
+  onLeave,
+  onEscape,
+  onDown,
+  onTab,
+  ref,
+}: ColorPillsProps) {
   const pills = useRef<(HTMLButtonElement | null)[]>([]);
   const focus = (index: number) => pills.current[index]?.focus();
 
@@ -58,6 +70,11 @@ export function ColorPills({ colors, onRemove, onLeave, onEscape, ref }: ColorPi
         // The pills re-render first: focus after this event.
         window.requestAnimationFrame(() => focus(next));
       } else onLeave();
+    } else if (event.key === "ArrowDown" && plain && !event.shiftKey && onDown) {
+      handled();
+      onDown();
+    } else if (event.key === "Tab" && plain && !event.shiftKey && onTab) {
+      if (onTab()) handled();
     } else if (event.key === "Escape") {
       handled();
       onEscape();

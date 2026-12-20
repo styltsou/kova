@@ -1,4 +1,4 @@
-import { COLOR_NAME_ALIASES, COLOR_NAMES, colorName } from "@/features/search/color-names";
+import { COLOR_NAMES, colorName } from "@/features/search/color-names";
 import { MAX_SEARCH_COLORS } from "@/types/search";
 
 /**
@@ -29,7 +29,7 @@ export function parseColorCode(token: string): string | null {
 }
 
 /** Every name and alias, for telling a name being typed. */
-const NAME_WORDS = [...Object.keys(COLOR_NAMES), ...Object.keys(COLOR_NAME_ALIASES)];
+const NAME_WORDS = Object.keys(COLOR_NAMES);
 
 /**
  * The words to search while typing: none while the text is only a color code on its way (`#`,

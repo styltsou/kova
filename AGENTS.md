@@ -57,7 +57,12 @@ window before part 2. Part 2 was started on 2026-12-12: T4 (color search in Rust
 `color_search` and `cancel_color_search`) is built (`t4-results.md`). T5 (hex codes typed in the search
 field become pills; words and colors combine; Ctrl+F opens the field without AI Search) was
 approved on 2026-12-12 and is built (`t5-results.md`); it waits for the human's check in the native
-Linux window.
+Linux window. T6 (color search, round 2: matching by the share of the photo a color covers,
+a small area for hex codes, broad names, words order and colors filter; then keyboard rules for
+the search field, pills and results; `t6-design.md`) was approved on 2026-12-20. T6a (matching) is
+built (`t6-results.md`); its gate passed on 2026-12-20 (numbers settled; color names cut to the nine
+basic colors). T6b (keyboard rules) is built and waits for the human's check of T6 in the native Linux
+window.
 
 M3 delivered: the edit algebra and crop geometry, edit mode (crop, rotate, flip, aspect presets,
 undo/redo), Save and Save as copy, quick rotate, safe replace-saving through the Trash, metadata

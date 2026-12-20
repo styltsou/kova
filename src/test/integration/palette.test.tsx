@@ -338,10 +338,16 @@ describe("command palette (docs/interaction.md)", () => {
     await within(dialog).findByRole("option", { name: "beach.jpg" });
     const current = () => within(dialog).getByRole("option", { selected: true });
     expect(current()).toHaveAccessibleName("beach.jpg");
+    // In the words, Right moves the text cursor, not the highlight (T6b).
     await user.keyboard("{ArrowRight}");
+    expect(current()).toHaveAccessibleName("beach.jpg");
+    // Down goes into the results; there every arrow moves between them.
+    await user.keyboard("{ArrowDown}{ArrowRight}");
     expect(current()).toHaveAccessibleName("shot.png");
-    // Left on the first item moves the text cursor instead, and then so does Right.
-    await user.keyboard("{ArrowLeft}{ArrowLeft}{ArrowRight}");
+    // Left stops at the first result; Up from the first row goes back to the words.
+    await user.keyboard("{ArrowLeft}{ArrowLeft}");
+    expect(current()).toHaveAccessibleName("beach.jpg");
+    await user.keyboard("{ArrowUp}{ArrowRight}");
     expect(current()).toHaveAccessibleName("beach.jpg");
   });
 

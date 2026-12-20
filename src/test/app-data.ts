@@ -345,8 +345,13 @@ export function bindingsMock() {
         "/home/user/Pictures/IMG_10.jpg",
       ]),
     ),
+    // Colors filter word results and keep their order: the mock drops the second photo.
     colorRank: vi.fn(async (request: number, photos: string[], colors: string[]) =>
-      searchData.colorResults(request, colors, [...photos].reverse()),
+      searchData.colorResults(
+        request,
+        colors,
+        photos.filter((_, index) => index !== 1),
+      ),
     ),
     cancelColorSearch: vi.fn(async () => undefined),
     colorSearchWaiting: vi.fn(async () => 0),

@@ -125,6 +125,39 @@ describe("color search in the search field (docs/interaction.md, AI Search)", ()
     );
   });
 
+  it("Down and Tab go to the results, the arrows stay in them, and Up and Shift+Tab come back (T6b)", async () => {
+    const { user, field } = await openField();
+    await user.type(field, "#c0392b ");
+    await screen.findByText("2 matches");
+    const focused = () => document.activeElement?.getAttribute("aria-label")?.split(",")[0];
+
+    // Down from a pill goes onto the first result itself.
+    await user.keyboard("{ArrowLeft}");
+    expect(screen.getByRole("button", { name: "Color #c0392b" })).toHaveFocus();
+    await user.keyboard("{ArrowDown}");
+    await waitFor(() => expect(focused()).toBe("beach.jpg"));
+
+    // Left and Right never leave the results.
+    await user.keyboard("{ArrowLeft}");
+    expect(focused()).toBe("beach.jpg");
+    await user.keyboard("{ArrowRight}");
+    await waitFor(() => expect(focused()).toBe("IMG_10.jpg"));
+    await user.keyboard("{ArrowRight}");
+    expect(focused()).toBe("IMG_10.jpg");
+
+    // Shift+Tab back to the field, the cursor after the words; Tab returns to the same result.
+    await user.keyboard("{Shift>}{Tab}{/Shift}");
+    await waitFor(() => expect(field).toHaveFocus());
+    await user.keyboard("{Tab}");
+    await waitFor(() => expect(focused()).toBe("IMG_10.jpg"));
+
+    // Up from the first row goes back to the field.
+    await user.keyboard("{Home}{ArrowUp}");
+    await waitFor(() => expect(field).toHaveFocus());
+    const input = field as HTMLInputElement;
+    expect(input.selectionStart).toBe(input.value.length);
+  });
+
   it("the × on a selected pill removes it, and keys on a pill never reach the window's shortcuts", async () => {
     const { user, field } = await openField();
     await user.type(field, "#c0392b #2f4f7f ");
@@ -168,7 +201,7 @@ describe("color search in the search field (docs/interaction.md, AI Search)", ()
     expect(screen.getByText("Up to 5 colors")).toBeInTheDocument();
   });
 
-  it("with AI Search, words find and colors choose: word results with the colors, in color order", async () => {
+  it("with AI Search, words find and order, colors filter: word results with the colors, in word order", async () => {
     vi.mocked(searchStatus).mockImplementation(async () => searchData.status(true));
     vi.mocked(searchNames).mockImplementation(async () => ({
       folders: [{ path: `${data.pictures}/Beach`, name: "Beach", strong: true }],
@@ -177,15 +210,16 @@ describe("color search in the search field (docs/interaction.md, AI Search)", ()
     const { user, field } = await openField();
     await user.type(field, "beach #c0392b{Enter}");
     expect(pills()).toEqual(["#c0392b"]);
-    await screen.findByText("3 matches");
+    await screen.findByText("2 matches");
     expect(searchPhotos).toHaveBeenLastCalledWith(expect.any(Number), "beach", data.pictures, 100);
     expect(colorRank).toHaveBeenLastCalledWith(
       expect.any(Number),
       [beach, shot, img10],
       ["#c0392b"],
     );
-    // The ranking's order (reversed by the mock), and no folder cards: folders have no colors.
-    expect(resultNames()).toEqual(["IMG_10.jpg", "shot.png", "beach.jpg"]);
+    // The words' order, less what the colors left out (the mock drops the second), and no
+    // folder cards: folders have no colors.
+    expect(resultNames()).toEqual(["beach.jpg", "IMG_10.jpg"]);
     expect(screen.queryByRole("button", { name: /^Beach/ })).not.toBeInTheDocument();
     expect(colorSearch).not.toHaveBeenCalled();
   });

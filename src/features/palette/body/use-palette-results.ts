@@ -50,8 +50,8 @@ export function usePaletteResults({
   const ready = isSearchReady(searchStatus);
 
   // Words search every searchable folder; the model only once photo search is set up. Colors alone
-  // search the open folder and its subfolders (they need no setup); with words, the colors choose
-  // among the words' results wherever they are.
+  // search the open folder and its subfolders (they need no setup); with words, the colors filter
+  // the words' results wherever they are, keeping the words' order.
   const answer = useFieldSearch(words, colors, mode === "search", {
     scope: null,
     colorFolder: currentFolder,

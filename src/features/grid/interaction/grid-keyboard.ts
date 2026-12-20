@@ -1,5 +1,6 @@
 import type { KeyboardEvent } from "react";
 import { useEditStore } from "@/features/edit/edit-store";
+import { useSearchStore } from "@/features/search/search-store";
 import { itemPath, type GalleryItem } from "@/features/grid/items";
 import { masonryMoveVertical, type MasonryLayout } from "@/features/grid/layout/masonry";
 import { moveVertical, type GridRow } from "@/features/grid/layout/rows";
@@ -83,9 +84,24 @@ export function handleGridKeyDown(
       event.preventDefault();
       moveTo(below(1), event.shiftKey);
       return;
-    case "ArrowUp":
+    case "ArrowUp": {
       event.preventDefault();
-      moveTo(below(-1), event.shiftKey);
+      const above = below(-1);
+      // Up from the first row goes back to the search field when it is open (T6b, 2026-12-20).
+      const top = above < 0 || above === currentIndex;
+      if (top && !event.shiftKey && useSearchStore.getState().active) {
+        useSearchStore.getState().returnToField();
+        return;
+      }
+      moveTo(above, event.shiftKey);
+      return;
+    }
+    case "Tab":
+      // Shift+Tab goes back to the search field rather than to the grid's own frame.
+      if (event.shiftKey && useSearchStore.getState().active) {
+        event.preventDefault();
+        useSearchStore.getState().returnToField();
+      }
       return;
     case "Home":
       event.preventDefault();
