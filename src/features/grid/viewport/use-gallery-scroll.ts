@@ -51,6 +51,7 @@ export function useGalleryScroll({
     virtualize,
     scrollElement,
     rowVirtualizer,
+    restoreOffset,
   } = viewport;
   const previousScroll = useRef<{ path: string; offset: number } | null>(null);
 
@@ -172,10 +173,9 @@ export function useGalleryScroll({
   ]);
 
   // A folder opens at the top, or where it was left when the user is retracing their steps
-  // (`restoreScroll`). The offset is saved against the folder that owned the scroll container.
-  // The loading skeleton replaces that container, so this also runs when a new one attaches:
-  // until then the virtualizer has placed it at the offset of the folder just left.
-  useEffect(() => {
+  // (`restoreScroll`). Apply it before paint, once the new spacer can hold the saved offset.
+  // Loading can replace the scroll container without changing the folder key.
+  useLayoutEffect(() => {
     let current = previousScroll.current;
     if (current?.path !== scrollKey) {
       if (current) scrollPositions.set(current.path, current.offset);
@@ -184,11 +184,10 @@ export function useGalleryScroll({
       previousScroll.current = current;
     }
 
-    if (!scrollElement) return;
-    const { offset } = current;
-    scrollElement.scrollTop = offset;
-    setScrollTop(offset);
-  }, [scrollKey, scrollElement]);
+    if (!scrollElement || scrollElement !== scrollRef.current || !virtualize) return;
+    current.offset = restoreOffset(scrollElement, current.offset);
+    setScrollTop(current.offset);
+  }, [scrollKey, scrollElement, scrollRef, virtualize, restoreOffset]);
 
   const handleScroll = () => {
     const element = scrollRef.current;

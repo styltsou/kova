@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { useVirtualizer } from "@tanstack/react-virtual";
+import { observeElementOffset, useVirtualizer } from "@tanstack/react-virtual";
 import type { GalleryItem } from "@/features/grid/items";
 import {
   computeGridLayout,
@@ -25,6 +25,7 @@ export function useGridViewport(items: GalleryItem[], grouped: boolean) {
   const [measureRef, size] = useElementSize<HTMLDivElement>();
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const [scrollElement, setScrollElement] = useState<HTMLDivElement | null>(null);
+  const reportOffset = useRef<((offset: number, isScrolling: boolean) => void) | null>(null);
 
   const setScrollRef = useCallback(
     (node: HTMLDivElement | null) => {
@@ -64,6 +65,14 @@ export function useGridViewport(items: GalleryItem[], grouped: boolean) {
     count: rows.length,
     getScrollElement: () => scrollRef.current,
     estimateSize: estimateRowSize,
+    observeElementOffset(instance, notify) {
+      reportOffset.current = notify;
+      const cleanup = observeElementOffset(instance, notify);
+      return () => {
+        reportOffset.current = null;
+        cleanup?.();
+      };
+    },
     overscan: 2,
     // By default every scroll event re-renders the grid synchronously, inside the event. Without it
     // React renders once per frame however many scroll events arrived; the overscan rows cover the
@@ -78,11 +87,24 @@ export function useGridViewport(items: GalleryItem[], grouped: boolean) {
     rowVirtualizer.measure();
   }, [estimateRowSize, columns, rowVirtualizer]);
 
+  const restoreOffset = useCallback(
+    (element: HTMLDivElement, offset: number) => {
+      rowVirtualizer.cancelScroll();
+      element.scrollTop = offset;
+      // Render the corresponding rows before paint, without waiting for a scroll event.
+      const actual = element.scrollTop;
+      reportOffset.current?.(actual, false);
+      return actual;
+    },
+    [rowVirtualizer],
+  );
+
   return {
     thumbnailSize,
     scrollRef,
     scrollElement,
     setScrollRef,
+    restoreOffset,
     columns,
     tileSize,
     rows,

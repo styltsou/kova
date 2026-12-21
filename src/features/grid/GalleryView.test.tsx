@@ -415,13 +415,20 @@ describe("grid scroll position across folders", () => {
   it("starts at the top, and returns to where a folder was left only when asked", () => {
     const first = `${FOLDER}/first`;
     const second = `${FOLDER}/second`;
-    const { getByRole, rerender } = render(view(first));
+    const { container, getByRole, rerender } = render(view(first));
+    const expectVisibleRowsAt = (offset: number) => {
+      expect(getByRole("region").scrollTop).toBe(offset);
+      // The grid must render rows at that offset without a follow-up browser scroll event.
+      expect(
+        rows(container).some(({ top, height }) => top <= offset && top + height > offset),
+      ).toBe(true);
+    };
     getByRole("region").scrollTop = 3000;
     fireEvent.scroll(getByRole("region"));
 
     rerender(view(second, true));
     rerender(view(second));
-    expect(getByRole("region").scrollTop).toBe(0);
+    expectVisibleRowsAt(0);
 
     getByRole("region").scrollTop = 500;
     fireEvent.scroll(getByRole("region"));
@@ -429,21 +436,21 @@ describe("grid scroll position across folders", () => {
     useUIStore.setState({ restoreScroll: true });
     rerender(view(first, true));
     rerender(view(first));
-    expect(getByRole("region").scrollTop).toBe(3000);
+    expectVisibleRowsAt(3000);
 
     // Forward, with the listing still cached.
     rerender(view(second));
-    expect(getByRole("region").scrollTop).toBe(500);
+    expectVisibleRowsAt(500);
 
     // The same folder reloading is not a navigation: the place is kept.
     useUIStore.setState({ restoreScroll: false });
     rerender(view(second, true));
     rerender(view(second));
-    expect(getByRole("region").scrollTop).toBe(500);
+    expectVisibleRowsAt(500);
 
     // Opened afresh, a visited folder starts at the top.
     rerender(view(first));
-    expect(getByRole("region").scrollTop).toBe(0);
+    expectVisibleRowsAt(0);
   });
 });
 

@@ -470,6 +470,7 @@ search.
 - Opening a folder any other way (folder tile, sidebar, breadcrumb, section header, info panel,
   Open folder, "Open with") starts at the top, even if it was visited before.
 - Positions are remembered per folder and view, until the app closes.
+- The destination grid first appears at its intended scroll position.
 - Closing the viewer, and a reload of the folder on screen, keep the current place.
 
 ## Flat view
