@@ -222,10 +222,9 @@
 
 @layer utilities {
   .kova-scrollbar {
-    /* Reserve the classic scrollbar's 10px gutter even when the content fits, where supported.
-       WebKitGTK ignores it, so the gallery also measures the scrollbar (gridRightPadding). The
-       width comes from ::-webkit-scrollbar; do not add `scrollbar-width`, which would override it
-       and change the gutter. */
+    /* Reserve the classic scrollbar gutter where supported. The gallery also reserves its
+       right inset against the outer width for WebKitGTK. Keep the 10px scrollbar width below
+       in sync with GRID_PADDING. */
     scrollbar-gutter: stable;
   }
 

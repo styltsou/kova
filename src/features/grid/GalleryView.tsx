@@ -75,7 +75,6 @@ export function GalleryView({
     virtualize,
     virtualRows,
     viewportHeight,
-    rightPadding,
     setScrollRef,
     rowVirtualizer,
   } = viewport;
@@ -240,7 +239,7 @@ export function GalleryView({
 
   return (
     <GalleryItemsContext.Provider value={getItems}>
-      <section className="flex min-h-0 flex-1 flex-col">
+      <section className="@container flex min-h-0 flex-1 flex-col">
         {visibleReporter}
         <div
           ref={setScrollRef}
@@ -282,11 +281,11 @@ export function GalleryView({
 
           <div
             style={{
+              // Reserve the right inset against the gallery width, even between measurements.
+              width: `min(100%, calc(100cqw - ${GRID_PADDING}px))`,
               paddingTop: GRID_PADDING,
               paddingBottom: GRID_PADDING,
               paddingLeft: GRID_PADDING,
-              // With the scrollbar beside it, the same 10px as the left; see gridRightPadding.
-              paddingRight: rightPadding,
             }}
           >
             {masonryLayout ? (

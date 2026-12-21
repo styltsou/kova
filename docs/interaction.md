@@ -1146,7 +1146,8 @@ Approved 2026-12-08, including the dialog sizing, copy and Cancel treatment.
   (its ✕, and a red tint on hover).
 - The grid keeps the same space (`GRID_PADDING`, 10px, the sidebar's inner gutter) from the title
   bar, the sidebar (or the window edge when it is collapsed) and the bottom. On the right the
-  same 10px is the scroll container's reserved scrollbar gutter, so all four insets match.
+  grid reserves the same 10px whether or not a scrollbar is visible, so the tiles stay in place
+  when the scrollbar appears or disappears.
 - Hover and focus colours inside menus are translucent tints of the foreground
   (`bg-foreground/[0.08]`), never solid `bg-accent`, so they blend with the surface.
 - Tab-like switchers (view toggle, aspect presets) share one sliding thumb. The hairline ring is

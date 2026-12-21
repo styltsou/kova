@@ -175,10 +175,10 @@ describe("grid layout across window resizes", () => {
     await waitFor(() => expect(viewport.style.clipPath).toBe(""));
   });
 
-  it("keeps a 10px right inset when no scrollbar shows", () => {
-    // WebKitGTK reserves no gutter when nothing scrolls: the element is as wide as its inside.
-    stubSize("offsetWidth", () => viewport.width);
-    const { getByRole } = render(
+  it("keeps the same tile geometry when the scrollbar disappears and returns", () => {
+    // The window stays the same size. Only the space taken by the scrollbar changes.
+    stubSize("offsetWidth", () => 1210);
+    const { getByRole, container } = render(
       <GalleryView
         folderPath={FOLDER}
         items={items}
@@ -191,8 +191,15 @@ describe("grid layout across window resizes", () => {
       />,
     );
     const inner = getByRole("region").querySelector<HTMLElement>(":scope > div");
-    expect(inner?.style.paddingRight).toBe("10px");
-    expect(inner?.style.paddingLeft).toBe("10px");
+    const initialWidth = inner?.style.width;
+    expect(initialWidth).toBe("min(100%, 100cqw - 10px)");
+    const initialRows = rows(container);
+    expect(initialRows.length).toBeGreaterThan(1);
+    for (const width of [1210, 1200]) {
+      resizeTo(width);
+      expect(rows(container)).toEqual(initialRows);
+      expect(inner?.style.width).toBe(initialWidth);
+    }
   });
 
   it("keeps rows contiguous when the grid zoom changes", () => {

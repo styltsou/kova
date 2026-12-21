@@ -83,7 +83,6 @@ export function useGridViewport(items: GalleryItem[], grouped: boolean) {
     scrollRef,
     scrollElement,
     setScrollRef,
-    rightPadding,
     columns,
     tileSize,
     rows,
