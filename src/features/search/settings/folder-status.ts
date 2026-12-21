@@ -7,7 +7,7 @@ type FolderStatusKind =
 
 export const STATUS_LOOK: Record<FolderStatusKind, { label: string; dot: string }> = {
   ready: { label: "Up to date", dot: "bg-emerald-500" },
-  indexing: { label: "Indexing", dot: "bg-kova-accent animate-pulse" },
+  indexing: { label: "Indexing", dot: "bg-amber-500 animate-pulse" },
   paused: { label: "Paused", dot: "bg-muted-foreground/60" },
   outdated: { label: "Out of date", dot: "bg-amber-500" },
   incomplete: { label: "Incomplete", dot: "bg-amber-500" },

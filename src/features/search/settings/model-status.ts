@@ -6,8 +6,8 @@ type ModelStatusKind = "installed" | "indexing" | "downloading" | "partial" | "d
 
 export const MODEL_LOOK: Record<ModelStatusKind, { label: string; dot: string }> = {
   installed: { label: "Installed", dot: "bg-emerald-500" },
-  indexing: { label: "Switching to this model", dot: "bg-kova-accent animate-pulse" },
-  downloading: { label: "Downloading", dot: "bg-kova-accent animate-pulse" },
+  indexing: { label: "Switching to this model", dot: "bg-amber-500 animate-pulse" },
+  downloading: { label: "Downloading", dot: "bg-amber-500 animate-pulse" },
   partial: { label: "Download incomplete", dot: "bg-amber-500" },
   damaged: { label: "Damaged", dot: "bg-destructive" },
   absent: { label: "Not downloaded", dot: "bg-muted-foreground/60" },

@@ -22,7 +22,7 @@ function Progress({
       <ProgressPrimitive.Indicator
         data-slot="progress-indicator"
         className={cn(
-          "h-full rounded-full bg-kova-accent",
+          "h-full rounded-full bg-amber-500",
           shown !== null
             ? "w-full transition-transform duration-500 ease-out"
             : "w-1/3 animate-pulse",
