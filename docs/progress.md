@@ -349,6 +349,12 @@ and column count, or the photo zoom when the viewer is open.
 - [ ] On each platform, verify that two-finger scrolling works normally and window chrome stays
       at a fixed scale. Do not treat Linux test results as cross-platform validation.
 
+Mouse Back and Forward:
+
+- [x] Linux routes GTK mouse buttons 8 and 9 before WebKitGTK handles them (`src-tauri/src/mouse_history.rs`).
+- [ ] Confirm with a physical mouse on Linux, and check the shared `auxclick` path in WebView2
+      and WKWebView before their releases.
+
 Drag to move (2026-12-07):
 
 - [ ] Linux: the human checks dragging a photo onto folder cards and sidebar rows in the native

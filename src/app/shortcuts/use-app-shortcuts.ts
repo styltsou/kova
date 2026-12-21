@@ -26,6 +26,30 @@ export function useAppShortcuts({ items, onOpenFolder }: AppShortcutOptions): vo
   const queryClient = useQueryClient();
 
   useEffect(() => {
+    function handleHistoryClick(event: MouseEvent) {
+      // Mouse side buttons are Back (3) and Forward (4) in the webview.
+      if (event.defaultPrevented || (event.button !== 3 && event.button !== 4)) return;
+      event.preventDefault();
+      const store = useUIStore.getState();
+      if (
+        store.settingsOpen ||
+        store.shortcutsOpen ||
+        useSearchStore.getState().setupOpen ||
+        usePaletteStore.getState().open ||
+        useFolderActionStore.getState().request ||
+        useTrashConfirmStore.getState().request
+      ) {
+        return;
+      }
+      if (event.button === 3) store.goBack();
+      else store.goForward();
+    }
+
+    window.addEventListener("auxclick", handleHistoryClick);
+    return () => window.removeEventListener("auxclick", handleHistoryClick);
+  }, []);
+
+  useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (useFolderActionStore.getState().request || useTrashConfirmStore.getState().request)
         return;

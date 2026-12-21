@@ -108,6 +108,24 @@ describe("application shell", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
+  it("uses the mouse Back and Forward buttons for folder history", async () => {
+    const user = renderApp();
+    await findHeading("Pictures");
+    await user.click(screen.getByRole("button", { name: "Folder Screenshots" }));
+    const region = () => screen.getByRole("region");
+    await findHeading("Screenshots");
+
+    const sideClick = (button: number) =>
+      fireEvent(region(), new MouseEvent("auxclick", { button, bubbles: true, cancelable: true }));
+
+    expect(sideClick(1)).toBe(true);
+    expect(screen.getByRole("heading", { name: "Screenshots" })).toBeVisible();
+    expect(sideClick(3)).toBe(false);
+    await findHeading("Pictures");
+    expect(sideClick(4)).toBe(false);
+    await findHeading("Screenshots");
+  });
+
   it("selects a folder with Ctrl+click instead of opening it", async () => {
     const user = renderApp();
     await findHeading("Pictures");

@@ -5,6 +5,8 @@ mod events;
 #[cfg(target_os = "linux")]
 mod hover;
 #[cfg(target_os = "linux")]
+mod mouse_history;
+#[cfg(target_os = "linux")]
 mod pinch;
 mod protocols;
 mod search;
@@ -59,6 +61,7 @@ pub fn run() {
             if let Some(window) = app.get_webview_window("main") {
                 pinch::install(&window)?;
                 hover::install(&window)?;
+                mouse_history::install(&window)?;
             }
             let handle = app.handle().clone();
             let progress = Arc::new(move |pending: usize| {
