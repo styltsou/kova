@@ -3,6 +3,7 @@
 //!
 //! Only the types named outside this module are re-exported; the rest stay in their submodule.
 
+mod app_icon;
 mod cloud;
 mod common;
 mod edit;
@@ -14,6 +15,7 @@ mod search;
 mod sort;
 mod tree;
 
+pub use app_icon::AppIconStatusDto;
 pub use cloud::{CloudAccountDto, CloudProviderDto, CloudStatusDto, DisconnectOutcomeDto};
 pub use common::ApiError;
 pub use edit::{EditDto, EditProgressDto, RotateOutcomeDto, SaveModeDto, SaveResultDto};

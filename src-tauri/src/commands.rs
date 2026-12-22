@@ -1,6 +1,7 @@
 //! Tauri IPC adapters. Validation, operations, receipts and undo live in `gallery-core`; these
 //! modules only translate between the webview and that crate.
 
+pub mod app_icon;
 pub mod browse;
 pub mod clipboard;
 pub mod cloud;

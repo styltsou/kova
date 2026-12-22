@@ -35,6 +35,7 @@ import type {
   SearchStatus,
   UseModelOutcome,
 } from "@/types/search";
+import type { AppIconStatus, AppIconVariant } from "@/types/app-icon";
 import type {
   CloudAccount,
   CloudProviderKind,
@@ -265,7 +266,11 @@ export function colorSearch(
 }
 
 /** `photos` (word results) that have every one of `colors`, best match first. */
-export function colorRank(request: number, photos: string[], colors: string[]): Promise<ColorResults> {
+export function colorRank(
+  request: number,
+  photos: string[],
+  colors: string[],
+): Promise<ColorResults> {
   return invoke<ColorResults>("color_rank", { request, photos, colors });
 }
 
@@ -369,4 +374,16 @@ export function cloudCheck(id: string): Promise<CloudAccount> {
 /** Revoke the sign-in when the provider is reachable, and forget it here. */
 export function cloudDisconnect(id: string): Promise<DisconnectOutcome> {
   return invoke<DisconnectOutcome>("cloud_disconnect", { id });
+}
+
+// --- App icon (docs/proposals/app-icon-picker.md) --------------------------------------------
+
+/** The picked app icon and where it shows. */
+export function appIconStatus(): Promise<AppIconStatus> {
+  return invoke<AppIconStatus>("app_icon_status");
+}
+
+/** Pick the app icon. Applies at once; rejects with `appIconFailed` when it could not be shown. */
+export function setAppIcon(icon: AppIconVariant): Promise<AppIconStatus> {
+  return invoke<AppIconStatus>("set_app_icon", { icon });
 }

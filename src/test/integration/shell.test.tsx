@@ -526,7 +526,8 @@ describe("application shell", () => {
     await user.click(await screen.findByRole("menuitem", { name: /About Kova/ }));
 
     const dialog = await screen.findByRole("dialog", { name: "About Kova" });
-    expect(dialog.querySelector('img[src="/kova.svg"]')).not.toBeNull();
+    // The app icon in use (Settings → General → App icon), the default here.
+    expect(dialog.querySelector('img[data-icon="light"]')).not.toBeNull();
     expect(await within(dialog).findByText(/^Version \d+\.\d+\.\d+/)).toBeInTheDocument();
 
     await user.keyboard("{Escape}");

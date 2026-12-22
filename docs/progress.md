@@ -13,6 +13,52 @@ Last updated: 2026-12-08
 list what is still unverified. **Do not begin M4 (polish) without approval.** The human is
 collecting UI/UX issues from a hands-on review.
 
+## App icon picker (2026-12-22, approved by the human)
+
+Proposal: `docs/proposals/app-icon-picker.md` (decisions in its section 10).
+
+- T1 (hand test on GNOME 50, Wayland) done: rewriting Kova's per-user icon files changes the Dock
+  and app grid, but only once the icon cache is rebuilt (`app-icon/t1-results.md`).
+- The four masters in `assets/icon/variants/` now have flat pure white or pure black tiles
+  (requested by the human during T1).
+- T2 done: `bun run icons:export` (`scripts/export-icons.sh`) exports every size of every variant
+  into `assets/icon/variants/<variant>/` and the default icon (from `variants/light.png`) into
+  `assets/icon/`, `public/kova.svg` and `src-tauri/icons/`. Re-running it is byte-identical except
+  `icon.icns`, which `tauri icon` encodes differently each run.
+- [ ] The human looks at the 16–32 px renders (T2 gate). Run `bun run install:local` to see the new
+      default icon in the launcher.
+- The embedded icon assets moved from T2 to T3, so no unused code landed before it was used.
+- T3 built: `src-tauri/src/app_icon/` (embedded icons, the choice in `<config>/kova/app-icon`,
+  the Linux launcher writer with its created/replaced record and icon cache rebuild, the window
+  icon, Match appearance through `WindowEvent::ThemeChanged`), commands `app_icon_status` and
+  `set_app_icon`, event `app-icon-changed`, wrappers in `src/lib/bindings.ts`. Dependencies:
+  Tauri's `image-png` feature and `dirs` 6 in `src-tauri` (both already in `Cargo.lock`). With the
+  default choice and nothing written, startup touches no icon file.
+- [ ] Not yet seen in the native window (needs T4's Settings row): the Dock change through the
+      app, `Window::theme()` following Ubuntu's Appearance switch, and Kova's Wayland app id.
+- [ ] Without `gtk-update-icon-cache`, the cache is not rebuilt and GNOME may keep the old icon
+      (T1). Deleting the stale cache instead needs the human's decision.
+- T4 built: Settings → General → **App icon** (four tiles, a radio group) and **Match
+  appearance** (`src/features/app-icon/`), the platform line and the disabled state, and the
+  About dialog showing the icon in use. `docs/interaction.md` updated; 9 new frontend tests.
+- T4 check, first round (2026-12-22): the Dock kept the old icon until the app grid was opened.
+  Fixed: after each change Kova touches its `.desktop` file so the Shell reloads the launcher
+  (checked by hand first; `app-icon/t1-results.md`).
+- T4 check, second round (2026-12-22): the Dock waited for the Settings dialog to close. GNOME
+  applies the reloaded launcher on its next screen repaint, and an idle screen does not repaint;
+  Kova now redraws its window at about 150 ms, 500 ms and 1.5 s after a change. Match appearance
+  removed (it could not follow while Kova is closed; the human decided a toggle is not worth it),
+  and no confirmation after a pick (the human's call).
+- T4 check, third round (2026-12-22): the Dock changed by itself, but only after a few seconds.
+  A separate icon name per variant, switched in `Icon=`, was tried by hand and was not instant
+  either: GNOME Shell checks the icon folders at most every 5 seconds or so, and there is no
+  faster way short of changing the user's icon theme setting. Kova now touches its launcher
+  again about 5.5 s after a change and redraws, so the Dock is up to date within about 6 s.
+- [x] The human's check in the native Linux window (T4 gate), 2026-12-22: the Dock follows every
+      pick by itself within about 6 seconds, with Settings still open.
+- [ ] Not confirmed separately: back to black on white restores the installed icon; About shows
+      the picked icon. (Rust and frontend tests cover both.)
+
 ## Compact video controls (2026-12-11, requested by the human)
 
 - The existing full-width bottom dock is 56 px tall at the default text size (was 72 px), with
@@ -354,6 +400,16 @@ Mouse Back and Forward:
 - [x] Linux routes GTK mouse buttons 8 and 9 before WebKitGTK handles them (`src-tauri/src/mouse_history.rs`).
 - [ ] Confirm with a physical mouse on Linux, and check the shared `auxclick` path in WebView2
       and WKWebView before their releases.
+
+App icon picker (2026-12-22):
+
+- [ ] macOS (T5): Dock icon at launch; Dock tile plug-in for a pinned,
+      closed Kova; custom `.app` icon for Finder, reapplied after updates; Dock cache; Gatekeeper
+      with the custom icon; Icon Composer `.icon` for macOS 26.
+- [ ] Windows (T6): real 16–48 px window icons through `WM_SETICON`. Shortcuts keep the default
+      icon.
+- [ ] Linux, other desktops (KDE Plasma, Xfce; X11 and Wayland): the icon theme route works there
+      too.
 
 Drag to move (2026-12-07):
 

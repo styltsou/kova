@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { APP_ICON_IMAGES, useAppIcon } from "@/features/app-icon/use-app-icon";
 import { appVersion } from "@/lib/app-info";
 import { useUIStore } from "@/stores/ui-store";
 
@@ -8,6 +9,8 @@ export function AboutDialog() {
   const open = useUIStore((state) => state.aboutOpen);
   const setOpen = useUIStore((state) => state.setAboutOpen);
   const [version, setVersion] = useState<string | null>(null);
+  // The icon the user picked in Settings, or the default outside Kova's window.
+  const icon = useAppIcon().status?.icon ?? "light";
 
   useEffect(() => {
     if (!open) return;
@@ -31,7 +34,13 @@ export function AboutDialog() {
           <DialogTitle>About Kova</DialogTitle>
         </header>
         <div className="flex flex-col items-center gap-3 px-6 pt-4 pb-7 text-center">
-          <img src="/kova.svg" alt="" className="size-16" draggable={false} />
+          <img
+            src={APP_ICON_IMAGES[icon]}
+            alt=""
+            data-icon={icon}
+            className="size-16"
+            draggable={false}
+          />
           <p className="text-xs tabular-nums text-muted-foreground">Version {version ?? "…"}</p>
           <p className="max-w-56 text-xs leading-5 text-muted-foreground">
             A fast, folder-first image gallery. Your photos stay in their folders, on this computer.

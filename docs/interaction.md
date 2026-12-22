@@ -908,7 +908,17 @@ is not verified to cover native pinch on those platforms.
   later siblings into the backdrop, so a sibling dialog's white surface was blurred outward into
   a glow. The dialog surface itself is `background` — the app canvas — lifted by the scrim, a
   hairline ring and a soft shadow, rather than by a lighter `popover` fill.
-- **General**: **Appearance** (System / Light / Dark; the title bar carries no theme button).
+- **General**: **Appearance** (System / Light / Dark; the title bar carries no theme button), then
+  **App icon** (2026-12-22, decided by the human; `docs/proposals/app-icon-picker.md`): four
+  44px tiles in a radio group, black on white (the default), white on black, violet on white and
+  violet on black. A click or an arrow key picks one and it applies at once, with no restart and
+  no confirmation; Home and End jump to the ends. The picked tile has a 2px ring. The row's
+  description says what changes on this computer: the Dock and app grid (Linux), or the taskbar
+  icon while Kova is open (Windows). Where nothing can change (no `kova` launcher, or macOS until
+  its port) it says "This installation of Kova can't change its icon." and the tiles are
+  disabled. A failed change shows its error under the row and goes back to the saved icon. There
+  is no option to follow the system's light or dark mode (built, then removed: it could not
+  follow while Kova is closed). The About dialog shows the picked icon.
 - **Viewer**: **Viewer background**, Plain (default) / Blurred photo, and **Show thumbnail rail**
   (default off; see Viewer).
 - **Videos**: **Show videos** (default on; off hides videos in both views) and **Play videos on
@@ -982,7 +992,7 @@ is not verified to cover native pinch on those platforms.
 ## About Kova
 
 - **About Kova** is the last item in the main menu, below a separator after **Settings…** and
-  **Keyboard shortcuts**. It opens a small modal in the same surface as Settings: the Kova logo, the running version (the
+  **Keyboard shortcuts**. It opens a small modal in the same surface as Settings: the Kova logo (the app icon in use, Settings → General), the running version (the
   packaged version Tauri reports, with the manifest as the fallback) and one line saying what
   Kova is. Escape or the close button dismisses it; it has no settings or actions.
 

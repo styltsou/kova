@@ -333,6 +333,11 @@ export function bindingsMock() {
     openTree: vi.fn(),
     setTreeSort: vi.fn(async () => undefined),
     closeTree: vi.fn(async () => undefined),
+    // The default app icon, shown in the launcher (Linux with a `kova` launcher).
+    appIconStatus: vi.fn(async () => ({ icon: "light" as const, support: "launcher" as const })),
+    setAppIcon: vi.fn(async () => {
+      throw new Error("setAppIcon is not expected in this test");
+    }),
     // AI Search is not set up unless a test says otherwise.
     searchStatus: vi.fn(async () => searchData.status(false)),
     searchPhotos: vi.fn(async () => searchData.results(1, "beach")),

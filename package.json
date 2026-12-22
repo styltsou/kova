@@ -20,6 +20,7 @@
     "stress": "bun scripts/make-stress-folder.ts",
     "install:local": "bash scripts/install-local.sh",
     "uninstall:local": "bash scripts/uninstall-local.sh",
+    "icons:export": "bash scripts/export-icons.sh",
     "check": "bun run typecheck && bun run lint && bun run test && bun run build && cargo fmt --check && cargo clippy --all-targets --workspace -- -D warnings && cargo test --workspace",
     "clean": "cargo clean && rm -rf dist node_modules/.vite"
   },

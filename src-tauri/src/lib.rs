@@ -1,3 +1,4 @@
+mod app_icon;
 mod cloud;
 mod commands;
 mod dto;
@@ -21,6 +22,7 @@ use std::sync::Arc;
 
 use tauri::{DragDropEvent, Manager, RunEvent, WindowEvent};
 
+use crate::app_icon::AppIconState;
 use crate::cloud::CloudState;
 use crate::search::SearchState;
 use crate::state::AppState;
@@ -57,6 +59,10 @@ pub fn run() {
             }
         })
         .setup(|app| {
+            // The chosen app icon, before the window first shows.
+            let icons = AppIconState::load();
+            icons.start(app.handle());
+            app.manage(icons);
             #[cfg(target_os = "linux")]
             if let Some(window) = app.get_webview_window("main") {
                 pinch::install(&window)?;
@@ -125,6 +131,8 @@ pub fn run() {
             commands::cloud::cloud_cancel_connect,
             commands::cloud::cloud_check,
             commands::cloud::cloud_disconnect,
+            commands::app_icon::app_icon_status,
+            commands::app_icon::set_app_icon,
         ])
         .register_asynchronous_uri_scheme_protocol("thumb", protocols::thumb)
         .register_asynchronous_uri_scheme_protocol("media", protocols::media)

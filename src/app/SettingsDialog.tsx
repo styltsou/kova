@@ -11,6 +11,7 @@ import {
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { SettingsGroup, SettingsRow } from "@/components/shared/settings/settings-ui";
+import { AppIconSettings } from "@/features/app-icon/AppIconSettings";
 import { CloudSettings } from "@/features/cloud/CloudSettings";
 import { SearchSettings } from "@/features/search/settings/SearchSettings";
 import { useUIStore, type ViewerBackdrop } from "@/stores/ui-store";
@@ -98,6 +99,7 @@ function GeneralSettings() {
           onValueChange={setTheme}
         />
       </SettingsRow>
+      <AppIconSettings />
     </SettingsGroup>
   );
 }
