@@ -4,7 +4,7 @@ import { AnimatePresence } from "motion/react";
 import * as m from "motion/react-m";
 import { useToastStore } from "@/features/trash/toast-store";
 import { useElementSize } from "@/hooks/use-element-size";
-import { FLOATING_GLASS_HOVER, GLASS } from "@/lib/glass";
+import { GLASS, GLASS_HOVER } from "@/lib/glass";
 import { EASE_OUT } from "@/lib/motion/motion";
 import { cn } from "@/lib/utils";
 import { useUIStore } from "@/stores/ui-store";
@@ -41,7 +41,7 @@ export function Toaster() {
             ]
           : [
               "text-muted-foreground hover:text-foreground",
-              separateDismiss ? FLOATING_GLASS_HOVER : "hover:bg-foreground/[0.14]",
+              separateDismiss ? GLASS_HOVER : "hover:bg-foreground/[0.14]",
             ],
       )}
     >

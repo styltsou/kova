@@ -98,6 +98,12 @@
   --titlebar-leading-width: 144px;
   --titlebar-control-inset: 6px;
   --sidebar-content-gap: 10px;
+  /* Floating glass (`src/lib/glass.ts`): a fine grey grain at 5% that makes the frost read as a
+     material rather than a smooth smear, under a soft sheen from the top. A plain image, not a
+     backdrop filter, so it costs nothing per frame. */
+  --glass-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 0 0 0 0 0.05'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3C/svg%3E");
+  --glass-texture:
+    var(--glass-grain), linear-gradient(to bottom, rgb(255 255 255 / 0.1), rgb(255 255 255 / 0) 60%);
   --background: oklch(1 0 0);
   --foreground: oklch(0.145 0 0);
   --card: oklch(1 0 0);
@@ -144,6 +150,9 @@
      and #7437f5 is only 3.1:1 on it (4.6:1 for this). Same hue, so still the website's violet. */
   --kova-accent: #9061ff;
   --kova-accent-text: #a07cff;
+  --glass-texture:
+    var(--glass-grain),
+    linear-gradient(to bottom, rgb(255 255 255 / 0.04), rgb(255 255 255 / 0) 60%);
   --background: oklch(0.145 0 0);
   --foreground: oklch(0.985 0 0);
   --card: oklch(0.205 0 0);

@@ -6,7 +6,7 @@ import { Tip } from "@/components/ui/tooltip";
 import type { GalleryItem } from "@/features/grid/items";
 import { requestTrash, trashRequestFor } from "@/features/trash/actions/trash";
 import { formatCount } from "@/lib/format";
-import { ACCENT_GLASS, DESTRUCTIVE_GLASS } from "@/lib/glass";
+import { ACCENT_GLASS, DESTRUCTIVE_GLASS, DESTRUCTIVE_GLASS_HOVER } from "@/lib/glass";
 import { EASE_OUT } from "@/lib/motion/motion";
 import { cn } from "@/lib/utils";
 import { useUIStore } from "@/stores/ui-store";
@@ -74,7 +74,8 @@ export function SelectionPill({ items }: { items: GalleryItem[] }) {
                   onClick={() => requestTrash(trashRequest)}
                   className={cn(
                     DESTRUCTIVE_GLASS,
-                    "flex size-10 items-center justify-center rounded-full text-destructive outline-none transition-colors hover:bg-[linear-gradient(color-mix(in_oklab,var(--destructive)_16%,transparent),color-mix(in_oklab,var(--destructive)_16%,transparent))] focus-visible:ring-2 focus-visible:ring-destructive",
+                    DESTRUCTIVE_GLASS_HOVER,
+                    "flex size-10 items-center justify-center rounded-full text-destructive outline-none transition-colors focus-visible:ring-2 focus-visible:ring-destructive",
                   )}
                 >
                   <Trash2 className="size-4" />

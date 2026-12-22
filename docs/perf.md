@@ -514,3 +514,35 @@ thread blocked at most 28 ms (`pulsesink`: 86–107 ms, 15–22 ms, 32 ms); no s
 Not measured: the real display, real speakers or headphones (Bluetooth adds latency and may differ),
 and the human's clips with their sound on (their sound was blocked throughout, and no frame of them
 was looked at).
+
+## Floating glass (2026-12-22)
+
+The floating glass was reworked (`src/lib/glass.ts`): blur 12 → 20 px, saturation 1.5 → 1.8, a
+backdrop brightness of 1.04 (0.85 in dark mode), a fill of 50% instead of 60% (55% in dark mode)
+and a grain image. Measured in the release build on the hidden display (1600×1000 virtual monitor,
+window 1280×856), against the previous build:
+
+- **Text contrast** of the controls' text colour against the median of the fill behind it, worst
+  case over five generated pictures (near-white, black, busy fractal, colour bars, vivid
+  gradient), each control half over the photo and half over the canvas:
+
+  | Control | Light, old | Light, new | Dark, old | Dark, new |
+  |---|---|---|---|---|
+  | Zoom island | 5.5 | 4.6 | 5.5 | 4.9 |
+  | Back button | 9.4 | 8.7 | 10.9 | 10.1 |
+  | Next arrow | 8.8 | 8.2 | 10.3 | 10.1 |
+
+  A first try at 50% in dark mode with brightness 0.9 gave 4.2 on the island over the colour bars,
+  below 4.5, so the dark fill went to 55% and the brightness to 0.85.
+- **Playback** of a 1080p60 clip with the player bar, back and arrow buttons showing (pointer
+  movement kept them up), 6 s from a fresh start each, three runs per build: 0 dropped of 360
+  decoded frames and 59.5–60.2 fps in both builds, both themes. The larger blur did not cost frames
+  on this machine (Intel Alder Lake, VA-API).
+- Not measured: a 4K clip, the rail (off in these runs), slower GPUs, HiDPI.
+- **Folder cards** (front blur 6 → 10 px, same saturation, brightness and grain): a folder of 36
+  folders (30 cards mounted), scrolled 12 px per frame for 5 s, several runs per build and theme:
+  59.4–60.2 fps, 95th percentile frame 18–21 ms, in both builds. One run in about four, in both
+  builds, had a single ~8.6 s gap in frame callbacks on the run after the page's theme class was
+  switched; it is the same with the old glass, so not the glass. Whether it happens outside the
+  hidden display, or with the app's own theme switch, was not checked.
+

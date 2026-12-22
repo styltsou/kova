@@ -155,8 +155,11 @@ export function FolderFace({
         data-testid="folder-front"
         className={cn(
           "absolute inset-x-0 bottom-0 z-20 flex h-[58%] flex-col justify-end rounded-[5cqw] px-[7cqw] pb-[6cqw]",
-          // Clearer at the top, where the prints show through; calmer behind the text.
-          "bg-linear-to-b from-background/50 to-background/80 to-70% backdrop-blur-[6px] backdrop-saturate-150",
+          // Clearer at the top, where the prints show through; calmer behind the text. The same
+          // material as the floating glass (`src/lib/glass.ts`): the prints' colour pushed up, a
+          // touch of light (of shade in dark mode) and the fine grain, over a blur scaled to a tile.
+          "bg-[image:var(--glass-grain),linear-gradient(to_bottom,color-mix(in_oklab,var(--background)_50%,transparent),color-mix(in_oklab,var(--background)_80%,transparent)_70%)]",
+          "backdrop-blur-[10px] backdrop-saturate-[1.8] backdrop-brightness-[1.04] dark:backdrop-brightness-[0.85]",
           // Its top edge reads as a flap of its own: a bright lip, a soft sheen just below it,
           // and a shadow cast onto the back and the prints above.
           "shadow-[inset_0_1px_0_rgb(255_255_255/0.95),inset_0_6px_8px_-6px_rgb(255_255_255/0.6),inset_0_0_0_1px_rgb(0_0_0/0.06),0_-1px_1px_rgb(0_0_0/0.05),0_-2px_8px_rgb(0_0_0/0.09)]",

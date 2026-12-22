@@ -648,6 +648,12 @@ is not verified to cover native pinch on those platforms.
     to grid** arrow at the top left, where it always was; for photos, one zoom island at the top
     right with Zoom out, the zoom level (click to fit) and Zoom in; and the previous / next arrows. Their hover
     is a 14% tint of the text colour (`FLOATING_GLASS_HOVER`), strong enough to show on any photo.
+    The finish (reworked 2026-12-22, asked for by the human) is a thin tint (50%, 55% in dark mode)
+    over a 20 px blur with the photo's colour pushed up, a fine grain and soft top sheen, and a wide,
+    soft shadow. The rim stays as it was: light catches the top edge and a fainter rim runs round
+    the rest, both on the surface's own edge, with no dark outline outside it (the human found that
+    outline set the rim in and made it even all round). Every floating glass surface shares it (`src/lib/glass.ts`); menus,
+    tooltips and the info panel keep the more solid `GLASS`.
   - Viewer errors ("This image can't be displayed", "no longer available", and the video one
     above) are red-tinted glass cards (`ERROR_GLASS`, changed 2026-12-06) with a red icon, in the
     same family as the controls. The app moves away from fade gradients.
@@ -800,7 +806,9 @@ is not verified to cover native pinch on those platforms.
   of them inside as prints (rounded photos on a soft shadow, no frame), fanned left to right
   and slightly tilted, the first in front, standing low enough that well under half of each rises
   above the front; the rest shows through the glass, blurred. The glass is clearer at its top and
-  more opaque behind the text. The previews are the folder's own most recently added files first
+  more opaque behind the text. Since 2026-12-22 (asked for by the human) the front has the floating glass's
+  material: a 10 px blur with the prints' colour pushed up and the fine grain; its lip, sheen,
+  shadow and fill are unchanged. The previews are the folder's own most recently added files first
   (changed 2026-12-07; they were the first by name), photos only; videos only when it has no
   photos. "Added" is when the file arrived in the folder: created, copied or moved in. On Linux it
   is the file's change time, so a photo rotated or saved in place, renamed, or given new

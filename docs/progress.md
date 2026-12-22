@@ -13,6 +13,25 @@ Last updated: 2026-12-22
 list what is still unverified. **Do not begin M4 (polish) without approval.** The human is
 collecting UI/UX issues from a hands-on review.
 
+## Floating glass finish (2026-12-22, requested by the human)
+
+- [x] `FLOATING_GLASS` and its docked, accent, red and error variants reworked in
+      `src/lib/glass.ts`: thinner tint, 20 px blur with saturation 1.8 and a slight brightness
+      shift, grain and top sheen (`--glass-texture` in `theme.css`) and a wide soft shadow. The rim
+      is the old one (bright top, faint all round); a dark outer hairline and a light bottom line
+      were tried and dropped at the human's request, as they set the rim in and evened it out. Hovers keep the grain (`FLOATING_GLASS_HOVER`,
+      `DESTRUCTIVE_GLASS_HOVER`); the toast's dismiss button on `GLASS` uses `GLASS_HOVER`.
+      Checked on the hidden display over generated pictures (white, black, busy, vivid): text
+      contrast at least 4.6:1, and 1080p60 playback with the bar showing at 0 dropped frames
+      (`docs/perf.md` "Floating glass").
+- [x] The folder card's glass front has the same material (`folder-face.tsx`): blur 6 → 10 px,
+      saturation 1.5 → 1.8, the brightness shift and the grain; lip, sheen, shadow and fill kept.
+      Scrolling 30 folder cards on the hidden display: 60 fps in both builds and both themes.
+- [ ] Native Linux: the human looks at the viewer controls, player bar, rail, tile pills and
+      selection pill, and the folder cards, over real photos in both themes.
+- [ ] Not checked: the WebKit on macOS and Windows' WebView2 render the same blur, saturation
+      and grain; HiDPI scaling of the grain tile.
+
 ## Video judder after seeking (2026-12-22, reported by the human)
 
 - [x] Cause found and fixed: WebKit's `pulsesink` audio clock runs 3–4% slow and then fast for
