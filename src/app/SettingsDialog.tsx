@@ -186,13 +186,7 @@ export function SettingsDialog() {
       <DialogContent
         aria-describedby={undefined}
         overlay="clear"
-        // The title bar stays usable: dragging it or its window controls keeps Settings open.
-        onPointerDownOutside={(event) => {
-          const target = event.target;
-          if (target instanceof Element && target.closest(".app-titlebar")) event.preventDefault();
-        }}
-        // Centred in the window below the title bar, which the overlay leaves uncovered.
-        className="top-[calc(50%+var(--titlebar-height)/2)] flex h-[min(calc(100vh-var(--titlebar-height)-3rem),40rem)] w-[min(94vw,54rem)] overflow-hidden [&>button]:top-4 [&>button]:right-4"
+        className="flex h-[min(calc(100vh-var(--titlebar-height)-3rem),40rem)] w-[min(94vw,54rem)] overflow-hidden [&>button]:top-4 [&>button]:right-4"
       >
         <Tabs.Root
           orientation="vertical"

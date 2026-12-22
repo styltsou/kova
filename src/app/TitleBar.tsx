@@ -39,7 +39,6 @@ export function TitleBar({
   const viewerPath = useUIStore((state) => state.viewerPath);
   const navigateTo = useUIStore((state) => state.navigateTo);
   const searchOpen = useSearchStore((state) => state.active);
-  const settingsOpen = useUIStore((state) => state.settingsOpen);
 
   // Dragging the bar moves the window; double-click maximizes. Controls and the portaled
   // menus (whose events still bubble through React) must not start a drag.
@@ -55,7 +54,6 @@ export function TitleBar({
   return (
     <header
       onMouseDown={handleMouseDown}
-      data-modal-open={settingsOpen || undefined}
       className="app-titlebar relative z-30 flex shrink-0 items-center gap-0.5 pr-1 select-none"
     >
       <div

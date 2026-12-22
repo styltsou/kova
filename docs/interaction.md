@@ -595,12 +595,14 @@ is not verified to cover native pinch on those platforms.
   ease-out transform, immediate with reduced motion. Returning to Fit or changing photos restores
   the full rail. Zoomed photos can extend and pan behind it to the viewport edges, without changing
   their fit scale or moving when the rail reveals. Photos and windowed videos share one rail in
-  the same position, so browsing across media types preserves scroll continuity. Edit mode hides it. It shows up
+  the same position, so browsing across media types preserves scroll continuity. A windowed video
+  fills the viewer and the rail lies over its bottom edge; it shows and hides with the player bar
+  (see Videos in the viewer). Fullscreen video shows no rail. Edit mode hides it. It shows up
   to about ten and a half 56 px thumbnails, shrinks with the window, and fades its edges when more
   items are available. The scrollbar is hidden; a wheel or trackpad scrolls the strip. Wheel
   scrolling and automatic movement to the current item are smooth unless reduced motion is set;
   horizontal trackpad scrolling follows the gesture. Both ends have the same inset. A 40 px inset
-  above the photo or video balances the space taken by the rail; the floating controls keep their normal
+  above the photo balances the space taken by the rail; the floating controls keep their normal
   positions. When the info panel is open, it extends to the bottom of the viewer and the rail
   occupies the space to its left. The rail and video controls move aside and back with the panel, in the panel's
   200 ms on the same ease-out curve, staying centred in the space left (changed 2026-12-12; it
@@ -667,9 +669,11 @@ is not verified to cover native pinch on those platforms.
   Only Kova's own controls change the stored volume; a volume the sound server restores for a
   new stream is put back to the stored one. The webview's built-in controls are off; Kova's own
   **player bar** (ported from mnemee) shows and hides with the glass controls during playback
-  and stays visible when paused outside fullscreen. With a visible rail in the window, the bar
-  floats centred over the video at its bottom edge, 8 px above the rail, up to 48 rem wide, with rounded
-  corners and the rail's `FLOATING_GLASS` finish. Without a rail or in fullscreen it docks flush
+  and stays visible when paused outside fullscreen. With the rail on in the window, the video
+  fills the viewer's full height and the rail lies over its bottom edge (changed 2026-12-22; the
+  video used to end above the rail). The bar floats centred over the video, 8 px above the rail,
+  up to 48 rem wide, with rounded corners and the rail's `FLOATING_GLASS` finish. Without a rail
+  or in fullscreen it docks flush
   to the bottom edge at full width, with rounded top corners. This docked variant (`DOCKED_GLASS`)
   keeps the same frost with a faint top highlight instead of an enclosing rim. The bar is 56 px tall at the
   default text size, with 4 px vertical padding, a 3 px timeline (5 px on hover/focus), and the
@@ -691,13 +695,15 @@ is not verified to cover native pinch on those platforms.
   **↑/↓** change the volume by 10 %, **M** mutes, **F** toggles fullscreen, **Home** goes to the
   start. **Page Up/Down** browse previous/next files for both photos and videos. Delete, `I`, Esc and Backspace keep their meaning. None of these
   keys act while Settings is open.
-- Hiding windowed playback controls leaves the shared rail open. In fullscreen the controls
-  hide after two idle seconds even when paused or the pointer rests on the bar. Holding a slider
-  or navigating controls by keyboard keeps them available. The rail lip stays at the bottom edge
-  **in front of** the bar whether controls are visible or hidden. Below 80 rem the bar adds room
-  below its buttons for the lip's reveal target. Hovering or focusing the lip opens the rail
-  and fades out the controls while browsing. Reveal/hide and video chrome use 125 ms ease-out
-  transitions, immediate with reduced motion.
+- Over a windowed video the rail shows and hides with the player bar (changed 2026-12-22): both
+  appear on pointer movement or a key and hide after two idle seconds while playing, and both
+  stay while paused. A pointer resting on the rail, or keyboard focus in it, keeps both, like the
+  bar. The hidden rail keeps its place and scroll position and takes no clicks. Fullscreen shows
+  no rail at all (changed 2026-12-22; it used to tuck into a lip that opened on hover): Page
+  Up/Down still browse files. In fullscreen the controls hide after two idle seconds even when
+  paused or the pointer rests on the bar. Holding a slider or navigating controls by keyboard
+  keeps them available. Reveal/hide and video chrome use 125 ms ease-out transitions, immediate
+  with reduced motion.
 - Previous/next file buttons use skip icons and Page Up/Down tooltips on videos; they appear on
   pointer movement and hide with the controls. A key seek shows the controls like any other key
   (they hide again after two idle seconds) and turns the playhead into a small solid pill on the
@@ -771,6 +777,12 @@ is not verified to cover native pinch on those platforms.
   colour, with a hairline below only the main content area.
 - There is **no "up one folder" button** (the breadcrumb covers it), **no Kova logo**, **no
   second title row**, and **no bottom status bar**.
+- Modals (dialogs, confirmations, the command palette, Settings) never cover the title bar
+  (2026-12-22, decided by the human): their overlay starts below it, and centred dialogs are
+  centred in the area below it. While a modal is open, dragging the title bar still moves the
+  window, double-click still maximizes, and minimize, maximize and close still work, all without
+  closing the modal. The title bar's other controls (main menu, sidebar toggle, back/forward,
+  breadcrumb, search, sort, viewer tools) do not respond.
 - Transient state (background work, live-update failure) appears only in the title bar and only
   while relevant. The selection count is a floating pill at the bottom centre (changed
   2026-12-07): accent-coloured glass with a clear button, to its left a Move circle in the same glass (a
@@ -918,11 +930,10 @@ is not verified to cover native pinch on those platforms.
 - The modal opens like a plain window on top of the app (2026-12-22, decided by the human,
   replacing the dim, blurred scrim): no blur, no dimming and no entrance zoom or fade. A
   transparent overlay covers the window below the title bar and only blocks clicks on the app;
-  clicking it closes Settings. The dialog is centred in the area below the title bar. The title
-  bar stays uncovered: dragging it moves the window, double-click maximizes, and minimize,
-  maximize and close work without closing Settings; its other controls do not respond. The
-  dialog surface is `background` — the app canvas — set apart by a hairline ring and a soft
-  shadow. Other dialogs keep the dim, blurred scrim.
+  clicking it closes Settings. The dialog is centred in the area below the title bar, which
+  stays usable as for every modal (see Window and title bar). The dialog surface is
+  `background` — the app canvas — set apart by a hairline ring and a soft shadow. Other dialogs
+  keep the dim, blurred scrim.
 - **General**: **Appearance** (System / Light / Dark; the title bar carries no theme button), then
   **App icon** (2026-12-22, decided by the human; `docs/proposals/app-icon-picker.md`): four
   44px tiles in a radio group, black on white (the default), white on black, violet on white and
@@ -1143,7 +1154,8 @@ Approved 2026-12-08, including the dialog sizing, copy and Cancel treatment.
   closer to a native selection highlight in both themes.
 
 - The window behind a dialog, a confirmation or the command palette is dimmed and blurred by the
-  same 16px (`backdrop-blur-lg`; made stronger and equal on 2026-12-08).
+  same 16px (`backdrop-blur-lg`; made stronger and equal on 2026-12-08), except Settings, which
+  opens with no scrim. The title bar is never dimmed or blurred (see Window and title bar).
 - Menus, context menus, tooltips, toasts and the viewer's info card share one restrained surface (`GLASS` in
   `src/lib/glass.ts`): mostly opaque, lightly blurred, hairline ring, a barely-there shadow. **No
   inner highlight or gloss, and not highly transparent.** Do not imitate Apple's Liquid Glass.

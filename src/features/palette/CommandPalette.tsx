@@ -1,8 +1,10 @@
 import { useRef } from "react";
 import { Dialog as DialogPrimitive } from "radix-ui";
+import { ModalMarker } from "@/components/shared/modal-marker";
 import { PaletteBody } from "@/features/palette/PaletteBody";
 import { usePaletteStore } from "@/features/palette/palette-store";
 import type { CommandPaletteProps } from "@/features/palette/types";
+import { keepOpenOnTitleBar } from "@/lib/modal-title-bar";
 
 /** Ctrl+K: folders and photos on one tab, app actions on the other. */
 export function CommandPalette(props: CommandPaletteProps) {
@@ -18,9 +20,12 @@ export function CommandPalette(props: CommandPaletteProps) {
   return (
     <DialogPrimitive.Root open={open} onOpenChange={setOpen}>
       <DialogPrimitive.Portal>
-        {/* Content sits inside the overlay: WebKitGTK would blur a sibling into it. */}
-        <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-background/55 backdrop-blur-lg">
+        {/* Content sits inside the overlay: WebKitGTK would blur a sibling into it. The overlay
+            leaves the title bar uncovered, like every modal's. */}
+        <DialogPrimitive.Overlay className="fixed inset-x-0 top-(--titlebar-height) bottom-0 z-50 bg-background/55 backdrop-blur-lg">
+          <ModalMarker />
           <DialogPrimitive.Content
+            onPointerDownOutside={keepOpenOnTitleBar}
             aria-describedby={undefined}
             onEscapeKeyDown={(event) => {
               if (escapeHandler.current()) event.preventDefault();

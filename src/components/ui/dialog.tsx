@@ -4,6 +4,8 @@ import * as React from "react";
 import { X } from "lucide-react";
 import { cn } from "cn";
 import { Dialog as DialogPrimitive } from "radix-ui";
+import { ModalMarker } from "@/components/shared/modal-marker";
+import { keepOpenOnTitleBar } from "@/lib/modal-title-bar";
 
 const Dialog = DialogPrimitive.Root;
 
@@ -14,6 +16,7 @@ function DialogContent({
   closeLabel = "Close settings",
   instant = false,
   overlay = "scrim",
+  onPointerDownOutside,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   showCloseButton?: boolean;
@@ -21,8 +24,8 @@ function DialogContent({
   /** Appear in one frame, for dialogs reached from the keyboard and opened repeatedly. */
   instant?: boolean;
   /**
-   * `scrim` dims and blurs the whole window. `clear` is an invisible overlay below the title
-   * bar: it only blocks clicks on the app, and the dialog opens like a plain window.
+   * `scrim` dims and blurs the window. `clear` is invisible: it only blocks clicks on the app,
+   * and the dialog opens like a plain window. Either way the title bar stays uncovered.
    */
   overlay?: "scrim" | "clear";
 }) {
@@ -36,20 +39,25 @@ function DialogContent({
       <DialogPrimitive.Overlay
         data-slot="dialog-overlay"
         className={cn(
-          clear
-            ? "fixed inset-x-0 top-(--titlebar-height) bottom-0 z-50"
-            : "fixed inset-0 z-50 bg-black/20 backdrop-blur-lg dark:bg-black/50",
+          "fixed inset-x-0 top-(--titlebar-height) bottom-0 z-50",
+          !clear && "bg-black/20 backdrop-blur-lg dark:bg-black/50",
           instant || clear
             ? ""
             : "data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0 duration-200 ease-out motion-reduce:animate-none",
         )}
       >
+        <ModalMarker />
         <DialogPrimitive.Content
           data-slot="dialog-content"
+          onPointerDownOutside={(event) => {
+            onPointerDownOutside?.(event);
+            keepOpenOnTitleBar(event);
+          }}
           className={cn(
+            // Centred in the area below the title bar, which the overlay leaves uncovered.
             // The surface is the app canvas itself, lifted by the scrim, ring and shadow rather
             // than by a lighter fill. `popover` reads as a foreign card, especially in dark mode.
-            "fixed top-1/2 left-1/2 z-50 w-[min(90vw,26rem)] -translate-x-1/2 -translate-y-1/2 rounded-lg bg-background text-foreground ring-1 ring-foreground/10 shadow-[0_18px_50px_-12px_rgb(0_0_0/0.35)] outline-none",
+            "fixed top-[calc(50%+var(--titlebar-height)/2)] left-1/2 z-50 w-[min(90vw,26rem)] -translate-x-1/2 -translate-y-1/2 rounded-lg bg-background text-foreground ring-1 ring-foreground/10 shadow-[0_18px_50px_-12px_rgb(0_0_0/0.35)] outline-none",
             !instant &&
               !clear &&
               "data-open:animate-in data-open:zoom-in-95 data-closed:animate-out data-closed:zoom-out-95 duration-200 ease-out motion-reduce:animate-none",
