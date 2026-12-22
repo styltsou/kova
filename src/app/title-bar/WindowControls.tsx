@@ -14,7 +14,7 @@ export function WindowControls({ maximized }: { maximized: boolean }) {
   if (!inNativeShell()) return null;
 
   return (
-    <div className="ml-1 flex items-center gap-0.5 border-l border-border/60 pl-1.5">
+    <div data-window-controls className="ml-1 flex items-center gap-0.5 border-l border-border/60 pl-1.5">
       <Tip label="Minimize">
         <button
           type="button"

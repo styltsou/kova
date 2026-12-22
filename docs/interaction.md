@@ -677,7 +677,7 @@ is not verified to cover native pinch on those platforms.
   fullscreen at 18 px to balance its wide corners; filled Play/Pause use 16 px without a stroke
   to balance their visual weight. The volume track is 6 px
   thick and the elapsed/remaining time hover is a full pill (refined 2026-12-11). The centre play
-  button and the seek feedback keep `FLOATING_GLASS`
+  button keeps `FLOATING_GLASS`
   (changed 2026-12-06, docked 2026-12-10, compacted 2026-12-11). It lies
   under the previous / next buttons, which stay clickable: a centre play button while paused, a scrubber with the buffered
   range and the time under the pointer, elapsed / total time (click to flip to time remaining),
@@ -699,9 +699,13 @@ is not verified to cover native pinch on those platforms.
   and fades out the controls while browsing. Reveal/hide and video chrome use 125 ms ease-out
   transitions, immediate with reduced motion.
 - Previous/next file buttons use skip icons and Page Up/Down tooltips on videos; they appear on
-  pointer movement and hide with the controls. Seek feedback shows its icon and seconds inline;
-  consecutive seeks in the same direction accumulate until hidden (420 ms after the last seek).
-  Reversing direction starts a new count. There is no separate ten-second seek action.
+  pointer movement and hide with the controls. A key seek shows the controls like any other key
+  (they hide again after two idle seconds) and turns the playhead into a small solid pill on the
+  timeline with the seconds moved: **+5**, **+10**, **−5** (changed 2026-12-22; it was a large
+  glass pill over the picture). The pill grows from the playhead, stays inside the track near
+  either end, and has no motion with reduced motion. Consecutive seeks in the same direction
+  accumulate until it hides (420 ms after the last seek), counted in plain seconds. Reversing
+  direction starts a new count. There is no separate ten-second seek action.
 - Playback pauses when the window is hidden and carries on when it comes back (only if it was
   playing).
 - Zoom and pan do not apply: wheel, pinch, `+`/`-`, `0` and double-click do nothing, and the zoom
@@ -911,11 +915,14 @@ is not verified to cover native pinch on those platforms.
   card (2026-12-10, decided by the human). Searchable folders: "Kova indexes the photos in these
   folders. Removing a folder deletes its index. Your photos are never changed." Cloud accounts:
   "Kova only reads from your cloud storage. It never changes your files."
-- The modal sits on a dim scrim (`black` at 20% in light, 50% in dark) with a 12px
-  `backdrop-filter` blur. The dialog is nested *inside* the filtered overlay: WebKitGTK samples
-  later siblings into the backdrop, so a sibling dialog's white surface was blurred outward into
-  a glow. The dialog surface itself is `background` — the app canvas — lifted by the scrim, a
-  hairline ring and a soft shadow, rather than by a lighter `popover` fill.
+- The modal opens like a plain window on top of the app (2026-12-22, decided by the human,
+  replacing the dim, blurred scrim): no blur, no dimming and no entrance zoom or fade. A
+  transparent overlay covers the window below the title bar and only blocks clicks on the app;
+  clicking it closes Settings. The dialog is centred in the area below the title bar. The title
+  bar stays uncovered: dragging it moves the window, double-click maximizes, and minimize,
+  maximize and close work without closing Settings; its other controls do not respond. The
+  dialog surface is `background` — the app canvas — set apart by a hairline ring and a soft
+  shadow. Other dialogs keep the dim, blurred scrim.
 - **General**: **Appearance** (System / Light / Dark; the title bar carries no theme button), then
   **App icon** (2026-12-22, decided by the human; `docs/proposals/app-icon-picker.md`): four
   44px tiles in a radio group, black on white (the default), white on black, violet on white and

@@ -271,6 +271,17 @@ body[data-photo-drag] [data-radix-popper-content-wrapper] {
   height: var(--titlebar-height);
 }
 
+/* While Settings is open the modal turns off pointer events on the page. The title bar, which
+   its overlay leaves uncovered, takes them back so the window still drags and double-click
+   maximizes; of its controls only minimize, maximize and close respond. */
+.app-titlebar[data-modal-open] {
+  pointer-events: auto;
+}
+
+.app-titlebar[data-modal-open] > :not([data-window-controls]) {
+  pointer-events: none;
+}
+
 .app-titlebar-leading {
   width: var(--titlebar-leading-width);
   padding-left: var(--titlebar-control-inset);
