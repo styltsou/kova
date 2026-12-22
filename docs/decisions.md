@@ -1410,3 +1410,27 @@ smoking") find nothing in this library where SigLIP 2 finds the right photo; sce
 screenshots work, as in T1. T1's Hit@5 of 1.00 came from longer queries written from the images.
 The human should try such queries at the S4 gate before EmbeddingGemma 2 is offered without
 caveat; its summary in Settings says it is best with screenshots and text in photos.
+
+## 2026-12-22 — Linux: WebKit plays sound through PipeWire's own sink
+
+**Decision:** Before Tauri starts, `webkit_env.rs` adds `pipewiresink:MAX` to
+`GST_PLUGIN_FEATURE_RANK`, after any ranks already set. If the variable already names
+`pipewiresink`, it is left alone.
+
+**Context:** The human reported video lagging after clicking on the progress bar. WebKit's audio
+sink was `pulsesink`, talking to PipeWire's PulseAudio server. After every seek its clock ran 3–4%
+slow for about 3 s and then as much fast, and the video, which follows that clock, juddered for
+about 7 s. PipeWire's own `pipewiresink` stays at real time (docs/perf.md, "Judder after a seek").
+GStreamer ranks it "none" by default, so `autoaudiosink` never picks it on its own.
+
+**Alternatives considered:** Keyframe seeks while dragging (dragging was not the complaint). Turning
+off WebKit's on-disk copy of the file (not possible from the page; slower storage would make it
+worth another look). Keeping `pulsesink` with another clock-slaving method (not settable from
+outside WebKit).
+
+**Consequences:** On a system without a PipeWire server the sink fails to start and `autoaudiosink`
+falls back to `pulsesink` (checked). Mute and volume behave as before; `pipewiresink` has no volume
+property, so playbin scales the samples itself. A per-app volume that WirePlumber restores for
+Kova's stream now applies on top of Kova's own instead of showing up as the element's volume. The
+native process inherits the variable; it builds no audio sinks. Linux only; WebView2 and WKWebView
+have their own audio paths.

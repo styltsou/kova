@@ -13,6 +13,18 @@ Last updated: 2026-12-22
 list what is still unverified. **Do not begin M4 (polish) without approval.** The human is
 collecting UI/UX issues from a hands-on review.
 
+## Video judder after seeking (2026-12-22, reported by the human)
+
+- [x] Cause found and fixed: WebKit's `pulsesink` audio clock runs 3–4% slow and then fast for
+      about 7 s after every seek, and the video follows it. `webkit_env.rs` now ranks
+      `pipewiresink` first (`docs/decisions.md`, `docs/perf.md` "Judder after a seek"). Measured
+      on the hidden display: 1.00× and 59–61 fps after seeks instead of 0.96–1.04× and 55–58 fps;
+      mute, volume, fallback without PipeWire and hover churn checked.
+- [ ] Native Linux: seek by clicking on the progress bar (inside and past the buffered range) in
+      the human's clips with sound on, through speakers and, if used, Bluetooth headphones.
+- [ ] Linux, not covered: storage slower than WebKit's on-disk copy of the file (external or
+      network drives). A seek past the copy then waits for it; measured as a 10 s freeze at 40 MB/s.
+
 ## Full-height video under the rail (2026-12-22, requested by the human)
 
 - With the thumbnail rail on, a windowed video fills the viewer's full height and the shared rail

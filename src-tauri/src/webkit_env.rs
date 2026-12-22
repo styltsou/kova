@@ -32,6 +32,16 @@ const GPU_PAINTING_THREADS: &str = "WEBKIT_SKIA_GPU_PAINTING_THREADS";
 /// Set unless the user or a launcher already chose a value.
 const DEFAULTS: [(&str, &str); 2] = [(ALLOW_INVISIBLE_VIDEOS, "1"), (GPU_PAINTING_THREADS, "0")];
 
+/// GStreamer's list of element ranks to override, `name:rank` entries separated by commas.
+const FEATURE_RANK: &str = "GST_PLUGIN_FEATURE_RANK";
+
+/// Puts PipeWire's own audio sink ahead of `pulsesink` (PulseAudio's protocol, which PipeWire also
+/// serves), the one WebKit otherwise picks. With `pulsesink` a video's clock runs 3–4% slow for
+/// about 3 s after every seek and then as much fast, so the picture judders until it settles; with
+/// `pipewiresink` it stays at real time (docs/perf.md, 2026-12-22). Mute and volume are unchanged.
+/// Without a PipeWire server the sink cannot start and `pulsesink` is used as before.
+const PIPEWIRE_SINK_FIRST: &str = "pipewiresink:MAX";
+
 const LD_PRELOAD: &str = "LD_PRELOAD";
 
 /// `native/udmabuf_off.c`, built by `build.rs`. GStreamer 1.28.0 to 1.28.2 leak a buffer pool and
@@ -76,6 +86,9 @@ pub fn configure() {
     for (key, value) in wanted(|key| std::env::var_os(key).is_some()) {
         set(key, OsStr::new(value));
     }
+    if let Some(ranks) = ranks_with_pipewire_sink(std::env::var_os(FEATURE_RANK).as_deref()) {
+        set(FEATURE_RANK, &ranks);
+    }
     // Someone who turned the GL sink off has no leak to work around.
     if leaks_video_buffer_pools(video_frames::gstreamer_version())
         && std::env::var_os(DISABLE_GL_SINK).is_none()
@@ -95,6 +108,27 @@ pub fn configure() {
             }
         }
     }
+}
+
+/// The rank list with [`PIPEWIRE_SINK_FIRST`] added after any ranks already set, or None when it
+/// names `pipewiresink` already: whoever set that rank chose it.
+fn ranks_with_pipewire_sink(existing: Option<&OsStr>) -> Option<OsString> {
+    let Some(existing) = existing.filter(|value| !value.is_empty()) else {
+        return Some(OsString::from(PIPEWIRE_SINK_FIRST));
+    };
+    let named = existing
+        .as_bytes()
+        .split(|byte| *byte == b',')
+        .any(|entry| {
+            entry.trim_ascii().split(|byte| *byte == b':').next() == Some(b"pipewiresink")
+        });
+    if named {
+        return None;
+    }
+    let mut value = existing.to_owned();
+    value.push(",");
+    value.push(PIPEWIRE_SINK_FIRST);
+    Some(value)
 }
 
 /// Exit codes of the copy that answers in [`in_child`].
@@ -235,6 +269,38 @@ mod tests {
         let rest: Vec<_> = wanted(|key| key == GPU_PAINTING_THREADS).collect();
         assert_eq!(rest, [(ALLOW_INVISIBLE_VIDEOS, "1")]);
         assert_eq!(wanted(|_| true).count(), 0);
+    }
+
+    #[test]
+    fn puts_the_pipewire_sink_first_after_ranks_already_chosen() {
+        assert_eq!(
+            ranks_with_pipewire_sink(None),
+            Some(OsString::from("pipewiresink:MAX"))
+        );
+        assert_eq!(
+            ranks_with_pipewire_sink(Some(OsStr::new(""))),
+            Some(OsString::from("pipewiresink:MAX"))
+        );
+        assert_eq!(
+            ranks_with_pipewire_sink(Some(OsStr::new("vah264dec:NONE"))),
+            Some(OsString::from("vah264dec:NONE,pipewiresink:MAX"))
+        );
+        for chosen in [
+            "pipewiresink:NONE",
+            "vah264dec:NONE, pipewiresink:0",
+            "pipewiresink",
+        ] {
+            assert_eq!(
+                ranks_with_pipewire_sink(Some(OsStr::new(chosen))),
+                None,
+                "{chosen}"
+            );
+        }
+        // Only the element itself counts, not one whose name merely starts the same.
+        assert_eq!(
+            ranks_with_pipewire_sink(Some(OsStr::new("pipewiresinkfoo:NONE"))),
+            Some(OsString::from("pipewiresinkfoo:NONE,pipewiresink:MAX"))
+        );
     }
 
     #[test]

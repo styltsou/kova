@@ -473,3 +473,44 @@ reports the asked-for time, not the frame shown.
 - The question itself: GStreamer starts in 8.7 ms with a current registry and adds no thread;
   `fork`, the start and the 2 ms polling make it about 10 ms. Not measured on a machine whose
   registry has to be rebuilt.
+
+## Judder after a seek: the audio sink's clock (2026-12-22)
+
+The human reported video lagging after clicking on the progress bar, mostly where the buffered range
+had not reached yet. Release build of `2d234f2` on the hidden display (private headless GNOME Shell,
+its own D-Bus, empty settings folders), driven and measured inside Kova's page through WebKit's remote
+inspector (`WEBKIT_INSPECTOR_HTTP_SERVER`). Playback speed is media time over wall time per second;
+frames are `requestVideoFrameCallback` calls.
+
+- **Seeking itself is fine.** On three of the human's files (H.264, 720p30 832 MB and a 1072×1904
+  phone clip, both with their index at the end or the start, and the 442 MB OBS recording) copied to
+  the SSD and evicted from the page cache, with no audio output: a seek past the buffered range took
+  117–261 ms, then 24/30/60 fps at exactly 1.00× with nothing dropped. Inside the buffered range a
+  seek takes 20–300 ms, depending on how far it lands from the previous keyframe (5–10 ms on one).
+- **WebKit's copy of the file** (`/var/tmp/WebKit-Media-*`, the buffered range) runs at
+  170–340 MB/s here; Kova's server alone serves 2.5 GB/s. Throttled to 40 MB/s in a stand-alone page,
+  a seek past the copy froze playback for over 10 s, and nothing like that without the copy. The copy
+  cannot be turned off from the page: a `loop` attribute skips it, but the next `play()` brings it
+  back. Not the cause on this machine; it would be on slow storage.
+- **The cause: `pulsesink`.** With a sound output (synthetic clips with silent soundtracks, so
+  nothing was audible), every seek was followed by about 3 s at 0.96–0.97× and 55–58 fps, then
+  about 2 s at 1.03–1.04×, settling after about 7 s. The same in a stand-alone WebKit page, and not
+  with a clip that has no soundtrack or with no reachable sound server. WebKit's audio sink was
+  `pulsesink` (PipeWire's PulseAudio server). With `GST_PLUGIN_FEATURE_RANK=pipewiresink:MAX` it
+  became PipeWire's own `pipewiresink`: 1.00× and 59–61 fps after every seek.
+
+| After a seek, per second | 1 | 2 | 3 | 4 | 5 | 6 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `pulsesink` | 0.96× | 0.97× | 0.97× | 1.01× | 1.04× | 0.99× |
+| `pipewiresink` | 1.00× | 1.00× | 1.00× | 1.00× | 1.00× | 1.00× |
+
+**`pipewiresink` checked for regressions** (19 kHz tone at −29 dBFS, routed only to a temporary
+null sink and recorded from its monitor): volume 1 gave −29.0 dBFS, muted and volume 0 digital
+silence, volume 0.25 −41.1 dBFS (−12 dB), paused silence. Teardown 26 ms. With PipeWire unreachable
+(`PIPEWIRE_REMOTE` pointing nowhere) the sound went through `pulsesink` at full level. Eight
+hover-like muted videos created, played and torn down: starts 71–91 ms, teardowns 9–18 ms, main
+thread blocked at most 28 ms (`pulsesink`: 86–107 ms, 15–22 ms, 32 ms); no stream left behind.
+
+Not measured: the real display, real speakers or headphones (Bluetooth adds latency and may differ),
+and the human's clips with their sound on (their sound was blocked throughout, and no frame of them
+was looked at).
