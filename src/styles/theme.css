@@ -283,6 +283,11 @@ body[data-photo-drag] [data-radix-popper-content-wrapper] {
   pointer-events: none;
 }
 
+/* The inert controls are dimmed like disabled title bar buttons; the hairline below stays. */
+:root[data-modal-open] .app-titlebar > :not([data-window-controls], .app-titlebar-rule) {
+  opacity: 0.35;
+}
+
 .app-titlebar-leading {
   width: var(--titlebar-leading-width);
   padding-left: var(--titlebar-control-inset);

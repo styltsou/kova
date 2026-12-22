@@ -782,7 +782,8 @@ is not verified to cover native pinch on those platforms.
   centred in the area below it. While a modal is open, dragging the title bar still moves the
   window, double-click still maximizes, and minimize, maximize and close still work, all without
   closing the modal. The title bar's other controls (main menu, sidebar toggle, back/forward,
-  breadcrumb, search, sort, viewer tools) do not respond.
+  breadcrumb, activity, search, sort, viewer tools) do not respond and are dimmed like disabled
+  controls (35% opacity, 2026-12-22); the window controls stay at full strength.
 - Transient state (background work, live-update failure) appears only in the title bar and only
   while relevant. The selection count is a floating pill at the bottom centre (changed
   2026-12-07): accent-coloured glass with a clear button, to its left a Move circle in the same glass (a
@@ -1155,7 +1156,8 @@ Approved 2026-12-08, including the dialog sizing, copy and Cancel treatment.
 
 - The window behind a dialog, a confirmation or the command palette is dimmed and blurred by the
   same 16px (`backdrop-blur-lg`; made stronger and equal on 2026-12-08), except Settings, which
-  opens with no scrim. The title bar is never dimmed or blurred (see Window and title bar).
+  opens with no scrim. The title bar is never covered by the scrim; only its inert controls dim
+  (see Window and title bar).
 - Menus, context menus, tooltips, toasts and the viewer's info card share one restrained surface (`GLASS` in
   `src/lib/glass.ts`): mostly opaque, lightly blurred, hairline ring, a barely-there shadow. **No
   inner highlight or gloss, and not highly transparent.** Do not imitate Apple's Liquid Glass.
