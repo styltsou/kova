@@ -12,7 +12,12 @@ export interface VideoPlayerProps {
   keysRef?: RefObject<VideoKeyHandler | null>;
   /** The `<video>` element, rendered inside the element that goes fullscreen. */
   children: ReactNode;
-  /** Only the player subtree is visible in fullscreen; otherwise Viewer owns the rail. */
-  rail?: ReactNode;
+  /**
+   * The viewer's thumbnail rail lies over the bottom of the video in the window, so the bar
+   * floats above it. Fullscreen shows no rail.
+   */
+  railBelow?: boolean;
   onInteractionChange?: (active: boolean) => void;
+  /** Whether the bar is shown: the windowed rail shows and hides with it. */
+  onControlsChange?: (shown: boolean) => void;
 }

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { RefObject, ReactNode } from "react";
+import type { RefObject } from "react";
 import { ExternalLink, VideoOff } from "lucide-react";
 import { useToastStore } from "@/features/trash/toast-store";
 import { errorMessage, openDefault } from "@/lib/bindings";
@@ -44,8 +44,10 @@ interface VideoViewProps {
   videoRef: RefObject<HTMLVideoElement | null>;
   /** The player puts its key handler here for the viewer's keyboard handling. */
   keysRef?: RefObject<VideoKeyHandler | null>;
-  rail?: ReactNode;
+  /** The thumbnail rail lies over the bottom of the video in the window. */
+  railBelow?: boolean;
   onInteractionChange?: (active: boolean) => void;
+  onControlsChange?: (shown: boolean) => void;
 }
 
 /**
@@ -60,8 +62,9 @@ export function VideoView({
   infoOpen,
   videoRef,
   keysRef,
-  rail,
+  railBelow,
   onInteractionChange,
+  onControlsChange,
 }: VideoViewProps) {
   const [thumbnailShown, setThumbnailShown] = useState(false);
   const [playing, setPlaying] = useState(false);
@@ -157,8 +160,9 @@ export function VideoView({
           controls={controls}
           infoOpen={infoOpen}
           keysRef={keysRef}
-          rail={rail}
+          railBelow={railBelow}
           onInteractionChange={onInteractionChange}
+          onControlsChange={onControlsChange}
         >
           <video
             ref={videoRef}

@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { PlaybackFeedback } from "@/features/viewer/video/PlaybackFeedback";
 import { VideoControls } from "@/features/viewer/video/VideoControls";
 import { useVideoPlayback } from "@/features/viewer/video/use-video-playback";
@@ -15,14 +16,18 @@ export function VideoPlayer({
   infoOpen = false,
   keysRef,
   children,
-  rail,
+  railBelow = false,
   onInteractionChange,
+  onControlsChange,
 }: VideoPlayerProps) {
   const playback = useVideoPlayback(videoRef);
   const interaction = useVideoControls(onInteractionChange);
   useVideoKeyboard(keysRef, playback, interaction.toggleFullscreen);
   const { fullscreen, controlsPressed, playerRef } = interaction;
   const controls = chromeVisible || controlsPressed || (!playback.playing && !fullscreen);
+  useEffect(() => onControlsChange?.(controls), [controls, onControlsChange]);
+  // Without a player (a video that cannot play, or a photo) the rail is simply shown.
+  useEffect(() => () => onControlsChange?.(true), [onControlsChange]);
 
   return (
     <div
@@ -33,20 +38,12 @@ export function VideoPlayer({
     >
       {children}
       <PlaybackFeedback playback={playback} controls={controls} />
-      {fullscreen && rail ? (
-        <div
-          data-testid="video-rail-overlay"
-          className="pointer-events-none absolute inset-x-0 bottom-0 z-40"
-        >
-          {rail}
-        </div>
-      ) : null}
       <VideoControls
         playback={playback}
         interaction={interaction}
         controls={controls}
         infoOpen={infoOpen}
-        hasRail={!!rail}
+        railBelow={railBelow}
       />
     </div>
   );

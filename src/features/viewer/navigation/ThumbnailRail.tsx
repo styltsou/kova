@@ -21,7 +21,8 @@ export function ThumbnailRail({
   index,
   onSelect,
   zoomed = false,
-  overlay = false,
+  overVideo = false,
+  hidden = false,
   infoOpen = false,
   editing = false,
   fast = false,
@@ -31,7 +32,10 @@ export function ThumbnailRail({
   index: number;
   onSelect: (path: string) => void;
   zoomed?: boolean;
-  overlay?: boolean;
+  /** A windowed video fills the viewer: the rail lies over its bottom instead of below it. */
+  overVideo?: boolean;
+  /** Hidden with a playing video's controls; it keeps its place and scroll position. */
+  hidden?: boolean;
   infoOpen?: boolean;
   editing?: boolean;
   /** The edit transition is moving the rail: match the photo's 160 ms. */
@@ -166,12 +170,13 @@ export function ThumbnailRail({
   return (
     <div
       data-testid="thumbnail-rail-dock"
-      inert={editing}
-      aria-hidden={editing}
+      inert={editing || hidden}
+      aria-hidden={editing || hidden}
       data-state={tucked ? "tucked" : "open"}
+      data-hidden={hidden}
       className={cn(
-        "viewer-rail pointer-events-none relative z-20 h-[84px] shrink-0",
-        overlay && "overflow-hidden",
+        "viewer-rail pointer-events-none z-20 h-[84px] shrink-0",
+        overVideo ? "absolute inset-x-0 bottom-0" : "relative",
         // Makes room for the info card, moving with it: the card slides in 200 ms on the same
         // curve, and the rail stays centred in the space it leaves. The edit transition moves
         // both at the photo's 160 ms.
@@ -201,8 +206,6 @@ export function ThumbnailRail({
         className={cn(
           "absolute bottom-0 left-1/2 h-6 max-w-full -translate-x-1/2 outline-none",
           tucked ? "pointer-events-auto" : "pointer-events-none",
-          // Keep the bottom gap hittable after reveal, even with the pointer at the screen edge.
-          overlay && !tucked && "pointer-events-auto h-2",
         )}
         style={{ width: Math.min(images.length * STRIDE + 32, MAX_WIDTH + 36) }}
       />
@@ -211,9 +214,16 @@ export function ThumbnailRail({
           "pointer-events-none relative flex justify-center px-3 py-2 transition-[transform,translate,opacity] duration-[125ms] ease-[var(--ease-out)] motion-reduce:transition-none",
           tucked ? "translate-y-[calc(100%-20px)]" : "translate-y-0",
           editing && "translate-y-full opacity-0 duration-[160ms]",
+          hidden && "opacity-0",
         )}
       >
-        <div className={cn(FLOATING_GLASS, "pointer-events-auto max-w-full rounded-xl p-1.5")}>
+        <div
+          className={cn(
+            FLOATING_GLASS,
+            "max-w-full rounded-xl p-1.5",
+            hidden ? "pointer-events-none" : "pointer-events-auto",
+          )}
+        >
           <div
             ref={scrollRef}
             role="group"

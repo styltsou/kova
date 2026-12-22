@@ -15,18 +15,18 @@ export function VideoControls({
   interaction,
   controls,
   infoOpen,
-  hasRail,
+  railBelow,
 }: {
   playback: VideoPlayback;
   interaction: ReturnType<typeof useVideoControls>;
   controls: boolean;
   infoOpen: boolean;
-  hasRail: boolean;
+  railBelow: boolean;
 }) {
   const { playing, ended, duration, currentTime, togglePlayback } = playback;
   const { fullscreen, toggleFullscreen, events } = interaction;
   const [showRemaining, setShowRemaining] = useState(false);
-  const floatingBar = hasRail && !fullscreen;
+  const floatingBar = railBelow && !fullscreen;
   const playLabel = ended ? "Replay" : playing ? "Pause" : "Play";
   const PlayIcon = ended ? RotateCcw : playing ? Pause : Play;
 
@@ -46,10 +46,9 @@ export function VideoControls({
         className={cn(
           "absolute z-30 flex flex-col px-3 py-1 text-foreground",
           floatingBar
-            ? [FLOATING_GLASS, "inset-x-3 bottom-0 mx-auto max-w-3xl rounded-xl"]
+            ? // 8 px above the rail's glass, which lies over the bottom of the video.
+              [FLOATING_GLASS, "inset-x-3 bottom-[84px] mx-auto max-w-3xl rounded-xl"]
             : [DOCKED_GLASS, "inset-x-0 bottom-0 rounded-t-xl"],
-          // On narrower screens the rail's 24 px reveal area can reach the time and volume.
-          fullscreen && hasRail && "max-[80rem]:pb-6",
           "transition-opacity duration-[125ms] ease-[var(--ease-out)] motion-reduce:transition-none",
           controls ? "pointer-events-auto opacity-100" : "pointer-events-none opacity-0",
         )}

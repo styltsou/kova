@@ -13,6 +13,21 @@ Last updated: 2026-12-22
 list what is still unverified. **Do not begin M4 (polish) without approval.** The human is
 collecting UI/UX issues from a hands-on review.
 
+## Full-height video under the rail (2026-12-22, requested by the human)
+
+- With the thumbnail rail on, a windowed video fills the viewer's full height and the shared rail
+  lies over its bottom edge instead of taking 84 px below it (`Viewer.tsx`, `MediaArea.tsx`,
+  `ThumbnailRail.tsx` `overVideo`). The player bar floats 8 px above the rail as before.
+- Over a video the rail shows and hides with the player bar (`hidden`, fed by the player's
+  `onControlsChange`): it hides after two idle seconds while playing, stays while paused, and a
+  resting pointer or keyboard focus on it keeps both. Photos are unchanged.
+- Fullscreen shows no rail: the rail copy inside the player, its lip and reveal target, and the
+  bar's extra bottom room below 80 rem are gone. Page Up/Down still browse files.
+- [x] Typecheck, lint, build and the full frontend suite. No Rust changed.
+- [ ] Native Linux: landscape and portrait videos in a normal window with the rail on; the rail
+      and bar hiding and returning together; a pointer resting on the rail; moving between a
+      photo and a video (same rail, same scroll); fullscreen with no rail.
+
 ## Seek count on the playhead (2026-12-22, requested by the human)
 
 - A key seek (←/→, J/L) no longer shows the large glass pill over the picture. The playhead turns

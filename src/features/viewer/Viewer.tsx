@@ -58,6 +58,8 @@ export function Viewer({ path, images, metadata, toolsSlot, backToGridRef }: Vie
   const details = useImageDetails(entry?.path, entry?.modifiedAtMs ?? 0, infoOpen && !isVideo).data;
   const [railActive, setRailActive] = useState(false);
   const [playerActive, setPlayerActive] = useState(false);
+  /** The player bar's own visibility (it also stays while paused); the rail follows it. */
+  const [videoControlsShown, setVideoControlsShown] = useState(true);
   const [placeholderShown, setPlaceholderShown] = useState(false);
   const backdrop = useUIStore((state) => state.viewerBackdrop);
   const showThumbnailRail = useUIStore((state) => state.showThumbnailRail);
@@ -100,7 +102,8 @@ export function Viewer({ path, images, metadata, toolsSlot, backToGridRef }: Vie
   });
   const { chromeVisible, showChrome } = useViewerChrome();
   const editSpeed = useEditSpeed(editing);
-  const controlsVisible = chromeVisible || playerActive;
+  // Over a video the rail is part of the player's chrome: a pointer resting on it keeps it.
+  const controlsVisible = chromeVisible || playerActive || (isVideo && railActive);
   useViewerKeyboard({
     backToGrid,
     infoOpenRef,
@@ -188,15 +191,13 @@ export function Viewer({ path, images, metadata, toolsSlot, backToGridRef }: Vie
             onFailed: () => setFailedSrc(src),
           }}
           video={{
-            controls: controlsVisible && !railActive,
+            controls: controlsVisible,
             infoOpen,
             videoRef,
             keysRef: videoKeys,
             onInteractionChange: setPlayerActive,
-            railActive,
-            onRailActive: setRailActive,
+            onControlsChange: setVideoControlsShown,
           }}
-          rail={{ images, index, onSelect: openViewer }}
           onOpenDefault={openInDefaultApp}
           onClose={closeViewer}
         />
@@ -260,6 +261,9 @@ export function Viewer({ path, images, metadata, toolsSlot, backToGridRef }: Vie
           index={index}
           onSelect={openViewer}
           zoomed={!isVideo && zoomed && current.scale > fit * 1.005}
+          overVideo={isVideo}
+          hidden={isVideo && !videoControlsShown}
+          onInteractionChange={setRailActive}
           infoOpen={infoOpen}
           fast={editSpeed}
         />

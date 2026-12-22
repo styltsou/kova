@@ -1,6 +1,5 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { BUFFERING_SPINNER_DELAY_MS, SEEK_FEEDBACK_MS } from "@/features/viewer/video/constants";
@@ -12,7 +11,7 @@ import { installHoverLifecycle } from "@/lib/hover";
 const play = vi.fn(async () => undefined);
 const pause = vi.fn();
 
-function setup(controls = true, rail?: ReactNode) {
+function setup(controls = true, railBelow = false) {
   const videoRef = { current: null as HTMLVideoElement | null };
   const keysRef = { current: null as VideoKeyHandler | null };
   const tree = (visible: boolean, infoOpen = false) => (
@@ -22,7 +21,7 @@ function setup(controls = true, rail?: ReactNode) {
         controls={visible}
         infoOpen={infoOpen}
         keysRef={keysRef}
-        rail={rail}
+        railBelow={railBelow}
       >
         <video ref={videoRef} aria-label="clip" />
       </VideoPlayer>
@@ -67,7 +66,7 @@ afterEach(() => {
 
 describe("VideoPlayer", () => {
   it("moves controls with the info panel in the window, but not in fullscreen", () => {
-    const { setInfoOpen } = setup(true, <span>Rail</span>);
+    const { setInfoOpen } = setup(true, true);
     const area = screen.getByTestId("video-controls-area");
     expect(area).not.toHaveClass("mr-[min(20.75rem,100%)]");
     setInfoOpen(true);
@@ -87,28 +86,28 @@ describe("VideoPlayer", () => {
     setInfoOpen(false);
     expect(area).not.toHaveClass("mr-[min(20.75rem,100%)]");
   });
-  it("floats controls over windowed video and keeps the fullscreen rail at the bottom", () => {
-    const { rerenderWith } = setup(true, <span>Rail</span>);
+  it("floats controls above the windowed rail and docks them in fullscreen", () => {
+    setup(true, true);
     const bar = screen.getByTestId("video-controls");
-    expect(bar).toHaveClass("bottom-0", "max-w-3xl", "rounded-xl");
-    expect(screen.queryByText("Rail")).not.toBeInTheDocument();
+    expect(bar).toHaveClass("bottom-[84px]", "max-w-3xl", "rounded-xl");
     const player = screen.getByTestId("video-player");
     Object.defineProperty(document, "fullscreenElement", { configurable: true, value: player });
     try {
       fireEvent(document, new Event("fullscreenchange"));
+      expect(bar).toHaveClass("bottom-0", "inset-x-0", "z-30");
+      expect(bar).not.toHaveClass("bottom-[84px]", "max-[80rem]:pb-6");
     } finally {
       Reflect.deleteProperty(document, "fullscreenElement");
     }
-    const overlay = screen.getByTestId("video-rail-overlay");
-    expect(overlay).toHaveClass("bottom-0", "z-40");
-    expect(bar).toHaveClass("bottom-0", "z-30");
-    rerenderWith(false);
-    expect(bar).toHaveAttribute("data-visible", "false");
-    expect(overlay).toHaveClass("bottom-0");
     fireEvent(document, new Event("fullscreenchange"));
-    expect(screen.queryByText("Rail")).not.toBeInTheDocument();
-    expect(bar).toHaveAttribute("data-visible", "true");
+    expect(bar).toHaveClass("bottom-[84px]");
   });
+
+  it("docks controls at the bottom without a rail", () => {
+    setup();
+    expect(screen.getByTestId("video-controls")).toHaveClass("bottom-0", "inset-x-0");
+  });
+
   it.each(["blur", "kova:window-pointer-left"])(
     "clears the scrubber time and volume hover on %s without pausing viewer playback",
     (event) => {

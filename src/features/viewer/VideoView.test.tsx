@@ -189,35 +189,59 @@ describe("video viewer", () => {
     expect(bar).toHaveAttribute("data-visible", "false");
   });
 
-  it("keeps the same open rail across photos and videos while playback controls hide", () => {
+  it("lays the shared rail over a full-height video and hides it with the controls", () => {
     vi.useFakeTimers();
     useUIStore.getState().setShowThumbnailRail(true);
     const view = renderViewer("/clips/a.jpg");
     const dock = screen.getByTestId("thumbnail-rail-dock");
+    expect(dock).toHaveClass("relative");
+    expect(screen.getByTestId("viewer-media-area")).toHaveClass("top-10");
+
     view.open("/clips/b.mp4");
+    // A first frame, so the start timeout does not turn it into the "can't play" card.
+    fireEvent.loadedData(video());
     fireEvent.play(video());
     const player = screen.getByTestId("video-player");
     expect(screen.getByTestId("thumbnail-rail-dock")).toBe(dock);
     expect(player).not.toContainElement(dock);
-    expect(screen.getByTestId("viewer-media-area")).toHaveClass("top-10");
+    expect(dock).toHaveClass("absolute", "bottom-0");
+    expect(screen.getByTestId("viewer-media-area")).not.toHaveClass("top-10");
+    expect(dock).toHaveAttribute("data-hidden", "false");
+
     act(() => vi.advanceTimersByTime(2100));
     expect(screen.getByTestId("video-controls")).toHaveAttribute("data-visible", "false");
+    expect(dock).toHaveAttribute("data-hidden", "true");
+    expect(dock).toHaveAttribute("inert");
     const next = screen.getByRole("button", { name: "Next file" });
     expect(next).toHaveClass("opacity-0");
     fireEvent.pointerMove(video());
     expect(next).toHaveClass("opacity-100");
-    expect(dock).toHaveAttribute("data-state", "open");
-    fireEvent.pause(video());
+    expect(dock).toHaveAttribute("data-hidden", "false");
+
+    // A pointer resting on the rail keeps it and the bar.
+    fireEvent.pointerEnter(dock, { pointerType: "mouse", buttons: 0 });
     act(() => vi.advanceTimersByTime(2100));
     expect(screen.getByTestId("video-controls")).toHaveAttribute("data-visible", "true");
+    expect(dock).toHaveAttribute("data-hidden", "false");
+    fireEvent.pointerLeave(dock);
+    act(() => vi.advanceTimersByTime(151 + 2100));
+    expect(dock).toHaveAttribute("data-hidden", "true");
+
+    // Paused, the bar stays and so does the rail.
+    fireEvent.pause(video());
+    expect(screen.getByTestId("video-controls")).toHaveAttribute("data-visible", "true");
+    expect(dock).toHaveAttribute("data-hidden", "false");
+
     view.open("/clips/c.mp4");
     expect(screen.getByTestId("thumbnail-rail-dock")).toBe(dock);
     view.open("/clips/a.jpg");
     expect(screen.getByTestId("thumbnail-rail-dock")).toBe(dock);
+    expect(dock).toHaveClass("relative");
+    expect(dock).toHaveAttribute("data-hidden", "false");
     expect(dock).toHaveAttribute("data-state", "open");
   });
 
-  it("hides fullscreen controls under a resting pointer but not during a drag", () => {
+  it("hides fullscreen controls under a resting pointer but not during a drag, with no rail", () => {
     vi.useFakeTimers();
     useUIStore.getState().setShowThumbnailRail(true);
     renderViewer("/clips/b.mp4");
@@ -227,6 +251,9 @@ describe("video viewer", () => {
     Object.defineProperty(document, "fullscreenElement", { configurable: true, value: player });
     try {
       fireEvent(document, new Event("fullscreenchange"));
+      // Only the player shows in fullscreen, and the rail is not part of it.
+      expect(player).not.toContainElement(screen.getByTestId("thumbnail-rail-dock"));
+      expect(bar).toHaveClass("bottom-0", "inset-x-0");
       fireEvent.pointerEnter(bar);
       act(() => vi.advanceTimersByTime(2100));
       expect(bar).toHaveAttribute("data-visible", "false");
@@ -239,16 +266,6 @@ describe("video viewer", () => {
       expect(bar).toHaveAttribute("data-visible", "true");
       fireEvent.pointerUp(progress);
       expect(bar).toHaveAttribute("data-visible", "false");
-
-      fireEvent.pointerMove(video());
-      const reveal = screen.getByRole("button", { name: "Show thumbnail rail" });
-      fireEvent.pointerEnter(reveal, { pointerType: "mouse", buttons: 0 });
-      expect(reveal).toHaveAttribute("aria-expanded", "true");
-      expect(bar).toHaveAttribute("data-visible", "false");
-      fireEvent.pointerLeave(reveal);
-      act(() => vi.advanceTimersByTime(151));
-      expect(reveal).toHaveAttribute("aria-expanded", "false");
-      expect(bar).toHaveAttribute("data-visible", "true");
     } finally {
       Reflect.deleteProperty(document, "fullscreenElement");
     }

@@ -4,7 +4,6 @@ import { ExternalLink } from "lucide-react";
 import type { CropGeometry } from "@/features/edit/preview/use-crop-geometry";
 import { ViewerMessage } from "@/features/viewer/ViewerMessage";
 import { ImageStage } from "@/features/viewer/image/ImageStage";
-import { ThumbnailRail } from "@/features/viewer/navigation/ThumbnailRail";
 import type { Size, ViewTransform } from "@/features/viewer/transform";
 import { VideoView } from "@/features/viewer/video/VideoView";
 import type { VideoKeyHandler } from "@/features/viewer/video/types";
@@ -43,14 +42,7 @@ interface MediaAreaProps {
     videoRef: RefObject<HTMLVideoElement | null>;
     keysRef: RefObject<VideoKeyHandler | null>;
     onInteractionChange: (active: boolean) => void;
-    railActive: boolean;
-    onRailActive: (active: boolean) => void;
-  };
-  /** The thumbnail rail inside the video player. */
-  rail: {
-    images: FileEntry[];
-    index: number;
-    onSelect: (path: string) => void;
+    onControlsChange: (shown: boolean) => void;
   };
   /** Opens the file in the desktop's default app (for files Kova cannot show). */
   onOpenDefault: () => void;
@@ -64,7 +56,6 @@ export function MediaArea({
   subject: { entry, meta, isVideo, src, failed },
   photo,
   video,
-  rail,
   onOpenDefault,
   onClose,
 }: MediaAreaProps) {
@@ -72,7 +63,8 @@ export function MediaArea({
     <div
       ref={mediaRef}
       data-testid="viewer-media-area"
-      className={cn("absolute inset-0", railVisible && "top-10")}
+      // A video fills the viewer and the rail lies over it; a photo at Fit is balanced above it.
+      className={cn("absolute inset-0", railVisible && !isVideo && "top-10")}
     >
       {!entry ? (
         <ViewerMessage
@@ -91,18 +83,8 @@ export function MediaArea({
           videoRef={video.videoRef}
           keysRef={video.keysRef}
           onInteractionChange={video.onInteractionChange}
-          rail={
-            railVisible ? (
-              <ThumbnailRail
-                images={rail.images}
-                index={rail.index}
-                onSelect={rail.onSelect}
-                zoomed
-                overlay
-                onInteractionChange={video.onRailActive}
-              />
-            ) : undefined
-          }
+          onControlsChange={video.onControlsChange}
+          railBelow={railVisible}
         />
       ) : failed ? (
         <ViewerMessage
