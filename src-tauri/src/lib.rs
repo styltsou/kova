@@ -16,6 +16,7 @@ mod tree_session;
 mod video_server;
 #[cfg(target_os = "linux")]
 mod webkit_env;
+mod window_size;
 
 use std::path::Path;
 use std::sync::Arc;
@@ -26,6 +27,7 @@ use crate::app_icon::AppIconState;
 use crate::cloud::CloudState;
 use crate::search::SearchState;
 use crate::state::AppState;
+use crate::window_size::WindowSizeState;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -54,6 +56,7 @@ pub fn run() {
         // A folder or photo dragged onto the window opens like a launch argument. Handled here
         // so dropped paths are validated in Rust and the page never sees unresolved ones.
         .on_window_event(|window, event| {
+            WindowSizeState::on_window_event(window, event);
             if let WindowEvent::DragDrop(DragDropEvent::Drop { paths, .. }) = event {
                 events::dropped(window.app_handle(), paths);
             }
@@ -63,6 +66,10 @@ pub fn run() {
             let icons = AppIconState::load();
             icons.start(app.handle());
             app.manage(icons);
+            // The size the window had when Kova last closed, before it first draws.
+            if let Some(window) = app.get_webview_window("main") {
+                app.manage(WindowSizeState::restore(&window));
+            }
             #[cfg(target_os = "linux")]
             if let Some(window) = app.get_webview_window("main") {
                 pinch::install(&window)?;
@@ -139,10 +146,13 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("error while building the Kova application")
         .run(|app, event| {
-            if let RunEvent::Exit = event
-                && let Some(search) = app.try_state::<SearchState>()
-            {
-                search.shutdown();
+            if let RunEvent::Exit = event {
+                if let Some(window_size) = app.try_state::<WindowSizeState>() {
+                    window_size.save();
+                }
+                if let Some(search) = app.try_state::<SearchState>() {
+                    search.shutdown();
+                }
             }
         });
 }

@@ -401,6 +401,15 @@ Mouse Back and Forward:
 - [ ] Confirm with a physical mouse on Linux, and check the shared `auxclick` path in WebView2
       and WKWebView before their releases.
 
+Window size between runs (2026-12-22, bug report from the human):
+
+- [x] The main window keeps its size and maximized state in `<config>/kova/window`
+      (`src-tauri/src/window_size.rs`): saved on close and at exit, applied at startup, clamped to
+      the 900×600 minimum and the monitor. Not the position: Wayland gives apps no say over it.
+- [x] Linux, 2026-12-22: the human resized, closed and reopened Kova in the native window; it works.
+- [ ] Windows and macOS: the same check. Restoring the position there could be added, with a
+      check that it is still on a connected monitor.
+
 App icon picker (2026-12-22):
 
 - [ ] macOS (T5): Dock icon at launch; Dock tile plug-in for a pinned,
