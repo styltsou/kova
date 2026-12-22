@@ -20,7 +20,9 @@ import { useViewerTransition } from "@/features/viewer/use-viewer-transition";
 import type { VideoKeyHandler } from "@/features/viewer/video/types";
 import { useImageDetails } from "@/hooks/use-image-details";
 import type { MetadataMap } from "@/hooks/use-metadata";
+import { errorMessage, openDefault } from "@/lib/bindings";
 import { cn } from "@/lib/utils";
+import { useToastStore } from "@/features/trash/toast-store";
 import { useUIStore } from "@/stores/ui-store";
 import type { FileEntry } from "@/types/gallery";
 
@@ -125,6 +127,13 @@ export function Viewer({ path, images, metadata, toolsSlot, backToGridRef }: Vie
       setCopied(false);
     }
   };
+  // For a photo Kova cannot decode: hand it to the desktop instead.
+  const openInDefaultApp = () => {
+    if (!entry) return;
+    openDefault(entry.path).catch((error: unknown) => {
+      useToastStore.getState().show({ kind: "error", message: errorMessage(error) });
+    });
+  };
   const zoomed = current.scale > fit + 1e-6;
   const ghostChrome = cn(
     "viewer-chrome",
@@ -188,6 +197,7 @@ export function Viewer({ path, images, metadata, toolsSlot, backToGridRef }: Vie
             onRailActive: setRailActive,
           }}
           rail={{ images, index, onSelect: openViewer }}
+          onOpenDefault={openInDefaultApp}
           onClose={closeViewer}
         />
 

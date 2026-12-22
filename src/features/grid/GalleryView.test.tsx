@@ -994,3 +994,106 @@ describe("hover to play", () => {
     expect(tile(container, 2).querySelector("video")).not.toBeNull();
   });
 });
+
+describe("empty and error states", () => {
+  beforeEach(() => {
+    useUIStore.setState({ ...INITIAL_UI_STATE });
+    vi.stubGlobal("ResizeObserver", ControllableResizeObserver);
+    stubSize("clientWidth", () => viewport.width);
+    stubSize("clientHeight", () => viewport.height);
+    stubSize("offsetWidth", () => viewport.width + 10);
+    stubSize("offsetHeight", () => viewport.height);
+  });
+
+  afterEach(() => {
+    observers.clear();
+    for (const undo of restore.splice(0)) undo();
+    vi.unstubAllGlobals();
+  });
+
+  function renderState({
+    error = null,
+    items: list = [],
+    allPhotos = false,
+    onOpenFolder = () => undefined,
+    onOpenFolderDialog = () => undefined,
+  }: {
+    error?: { code: string; message: string } | null;
+    items?: GalleryItem[];
+    allPhotos?: boolean;
+    onOpenFolder?: (path: string) => void;
+    onOpenFolderDialog?: () => void;
+  }) {
+    return render(
+      <GalleryView
+        folderPath={FOLDER}
+        items={list}
+        metadata={undefined}
+        isLoading={false}
+        error={error}
+        onRetry={() => undefined}
+        onOpenFolder={onOpenFolder}
+        onOpenFolderDialog={onOpenFolderDialog}
+        allPhotos={allPhotos}
+      />,
+    );
+  }
+
+  it("offers the parent folder when the open folder is gone", () => {
+    const onOpenFolder = vi.fn();
+    const { getByRole, getByText } = renderState({
+      error: { code: "notFound", message: "This location no longer exists." },
+      onOpenFolder,
+    });
+
+    expect(getByRole("heading", { name: "This folder no longer exists" })).toBeInTheDocument();
+    expect(getByText("It was moved or deleted while Kova had it open.")).toBeInTheDocument();
+    expect(getByRole("button", { name: "Try again" })).toBeInTheDocument();
+    fireEvent.click(getByRole("button", { name: "Go to parent folder" }));
+    expect(onOpenFolder).toHaveBeenCalledWith("/home/user");
+  });
+
+  it("names a permission failure and offers another folder", () => {
+    const onOpenFolderDialog = vi.fn();
+    const { getByRole, getByText } = renderState({
+      error: {
+        code: "permissionDenied",
+        message: "Kova does not have permission to open this location.",
+      },
+      onOpenFolderDialog,
+    });
+
+    expect(getByRole("heading", { name: "Kova can't open this folder" })).toBeInTheDocument();
+    expect(getByText("Kova does not have permission to open this location.")).toBeInTheDocument();
+    fireEvent.click(getByRole("button", { name: "Open another folder" }));
+    expect(onOpenFolderDialog).toHaveBeenCalled();
+  });
+
+  it("keeps the generic error for any other failure", () => {
+    const { getByRole, getByText } = renderState({
+      error: { code: "internal", message: "Something went wrong." },
+    });
+
+    expect(getByRole("heading", { name: "This folder could not be opened" })).toBeInTheDocument();
+    expect(getByText("Something went wrong.")).toBeInTheDocument();
+    expect(getByRole("button", { name: "Open another folder" })).toBeInTheDocument();
+  });
+
+  it("does not call All photos a folder when it fails", () => {
+    const { getByRole, getByText } = renderState({
+      error: { code: "notFound", message: "This location no longer exists." },
+      allPhotos: true,
+    });
+
+    expect(getByRole("heading", { name: "Couldn't load your photos" })).toBeInTheDocument();
+    expect(getByText("This location no longer exists.")).toBeInTheDocument();
+    expect(getByRole("button", { name: "Open another folder" })).toBeInTheDocument();
+  });
+
+  it("says no photos or videos rather than calling a folder empty", () => {
+    const { getByRole } = renderState({});
+
+    expect(getByRole("heading", { name: "No photos or videos here" })).toBeInTheDocument();
+    expect(getByRole("button", { name: "Open folder" })).toBeInTheDocument();
+  });
+});

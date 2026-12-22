@@ -1,5 +1,14 @@
 import { useCallback, useMemo, useRef } from "react";
-import { FolderOpen, ImageOff, Images, Loader2, RotateCw } from "lucide-react";
+import {
+  FolderOpen,
+  FolderUp,
+  FolderX,
+  ImageOff,
+  Images,
+  Loader2,
+  RotateCw,
+  ShieldAlert,
+} from "lucide-react";
 import { itemPath, type GalleryItem } from "@/features/grid/items";
 import { GRID_PADDING } from "@/features/grid/layout/layout";
 import { handleGridKeyDown, handleGridKeyUp } from "@/features/grid/interaction/grid-keyboard";
@@ -15,6 +24,7 @@ import { useGalleryScroll } from "@/features/grid/viewport/use-gallery-scroll";
 import { useVisibleItems } from "@/features/grid/viewport/use-visible-items";
 import type { GalleryRenderProps } from "@/features/grid/viewport/types";
 import type { MetadataMap } from "@/hooks/use-metadata";
+import { parentFolder } from "@/lib/format";
 import { useUIStore } from "@/stores/ui-store";
 import type { ApiError } from "@/types/gallery";
 
@@ -144,14 +154,32 @@ export function GalleryView({
   };
 
   if (error) {
+    // The backend's code, not its wording, picks the state. A folder that is gone or
+    // unreadable deserves its own copy and its own way out; anything else keeps Try again.
+    const gone = error.code === "notFound";
+    const denied = error.code === "permissionDenied";
+    const parent = parentFolder(folderPath);
+    // In All photos there is no "up": the tree's root is what failed.
+    const canGoUp = gone && !allPhotos && parent !== folderPath;
+    const title = allPhotos
+      ? "Couldn't load your photos"
+      : gone
+        ? "This folder no longer exists"
+        : denied
+          ? "Kova can't open this folder"
+          : "This folder could not be opened";
+    const body =
+      gone && !allPhotos ? "It was moved or deleted while Kova had it open." : error.message;
+    const Icon = gone ? FolderX : denied ? ShieldAlert : ImageOff;
+
     return (
       <section className="flex min-h-0 flex-1 flex-col items-center justify-center px-6 text-center">
         {visibleReporter}
         <span className="mb-4 flex size-11 items-center justify-center rounded-full bg-destructive/10 text-destructive">
-          <ImageOff className="size-5" aria-hidden="true" />
+          <Icon className="size-5" aria-hidden="true" />
         </span>
-        <h2 className="text-sm font-medium">This folder could not be opened</h2>
-        <p className="mt-1 max-w-sm text-xs leading-5 text-muted-foreground">{error.message}</p>
+        <h2 className="text-sm font-medium">{title}</h2>
+        <p className="mt-1 max-w-sm text-xs leading-5 text-muted-foreground">{body}</p>
         <div className="mt-4 flex items-center gap-2">
           <button
             type="button"
@@ -161,14 +189,25 @@ export function GalleryView({
             <RotateCw className="size-3.5" aria-hidden="true" />
             Try again
           </button>
-          <button
-            type="button"
-            onClick={onOpenFolderDialog}
-            className="inline-flex h-7 items-center gap-1.5 rounded-md bg-primary px-2.5 text-xs font-medium text-primary-foreground hover:bg-primary/85"
-          >
-            <FolderOpen className="size-3.5" aria-hidden="true" />
-            Open another folder
-          </button>
+          {canGoUp ? (
+            <button
+              type="button"
+              onClick={() => onOpenFolder(parent)}
+              className="inline-flex h-7 items-center gap-1.5 rounded-md bg-primary px-2.5 text-xs font-medium text-primary-foreground hover:bg-primary/85"
+            >
+              <FolderUp className="size-3.5" aria-hidden="true" />
+              Go to parent folder
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={onOpenFolderDialog}
+              className="inline-flex h-7 items-center gap-1.5 rounded-md bg-primary px-2.5 text-xs font-medium text-primary-foreground hover:bg-primary/85"
+            >
+              <FolderOpen className="size-3.5" aria-hidden="true" />
+              Open another folder
+            </button>
+          )}
         </div>
       </section>
     );
@@ -217,7 +256,7 @@ export function GalleryView({
           <h2 className="text-sm font-medium">
             {allPhotos
               ? "No photos or videos in this folder or its subfolders"
-              : "This folder is empty"}
+              : "No photos or videos here"}
           </h2>
           <p className="mt-1 max-w-xs text-xs leading-5 text-muted-foreground">
             {allPhotos

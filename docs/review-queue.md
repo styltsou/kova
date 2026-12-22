@@ -4,7 +4,7 @@ Everything still waiting on a human look, a measurement or a decision. The conte
 item is in `docs/progress.md` (and the proposal it links); this file is the complete checklist so
 nothing gets lost. Check items off here as they are done.
 
-Last updated: 2026-12-14.
+Last updated: 2026-12-21.
 
 ## Local search (AI Search)
 
@@ -71,6 +71,9 @@ Not built yet (decide whether to do them):
 
 ## Grid, folders, drag and drop
 
+- [ ] Empty and error states in the native window (2026-12-21): a folder deleted while open (the
+      parent-folder action), a folder made unreadable (`chmod 000`, then restore it), a corrupt
+      photo in the viewer (Open in default app), the empty-folder line, light and dark.
 - [ ] Drag a photo onto folder cards and sidebar rows: ghost, opening front, instant card
       update, Undo.
 - [ ] Folder actions: context menu and context key, dialog focus, short window, large names;

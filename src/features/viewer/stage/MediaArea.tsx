@@ -1,4 +1,5 @@
 import type { RefObject } from "react";
+import { ExternalLink } from "lucide-react";
 
 import type { CropGeometry } from "@/features/edit/preview/use-crop-geometry";
 import { ViewerMessage } from "@/features/viewer/ViewerMessage";
@@ -51,6 +52,8 @@ interface MediaAreaProps {
     index: number;
     onSelect: (path: string) => void;
   };
+  /** Opens the file in the desktop's default app (for files Kova cannot show). */
+  onOpenDefault: () => void;
   onClose: () => void;
 }
 
@@ -62,6 +65,7 @@ export function MediaArea({
   photo,
   video,
   rail,
+  onOpenDefault,
   onClose,
 }: MediaAreaProps) {
   return (
@@ -103,7 +107,8 @@ export function MediaArea({
       ) : failed ? (
         <ViewerMessage
           title="This image can't be displayed"
-          body="The file may be damaged or use an encoding Kova can't show yet."
+          body={`“${entry.name}” may be damaged or use an encoding Kova can't show yet.`}
+          action={{ label: "Open in default app", icon: ExternalLink, onClick: onOpenDefault }}
           onClose={onClose}
         />
       ) : (

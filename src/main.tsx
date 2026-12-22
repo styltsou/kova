@@ -1,6 +1,7 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
 import App from "@/App";
+import { AppErrorBoundary } from "@/app/AppErrorBoundary";
 import { applyTheme } from "@/lib/theme";
 import { preventPageZoom } from "@/lib/prevent-page-zoom";
 import { useUIStore } from "@/stores/ui-store";
@@ -11,6 +12,8 @@ preventPageZoom();
 
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
   <React.StrictMode>
-    <App />
+    <AppErrorBoundary>
+      <App />
+    </AppErrorBoundary>
   </React.StrictMode>,
 );

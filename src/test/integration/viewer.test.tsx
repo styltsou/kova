@@ -3,6 +3,7 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { useUIStore } from "@/stores/ui-store";
+import { openDefault } from "@/lib/bindings";
 import { data } from "@/test/app-data";
 import { findHeading, renderApp } from "@/test/app-harness";
 
@@ -657,11 +658,14 @@ describe("viewer", () => {
   });
 
   it("shows an error state when the image cannot be decoded", async () => {
-    const { viewer } = await openFirstPhoto();
+    const { user, viewer } = await openFirstPhoto();
 
     fireEvent.error(within(viewer).getByRole("img", { name: "IMG_2.jpg" }));
 
     expect(await screen.findByText("This image can't be displayed")).toBeInTheDocument();
+    expect(screen.getByText(/“IMG_2\.jpg” may be damaged/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Open in default app" }));
+    expect(openDefault).toHaveBeenCalledWith(`${data.pictures}/IMG_2.jpg`);
   });
 
   it("does not let grid shortcuts act while the viewer is open", async () => {

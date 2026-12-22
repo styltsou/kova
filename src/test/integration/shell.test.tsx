@@ -882,7 +882,7 @@ describe("application shell", () => {
     renderApp();
 
     expect(
-      await screen.findByRole("heading", { name: "This folder is empty" }),
+      await screen.findByRole("heading", { name: "No photos or videos here" }),
     ).toBeInTheDocument();
   });
 
@@ -895,8 +895,9 @@ describe("application shell", () => {
 
     const user = renderApp();
 
-    expect(await screen.findByText("This folder could not be opened")).toBeInTheDocument();
-    expect(screen.getByText("This location no longer exists.")).toBeInTheDocument();
+    expect(await screen.findByText("This folder no longer exists")).toBeInTheDocument();
+    expect(screen.getByText("It was moved or deleted while Kova had it open.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Go to parent folder" })).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Try again" }));
     expect(listFolder).toHaveBeenCalledWith(

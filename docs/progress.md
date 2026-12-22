@@ -4,7 +4,7 @@
 > Update it after every meaningful task. Do not mark a task complete unless its checks actually
 > ran and passed.
 
-Last updated: 2026-12-08
+Last updated: 2026-12-21
 
 ## Current milestone
 
@@ -58,6 +58,37 @@ Proposal: `docs/proposals/app-icon-picker.md` (decisions in its section 10).
       pick by itself within about 6 seconds, with Settings still open.
 - [ ] Not confirmed separately: back to black on white restores the installed icon; About shows
       the picked icon. (Rust and frontend tests cover both.)
+
+## Empty and error states (2026-12-21, M4 polish; the human approved this slice)
+
+- The gallery error state now uses the real backend code instead of a generic one
+  (`use-gallery-data.ts`), so it can tell states apart: a folder that is gone says "This folder no
+  longer exists", explains it may have been moved or deleted, and offers Try again plus **Go to
+  parent folder** (the root has no parent). A permission failure says "Kova can't open this
+  folder" with Try again and Open another folder. Other failures keep the generic copy. All
+  photos says "Couldn't load your photos", not "this folder".
+- A folder deleted or made unreadable while open now turns into that error state: the watcher's
+  `notFound` / `permissionDenied` event re-reads the listing instead of leaving stale tiles under
+  a tiny warning icon (`use-folder-listing.ts`). Other watcher errors keep the title-bar tip.
+- The empty folder state now says "No photos or videos here" (the documented convention), which
+  stays true for a folder whose files are all unsupported.
+- The image viewer's failure card names the file and adds **Open in default app** beside Back to
+  grid (`ViewerMessage`, `MediaArea`, `Viewer`), matching the video fallback. Corrupt images and
+  unsupported encodings share it.
+- New app-level `AppErrorBoundary` (`src/app/AppErrorBoundary.tsx`, used in `main.tsx`): a render
+  crash shows "Something went wrong" with Try again and Reload window instead of a blank window.
+
+Already designed before this pass and checked in the audit: loading skeletons, the per-tile
+"Preview unavailable"/video placeholder, the viewer's "no longer available" card, the video
+fallback, thumbnail-queue and scan activity in the title bar, search setup/no-results/error notes,
+palette empty and error rows, settings loading/error/empty sections, sidebar "No places found",
+inline dialog errors, and save/trash/undo failure toasts.
+
+- [x] `bun install`, typecheck, lint, production build, and the full frontend suite (60 files,
+      669 tests, `--maxWorkers=2`; re-run 2026-12-22). Prettier on the changed files. The existing bundle-size
+      warning remains. No Rust changed.
+- [ ] Native Linux: a folder deleted while open; a folder made unreadable (`chmod 000`); a
+      corrupt photo in the viewer; the empty folder line; light and dark.
 
 ## Compact video controls (2026-12-11, requested by the human)
 

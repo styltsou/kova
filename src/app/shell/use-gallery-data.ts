@@ -9,7 +9,7 @@ import { useTreeListing } from "@/features/tree/use-tree-listing";
 import { useAspectRatios } from "@/hooks/use-aspect-ratios";
 import { useMetadata } from "@/hooks/use-metadata";
 import { useVisibleMetadata } from "@/hooks/use-visible-metadata";
-import { errorMessage } from "@/lib/bindings";
+import { errorMessage, isApiError } from "@/lib/bindings";
 import { sortGalleryItems } from "@/lib/sort";
 import { useUIStore } from "@/stores/ui-store";
 import type { FileEntry, SortOptions } from "@/types/gallery";
@@ -163,8 +163,11 @@ export function useGalleryData() {
       ? null
       : (listing?.path ?? null);
 
+  // Keep the backend's code: the gallery tells a folder that is gone or unreadable apart.
   const folderError = listingQuery.error
-    ? { code: "error", message: errorMessage(listingQuery.error) }
+    ? isApiError(listingQuery.error)
+      ? listingQuery.error
+      : { code: "internal", message: errorMessage(listingQuery.error) }
     : null;
   const listingError = allPhotos ? (tree.status === "error" ? tree.error : null) : folderError;
   const shownPath = (allPhotos ? tree.root : listing?.path) ?? currentFolder;

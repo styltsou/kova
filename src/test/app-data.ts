@@ -224,6 +224,7 @@ export function bindingsMock() {
     })),
     launchTarget: vi.fn(async () => null),
     reveal: vi.fn(async () => undefined),
+    openDefault: vi.fn(async () => undefined),
     listFolder: vi.fn(async (path: string) => {
       if (path === "/home/user/Gone") {
         throw { code: "notFound", message: "This location no longer exists." };

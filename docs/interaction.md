@@ -815,6 +815,14 @@ is not verified to cover native pinch on those platforms.
   M videos", so a video is never called a photo. Each part (photos, videos, folders) is shown only
   when non-zero.
 - Empty states say "No photos or videos…".
+- Folder and All photos errors are designed states, not just a line of text (2026-12-21): the
+  backend's error code picks the copy. A folder that no longer exists says so, explains it may
+  have been moved or deleted, and offers Try again plus Go to parent folder. A permission failure
+  says Kova can't open the folder and offers Try again plus Open another folder. Any other
+  failure keeps the generic title and both buttons. All photos says "Couldn't load your photos".
+  The image viewer's red glass card names the file that failed and offers Open in default app
+  beside Back to grid. A render crash anywhere shows the app-level "Something went wrong" screen
+  with Try again and Reload window, never a blank window.
 - Folders are shown by default; **Show empty folders** can hide empty cards. A shown card with no
   photos, videos or subfolders (`Empty`)
   is dimmed: the folder drawing is faded, full strength on hover, keyboard focus or selection.

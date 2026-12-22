@@ -62,6 +62,22 @@ export function useFolderListing(path: string | null, sort: SortOptions, showHid
         }),
         listen<FolderErrorEvent>("folder-error", (event) => {
           if (event.payload.path !== canonicalPath) return;
+          // The folder itself can't be read (deleted, moved, or no permission): what is on
+          // screen is stale. Re-read it so the gallery can show its error state with a way out,
+          // instead of old tiles and a quiet warning.
+          if (
+            event.payload.error.code === "notFound" ||
+            event.payload.error.code === "permissionDenied"
+          ) {
+            void queryClient.invalidateQueries({
+              queryKey: queryKeys.folder(
+                canonicalPath,
+                { key: sortKey, direction: sortDirection },
+                showHidden,
+              ),
+            });
+            return;
+          }
           setWatchError(event.payload.error);
         }),
       ]);
