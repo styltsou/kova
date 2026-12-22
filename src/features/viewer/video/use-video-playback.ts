@@ -10,6 +10,12 @@ import {
 } from "@/features/viewer/video/constants";
 import { clamp } from "@/features/viewer/video/format";
 
+/** The seconds moved by key presses in a row, shown on the playhead. */
+export interface SeekFeedback {
+  direction: "back" | "forward";
+  seconds: number;
+}
+
 /**
  * The element is authoritative. Seek queue, scrubbing, buffering and visibility stay in one
  * lifecycle: splitting those refs would risk resuming a paused or replaced video.
@@ -46,10 +52,7 @@ export function useVideoPlayback(videoRef: RefObject<HTMLVideoElement | null>) {
       }),
     [],
   );
-  const [seekFeedback, setSeekFeedback] = useState<{
-    direction: "back" | "forward";
-    seconds: number;
-  } | null>(null);
+  const [seekFeedback, setSeekFeedback] = useState<SeekFeedback | null>(null);
 
   const clearWaiting = useCallback(() => {
     window.clearTimeout(waitingTimer.current);

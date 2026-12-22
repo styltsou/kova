@@ -171,6 +171,24 @@ describe("video viewer", () => {
     expect(openViewer).toHaveBeenCalledWith("/clips/a.jpg");
   });
 
+  it("shows hidden controls on a key seek, with the count on the playhead", () => {
+    vi.useFakeTimers();
+    renderViewer("/clips/b.mp4");
+    const element = video();
+    Object.defineProperty(element, "duration", { value: 60, configurable: true });
+    Object.defineProperty(element, "paused", { value: false, configurable: true });
+    fireEvent.play(element);
+    act(() => vi.advanceTimersByTime(2100));
+    const bar = screen.getByTestId("video-controls");
+    expect(bar).toHaveAttribute("data-visible", "false");
+    fireEvent.keyDown(window, { key: "ArrowRight" });
+    expect(bar).toHaveAttribute("data-visible", "true");
+    expect(bar).toContainElement(screen.getByTestId("video-seek-feedback"));
+    expect(screen.getByTestId("video-seek-feedback")).toHaveTextContent("+5");
+    act(() => vi.advanceTimersByTime(2100));
+    expect(bar).toHaveAttribute("data-visible", "false");
+  });
+
   it("keeps the same open rail across photos and videos while playback controls hide", () => {
     vi.useFakeTimers();
     useUIStore.getState().setShowThumbnailRail(true);

@@ -60,6 +60,7 @@ export function VideoControls({
           buffered={playback.buffered}
           seekTo={playback.seekTo}
           startScrub={playback.startScrub}
+          seekFeedback={playback.seekFeedback}
         />
         <div className="flex min-w-0 items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-0.5">

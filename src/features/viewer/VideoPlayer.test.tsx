@@ -240,29 +240,32 @@ describe("VideoPlayer", () => {
     expect(play).toHaveBeenCalled();
   });
 
-  it("shows brief seek feedback", () => {
+  it("shows the seek count on the playhead, inside the controls", () => {
     vi.useFakeTimers();
     const { press } = setup();
     press("l");
-    expect(screen.getByTestId("video-seek-feedback")).toHaveTextContent("5s");
+    const count = screen.getByTestId("video-seek-feedback");
+    expect(count).toHaveTextContent("+5");
+    expect(screen.getByTestId("video-controls")).toContainElement(count);
+    expect(count).toHaveAttribute("aria-hidden", "true");
   });
 
-  it("accumulates same-direction feedback until hidden, and starts over on reversal", () => {
+  it("accumulates same-direction seeks until hidden, and starts over on reversal", () => {
     vi.useFakeTimers();
     const { element, press } = setup();
     element.currentTime = 20;
     press("ArrowRight");
     press("l");
     expect(element.currentTime).toBe(30);
-    expect(screen.getByTestId("video-seek-feedback")).toHaveTextContent("10s");
+    expect(screen.getByTestId("video-seek-feedback")).toHaveTextContent("+10");
     act(() => vi.advanceTimersByTime(SEEK_FEEDBACK_MS - 1));
     press("ArrowRight");
-    expect(screen.getByTestId("video-seek-feedback")).toHaveTextContent("15s");
+    expect(screen.getByTestId("video-seek-feedback")).toHaveTextContent("+15");
     press("ArrowLeft");
-    expect(screen.getByTestId("video-seek-feedback")).toHaveTextContent("5s");
+    expect(screen.getByTestId("video-seek-feedback")).toHaveTextContent("\u22125");
     act(() => vi.advanceTimersByTime(SEEK_FEEDBACK_MS + 200));
-    press("ArrowLeft");
-    expect(screen.getByTestId("video-seek-feedback")).toHaveTextContent("5s");
+    press("j");
+    expect(screen.getByTestId("video-seek-feedback")).toHaveTextContent("\u22125");
   });
 
   it("keeps the transport bar lean without seek buttons", () => {

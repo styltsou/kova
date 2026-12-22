@@ -4,7 +4,7 @@
 > Update it after every meaningful task. Do not mark a task complete unless its checks actually
 > ran and passed.
 
-Last updated: 2026-12-21
+Last updated: 2026-12-22
 
 ## Current milestone
 
@@ -12,6 +12,18 @@ Last updated: 2026-12-21
 2026-12-02) and **video support** (approved 2026-12-03) are built on Linux; their sections below
 list what is still unverified. **Do not begin M4 (polish) without approval.** The human is
 collecting UI/UX issues from a hands-on review.
+
+## Seek count on the playhead (2026-12-22, requested by the human)
+
+- A key seek (←/→, J/L) no longer shows the large glass pill over the picture. The playhead turns
+  into a small solid pill on the timeline with the seconds moved (+5, +10, −5), growing from the
+  playhead and kept inside the track near either end (`SeekBar.tsx`). Key presses already showed
+  the controls for two seconds, so the bar is there to carry it, in fullscreen too.
+- Accumulation and its 420 ms window are unchanged. `docs/interaction.md` records the change.
+- [x] Typecheck, lint, build and the full frontend suite. No Rust changed.
+- [ ] Native Linux: the pill's size and legibility in light and dark, at the start and the end of
+      a video, in the window and in fullscreen; whether 420 ms feels too brief now that it is
+      smaller.
 
 ## App icon picker (2026-12-22, approved by the human)
 

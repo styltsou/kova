@@ -1,8 +1,13 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { AnimatePresence, useReducedMotion } from "motion/react";
+import * as m from "motion/react-m";
 import { GLASS } from "@/lib/glass";
+import { EASE_OUT } from "@/lib/motion/motion";
 import { cn } from "@/lib/utils";
 import { hoverAllowed, onHoverReset } from "@/lib/hover";
+import { EXIT } from "@/features/viewer/video/constants";
 import { clamp, formatTime } from "@/features/viewer/video/format";
+import type { SeekFeedback } from "@/features/viewer/video/use-video-playback";
 
 export function SeekBar({
   duration,
@@ -10,12 +15,14 @@ export function SeekBar({
   buffered,
   seekTo,
   startScrub,
+  seekFeedback = null,
 }: {
   duration: number;
   currentTime: number;
   buffered: number;
   seekTo: (seconds: number) => void;
   startScrub: () => void;
+  seekFeedback?: SeekFeedback | null;
 }) {
   const [hover, setHover] = useState<{ seconds: number; percent: number } | null>(null);
   useEffect(() => onHoverReset(() => setHover(null)), []);
@@ -49,9 +56,15 @@ export function SeekBar({
         />
       </div>
       <span
-        className="pointer-events-none absolute size-2.5 -translate-x-1/2 rounded-full bg-foreground opacity-0 shadow transition-opacity duration-150 ease-out group-focus-within/progress:opacity-100 group-hover/progress:opacity-100"
+        className={cn(
+          "pointer-events-none absolute size-2.5 -translate-x-1/2 rounded-full bg-foreground opacity-0 shadow transition-opacity duration-150 ease-out",
+          // The seek count takes the playhead's place while it shows.
+          !seekFeedback &&
+            "group-focus-within/progress:opacity-100 group-hover/progress:opacity-100",
+        )}
         style={{ left: `${clamp(progress, 0, 100)}%` }}
       />
+      <SeekCount feedback={seekFeedback} progress={progress} />
       <input
         type="range"
         min={0}
@@ -77,5 +90,47 @@ export function SeekBar({
         aria-valuetext={`${formatTime(currentTime)} of ${formatTime(duration)}`}
       />
     </div>
+  );
+}
+
+/**
+ * A key seek turns the playhead into a small pill with the seconds moved so far: +5, +10, −5.
+ * Near either end it stays inside the track rather than spilling past the bar's corners.
+ */
+function SeekCount({ feedback, progress }: { feedback: SeekFeedback | null; progress: number }) {
+  const reduceMotion = useReducedMotion();
+  const pill = useRef<HTMLSpanElement>(null);
+  const [half, setHalf] = useState(0);
+  const label = feedback
+    ? `${feedback.direction === "back" ? "\u2212" : "+"}${feedback.seconds}`
+    : null;
+  useLayoutEffect(() => {
+    if (label && pill.current) setHalf(pill.current.offsetWidth / 2);
+  }, [label]);
+
+  return (
+    <AnimatePresence initial={false}>
+      {feedback ? (
+        <m.span
+          ref={pill}
+          key={feedback.direction}
+          data-testid="video-seek-feedback"
+          aria-hidden="true"
+          initial={reduceMotion ? false : { opacity: 0, scale: 0.5 }}
+          animate={{
+            opacity: 1,
+            scale: 1,
+            transition: reduceMotion ? { duration: 0 } : { duration: 0.125, ease: EASE_OUT },
+          }}
+          exit={reduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.5, transition: EXIT }}
+          className="pointer-events-none absolute top-1/2 flex h-5 min-w-5 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-foreground px-1.5 text-[11px] leading-none font-semibold text-background tabular-nums shadow"
+          style={{
+            left: `clamp(${half}px, ${clamp(progress, 0, 100)}%, calc(100% - ${half}px))`,
+          }}
+        >
+          {label}
+        </m.span>
+      ) : null}
+    </AnimatePresence>
   );
 }

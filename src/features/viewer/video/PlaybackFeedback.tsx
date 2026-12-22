@@ -1,8 +1,7 @@
-import { ChevronsLeft, ChevronsRight, LoaderCircle, Pause, Play, RotateCcw } from "lucide-react";
+import { LoaderCircle, Pause, Play, RotateCcw } from "lucide-react";
 import { AnimatePresence, useReducedMotion } from "motion/react";
 import * as m from "motion/react-m";
 import { FLOATING_GLASS } from "@/lib/glass";
-import { EASE_OUT } from "@/lib/motion/motion";
 import { cn } from "@/lib/utils";
 import { ENTER, EXIT } from "@/features/viewer/video/constants";
 import { stopPlayerEvent } from "@/features/viewer/video/use-video-controls";
@@ -16,7 +15,7 @@ export function PlaybackFeedback({
   controls: boolean;
 }) {
   const reduceMotion = useReducedMotion();
-  const { playing, ended, waiting, seekFeedback, togglePlayback } = playback;
+  const { playing, ended, waiting, togglePlayback } = playback;
   const playLabel = ended ? "Replay" : playing ? "Pause" : "Play";
   const PlayIcon = ended ? RotateCcw : playing ? Pause : Play;
 
@@ -66,34 +65,6 @@ export function PlaybackFeedback({
           <LoaderCircle aria-hidden="true" className="size-10 animate-spin stroke-[1.5]" />
         </div>
       ) : null}
-      <AnimatePresence initial={false}>
-        {seekFeedback ? (
-          <m.div
-            key={seekFeedback.direction}
-            data-testid="video-seek-feedback"
-            aria-hidden="true"
-            initial={reduceMotion ? false : { opacity: 0, scale: 0.93 }}
-            animate={{
-              opacity: 1,
-              scale: 1,
-              transition: reduceMotion ? { duration: 0 } : { duration: 0.125, ease: EASE_OUT },
-            }}
-            exit={{ opacity: 0, transition: EXIT }}
-            className={cn(
-              FLOATING_GLASS,
-              "pointer-events-none absolute top-1/2 z-20 flex -translate-y-1/2 items-center gap-2 rounded-full px-5 py-3 text-foreground",
-              seekFeedback.direction === "back" ? "left-[12%]" : "right-[12%]",
-            )}
-          >
-            {seekFeedback.direction === "back" ? (
-              <ChevronsLeft className="size-7" />
-            ) : (
-              <ChevronsRight className="size-7" />
-            )}
-            <span className="text-xs font-medium tabular-nums">{seekFeedback.seconds}s</span>
-          </m.div>
-        ) : null}
-      </AnimatePresence>
     </>
   );
 }
