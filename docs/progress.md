@@ -279,7 +279,8 @@ query run the human scores); step 3 sets it.
 - [x] The palette's Search tab shows the same empty state when a typed search finds nothing.
 - [ ] Native Linux: check the empty state in the folder search and the palette, and the search
       row's alignment with the title bar.
-- [ ] Videos by name: the search catalog skips videos, so adding them needs a catalog change.
+- [ ] Videos by name: the search catalog skips videos, so adding them needs a catalog change (V2 in
+      `docs/proposals/video-search/video-search.md`, proposed 2026-12-23, not approved).
 - [ ] Folders without photos of their own anywhere below are not found by name.
 - [ ] Native Linux: check speed of name search on a large library and the grouping by eye.
 

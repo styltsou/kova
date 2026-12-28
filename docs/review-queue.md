@@ -43,7 +43,8 @@ Not built yet (decide whether to do them):
 - [ ] Settings: verify contents thoroughly, rebuild index, clear search index, disable search
       and remove its data, storage used, Locate folder….
 - [ ] Undoing a Trash re-prepares the photo (its vector is dropped when trashed).
-- [ ] Videos by name (the catalog skips videos).
+- [ ] Video search, by name and by meaning: decide on `docs/proposals/video-search/video-search.md`
+      (D1–D5). Its V2 covers videos by name, which the catalog skips today.
 - [ ] Folders that have no photos of their own anywhere below are not found by name.
 - [ ] Rename the remaining "photo search" in the UI (setup title, palette entry, search label)
       to AI Search, if wanted; only Settings says AI Search so far.

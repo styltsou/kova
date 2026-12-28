@@ -66,6 +66,10 @@ built (`t6-results.md`); its gate passed on 2026-12-20 (numbers settled; color n
 basic colors). T6b (keyboard rules) is built and waits for the human's check of T6 in the native Linux
 window.
 
+**Video search** (`docs/proposals/video-search/video-search.md`) is proposed. Only its V1, the quality
+and cost test in `spikes/video-search/`, was approved, on 2026-12-23. V1 is a gate: no index, search or
+UI work until the human has reviewed its results.
+
 M3 delivered: the edit algebra and crop geometry, edit mode (crop, rotate, flip, aspect presets,
 undo/redo), Save and Save as copy, quick rotate, safe replace-saving through the Trash, metadata
 preservation, and Rust-issued undo tokens. See `docs/decisions.md` for the deliberate deviations

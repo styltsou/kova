@@ -1,0 +1,24 @@
+# V1 quality and cost test for video search (docs/proposals/video-search/video-search.md).
+# Deliberately outside the Cargo workspace. Not shipped.
+[package]
+name = "video-search-v1"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[dependencies]
+anyhow = "1"
+gallery-core = { path = "../../crates/gallery-core", features = ["video"] }
+search-model = { path = "../../crates/search-model" }
+video-frames = { path = "../../crates/video-frames", features = ["native"] }
+image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "webp"] }
+ort = "=2.0.0-rc.15"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokenizers = { version = "0.23.2", default-features = false, features = ["onig"] }
+
+[profile.release]
+opt-level = 3
+debug = 0
