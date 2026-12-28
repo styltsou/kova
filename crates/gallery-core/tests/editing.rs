@@ -190,6 +190,7 @@ fn gifs_symlinks_folders_and_corrupt_files_are_refused_cleanly() {
     );
 }
 
+#[cfg(feature = "video")]
 #[test]
 fn videos_are_refused_by_save_and_rotate() {
     let fixture = Fixture::new();

@@ -9,7 +9,7 @@
 //!
 //! H.264 MP4 must decode. HEVC, VP9 WebM and MKV depend on what the Windows installation can
 //! play (Store extensions, Windows version), so "Unsupported" is accepted for them.
-#![cfg(windows)]
+#![cfg(all(windows, feature = "native"))]
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;

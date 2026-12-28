@@ -14,6 +14,7 @@ import { SettingsGroup, SettingsRow } from "@/components/shared/settings/setting
 import { AppIconSettings } from "@/features/app-icon/AppIconSettings";
 import { CloudSettings } from "@/features/cloud/CloudSettings";
 import { SearchSettings } from "@/features/search/settings/SearchSettings";
+import { mediaNoun, videoSupport } from "@/lib/features";
 import { useUIStore, type ViewerBackdrop } from "@/stores/ui-store";
 import type { ThemeMode } from "@/types/gallery";
 
@@ -126,7 +127,7 @@ function ViewerSettings() {
       <SettingsRow
         label="Show thumbnail rail"
         htmlFor="setting-thumbnail-rail"
-        description="Show thumbnails when the viewer has at least three photos or videos."
+        description={`Show thumbnails when the viewer has at least three ${mediaNoun("or")}.`}
       >
         <Switch
           id="setting-thumbnail-rail"
@@ -180,6 +181,7 @@ export function SettingsDialog() {
   const open = useUIStore((state) => state.settingsOpen);
   const setOpen = useUIStore((state) => state.setSettingsOpen);
   const [section, setSection] = useState<SettingsSection>("general");
+  const sections = SECTIONS.filter(({ value }) => value !== "videos" || videoSupport());
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -192,7 +194,7 @@ export function SettingsDialog() {
           orientation="vertical"
           value={section}
           onValueChange={(next) => {
-            const found = SECTIONS.find((entry) => entry.value === next);
+            const found = sections.find((entry) => entry.value === next);
             if (found) setSection(found.value);
           }}
           className="flex min-h-0 w-full"
@@ -204,7 +206,7 @@ export function SettingsDialog() {
               <DialogTitle className="text-[15px] leading-7">Settings</DialogTitle>
             </div>
             <Tabs.List aria-label="Settings sections" className="flex flex-col gap-0.5">
-              {SECTIONS.map(({ value, label, icon: Icon }) => (
+              {sections.map(({ value, label, icon: Icon }) => (
                 <Tabs.Trigger
                   key={value}
                   value={value}
@@ -216,7 +218,7 @@ export function SettingsDialog() {
               ))}
             </Tabs.List>
           </div>
-          {SECTIONS.map(({ value, label }) => (
+          {sections.map(({ value, label }) => (
             <Tabs.Content
               key={value}
               value={value}

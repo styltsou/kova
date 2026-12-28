@@ -1,6 +1,6 @@
 //! Decodes the committed synthetic clips with the platform backend. The clips come from
 //! `scripts/make-video-fixtures.sh`; nothing here touches a real video.
-#![cfg(target_os = "linux")]
+#![cfg(all(target_os = "linux", feature = "native"))]
 
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};

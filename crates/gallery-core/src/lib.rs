@@ -42,7 +42,7 @@ pub use memory::tune_allocator;
 pub use meta::{MetadataCache, load_metadata, load_metadata_with_progress, read_meta};
 pub use model::{
     FOLDER_PREVIEW_LIMIT, FileEntry, FolderEntry, FolderListing, FolderSummary, ImageMeta,
-    MediaKind, SortDirection, SortKey, SortOptions, SpecialDirs,
+    MediaKind, SortDirection, SortKey, SortOptions, SpecialDirs, VIDEO_ENABLED,
 };
 pub use relocate::{MoveReceipt, move_media};
 pub use save::{

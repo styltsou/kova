@@ -44,6 +44,17 @@ describe("Keyboard shortcuts dialog", () => {
     expect(dialog).not.toHaveClass("-translate-y-1/2");
   });
 
+  it("leaves the video shortcuts out of a build without videos", () => {
+    window.__KOVA_VIDEO__ = false;
+    useUIStore.getState().setShortcutsOpen(true);
+    render(<ShortcutsDialog />);
+
+    expect(screen.getByRole("heading", { name: "Editing" })).toBeInTheDocument();
+    expect(sectionOf("Photo viewer")).toHaveClass("opacity-50");
+    expect(screen.queryByRole("heading", { name: /video/i })).not.toBeInTheDocument();
+    expect(screen.queryByText("Play / pause")).not.toBeInTheDocument();
+  });
+
   it("closes on Escape", async () => {
     const user = userEvent.setup();
     useUIStore.getState().setShortcutsOpen(true);

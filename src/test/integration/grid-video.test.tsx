@@ -6,6 +6,7 @@ import { reveal, rotateImages } from "@/lib/bindings";
 
 import { useToastStore } from "@/features/trash/toast-store";
 
+import { viewGroup } from "@/features/palette/commands/view-group";
 import { useUIStore } from "@/stores/ui-store";
 import { data } from "@/test/app-data";
 import { findHeading, renderApp } from "@/test/app-harness";
@@ -65,6 +66,22 @@ describe("videos in the grid", () => {
       expect(useUIStore.getState().showThumbnailRail).toBe(true);
     },
   );
+
+  it("has no video settings or commands in a build without videos", async () => {
+    window.__KOVA_VIDEO__ = false;
+    const user = renderApp();
+    await findHeading("Pictures");
+
+    await user.keyboard("{Control>},{/Control}");
+    const dialog = await screen.findByRole("dialog", { name: "Settings" });
+    expect(within(dialog).getByRole("tab", { name: "Viewer" })).toBeInTheDocument();
+    expect(within(dialog).queryByRole("tab", { name: "Videos" })).not.toBeInTheDocument();
+
+    const ids = () => viewGroup(false).commands.map((command) => command.id);
+    expect(ids()).not.toContain("videos");
+    window.__KOVA_VIDEO__ = true;
+    expect(ids()).toContain("videos");
+  });
 
   it("shows a video tile and leaves it out when Show videos is off, in Folders", async () => {
     const user = renderApp();

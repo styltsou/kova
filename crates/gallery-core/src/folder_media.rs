@@ -128,6 +128,7 @@ fn has_media_with_limits(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::model::VIDEO_ENABLED;
 
     fn check(path: &Path, hidden: bool) -> Option<bool> {
         folder_has_media(path, hidden, &AtomicBool::new(false)).expect("presence")
@@ -139,10 +140,15 @@ mod tests {
         fs::create_dir_all(temp.path().join("a/b/c/last")).expect("tree");
         fs::write(temp.path().join("a/b/c/notes.txt"), b"notes").expect("notes");
         assert_eq!(check(temp.path(), false), Some(false));
-        for name in ["photo.jpg", "clip.mp4", "photo.png", "clip.webm"] {
+        for (name, is_media) in [
+            ("photo.jpg", true),
+            ("clip.mp4", VIDEO_ENABLED),
+            ("photo.png", true),
+            ("clip.webm", VIDEO_ENABLED),
+        ] {
             let media = temp.path().join("a/b/c/last").join(name);
             fs::write(&media, b"fixture").expect("media");
-            assert_eq!(check(temp.path(), false), Some(true), "{name}");
+            assert_eq!(check(temp.path(), false), Some(is_media), "{name}");
             fs::remove_file(media).expect("remove fixture");
         }
     }
@@ -156,7 +162,7 @@ mod tests {
             fs::create_dir(&last).expect("nested directory");
         }
         assert_eq!(check(temp.path(), false), Some(false));
-        fs::write(last.join("deep.mov"), b"fixture").expect("video");
+        fs::write(last.join("deep.jpg"), b"fixture").expect("photo");
         assert_eq!(check(temp.path(), false), Some(true));
     }
 

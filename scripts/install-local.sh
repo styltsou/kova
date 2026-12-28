@@ -6,6 +6,7 @@
 #
 # Re-run after changing the app to update the installed version.
 #   bun run install:local                  # build + install
+#   bun run install:local -- --video       # the same, with video support
 #   bun run install:local -- --skip-build  # reinstall the last build
 #   bun run uninstall:local                # remove everything this script installed
 set -euo pipefail
@@ -15,10 +16,20 @@ cd "$(dirname "$0")/.."
 
 PREFIX="${PREFIX:-$HOME/.local}"
 
-if [ "${1:-}" != "--skip-build" ]; then
+config=()
+skip_build=
+for argument in "$@"; do
+  case "$argument" in
+    --video) config=(--config src-tauri/tauri.video.conf.json) ;;
+    --skip-build) skip_build=1 ;;
+    *) echo "Unknown option: $argument" >&2; exit 2 ;;
+  esac
+done
+
+if [ -z "$skip_build" ]; then
   # --no-bundle: only the binary is needed; the frontend is embedded in it.
   # with-env.sh loads .env, so build-time settings such as the Dropbox app key are baked in.
-  bash scripts/with-env.sh bun run tauri build --no-bundle
+  bash scripts/with-env.sh bun run tauri build --no-bundle "${config[@]}"
 fi
 
 # The Cargo workspace puts build output in the repository-root target directory.

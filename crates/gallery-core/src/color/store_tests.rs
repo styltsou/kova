@@ -14,12 +14,8 @@ use super::store::{
     palette_from_thumbnail, photo_palette, store_if_unchanged,
 };
 use super::{PALETTE_BUCKET, PaletteColor};
-use std::sync::atomic::AtomicBool;
-
-use video_frames::{Frame, FrameBackend, FrameError, FrameRequest};
-
 use crate::meta::MetadataCache;
-use crate::thumbs::{StalePolicy, ThumbnailConfig, ThumbnailService};
+use crate::thumbs::{ThumbnailConfig, ThumbnailService};
 
 struct Fixture {
     temp: tempfile::TempDir,
@@ -187,60 +183,70 @@ fn only_photos_by_absolute_path_have_palettes() {
     assert!(!ensure_palette(&cache, &video).unwrap());
 }
 
-/// A video decoder that returns one red frame.
-struct RedFrames;
+#[cfg(feature = "video")]
+mod video {
+    use std::sync::atomic::AtomicBool;
 
-impl FrameBackend for RedFrames {
-    fn cached(&self, _path: &Path, _max_edge: u32) -> Option<Frame> {
-        None
+    use video_frames::{Frame, FrameBackend, FrameError, FrameRequest};
+
+    use super::*;
+    use crate::thumbs::StalePolicy;
+
+    /// A video decoder that returns one red frame.
+    struct RedFrames;
+
+    impl FrameBackend for RedFrames {
+        fn cached(&self, _path: &Path, _max_edge: u32) -> Option<Frame> {
+            None
+        }
+
+        fn decode(
+            &self,
+            _path: &Path,
+            _request: &FrameRequest,
+            _cancel: &AtomicBool,
+        ) -> Result<Frame, FrameError> {
+            let (width, height) = (960u32, 540u32);
+            Ok(Frame {
+                width,
+                height,
+                rgba: [220, 30, 30, 255].repeat((width * height) as usize),
+            })
+        }
     }
 
-    fn decode(
-        &self,
-        _path: &Path,
-        _request: &FrameRequest,
-        _cancel: &AtomicBool,
-    ) -> Result<Frame, FrameError> {
-        let (width, height) = (960u32, 540u32);
-        Ok(Frame {
-            width,
-            height,
-            rgba: [220, 30, 30, 255].repeat((width * height) as usize),
-        })
+    #[test]
+    fn a_video_gets_no_palette_even_with_its_large_thumbnail_cached() {
+        let fixture = Fixture::new();
+        let video = fixture.photo.with_file_name("clip.mp4");
+        fs::write(&video, b"a video the fake decoder reads").unwrap();
+        let service = ThumbnailService::with_backend(
+            ThumbnailConfig {
+                cache_dir: fixture.temp.path().join("thumbs"),
+                freedesktop_cache_dir: None,
+                workers: 1,
+                video_workers: 1,
+                memory_bytes: 8 * 1024 * 1024,
+            },
+            StalePolicy::default(),
+            Some(Arc::new(RedFrames)),
+            Duration::from_secs(5),
+        );
+        let cache = fixture.cache();
+        service.store_palettes_in(Arc::clone(&cache));
+
+        service.get(&video, PALETTE_BUCKET).unwrap();
+        // Once a photo shown after the video has its palette and a moment has passed, the filler has
+        // been through its notes.
+        service.get(&fixture.photo, 256).unwrap();
+        wait_for_palette(&cache, &fixture.photo);
+        std::thread::sleep(Duration::from_millis(150));
+        assert_eq!(cached(&cache, &video), None);
+
+        // Asking for one is refused, and stores nothing.
+        assert!(photo_palette(&video, &service, Some(&cache)).is_err());
+        assert_eq!(cached(&cache, &video), None);
     }
-}
-
-#[test]
-fn a_video_gets_no_palette_even_with_its_large_thumbnail_cached() {
-    let fixture = Fixture::new();
-    let video = fixture.photo.with_file_name("clip.mp4");
-    fs::write(&video, b"a video the fake decoder reads").unwrap();
-    let service = ThumbnailService::with_backend(
-        ThumbnailConfig {
-            cache_dir: fixture.temp.path().join("thumbs"),
-            freedesktop_cache_dir: None,
-            workers: 1,
-            video_workers: 1,
-            memory_bytes: 8 * 1024 * 1024,
-        },
-        StalePolicy::default(),
-        Some(Arc::new(RedFrames)),
-        Duration::from_secs(5),
-    );
-    let cache = fixture.cache();
-    service.store_palettes_in(Arc::clone(&cache));
-
-    service.get(&video, PALETTE_BUCKET).unwrap();
-    // Once a photo shown after the video has its palette and a moment has passed, the filler has
-    // been through its notes.
-    service.get(&fixture.photo, 256).unwrap();
-    wait_for_palette(&cache, &fixture.photo);
-    std::thread::sleep(Duration::from_millis(150));
-    assert_eq!(cached(&cache, &video), None);
-
-    // Asking for one is refused, and stores nothing.
-    assert!(photo_palette(&video, &service, Some(&cache)).is_err());
-    assert_eq!(cached(&cache, &video), None);
 }
 
 #[test]

@@ -53,6 +53,7 @@ pub fn run() {
             }
         }))
         .plugin(tauri_plugin_dialog::init())
+        .plugin(features_plugin())
         // A folder or photo dragged onto the window opens like a launch argument. Handled here
         // so dropped paths are validated in Rust and the page never sees unresolved ones.
         .on_window_event(|window, event| {
@@ -155,4 +156,15 @@ pub fn run() {
                 }
             }
         });
+}
+
+/// Tells the page, before its own scripts run, what this build supports. The Cargo feature is the
+/// only switch: `src/lib/features.ts` reads this instead of having a setting of its own.
+fn features_plugin<R: tauri::Runtime>() -> tauri::plugin::TauriPlugin<R> {
+    tauri::plugin::Builder::new("kova-features")
+        .js_init_script(format!(
+            "window.__KOVA_VIDEO__ = {};",
+            gallery_core::VIDEO_ENABLED
+        ))
+        .build()
 }

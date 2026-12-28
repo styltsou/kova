@@ -14,9 +14,15 @@ pub enum MediaKind {
     Mkv,
 }
 
+/// Whether this build supports videos: the `video` Cargo feature.
+pub const VIDEO_ENABLED: bool = cfg!(feature = "video");
+
 impl MediaKind {
+    /// The kind of a file Kova supports, or None. Every scan, command and protocol decides through
+    /// this what is media, so in a build without videos ([`VIDEO_ENABLED`]) video files are like
+    /// any other file Kova does not show.
     pub fn from_extension(extension: &str) -> Option<Self> {
-        match extension.to_ascii_lowercase().as_str() {
+        let kind = match extension.to_ascii_lowercase().as_str() {
             "jpg" | "jpeg" => Some(Self::Jpeg),
             "png" => Some(Self::Png),
             "webp" => Some(Self::WebP),
@@ -28,7 +34,8 @@ impl MediaKind {
             "webm" => Some(Self::WebM),
             "mkv" => Some(Self::Mkv),
             _ => None,
-        }
+        };
+        kind.filter(|kind| VIDEO_ENABLED || !kind.is_video())
     }
 
     pub fn mime_type(self) -> &'static str {
@@ -159,7 +166,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn video_extensions_map_in_every_case() {
+    fn video_extensions_map_in_every_case_only_in_a_build_with_videos() {
         for (extension, kind) in [
             ("mp4", MediaKind::Mp4),
             ("MP4", MediaKind::Mp4),
@@ -174,7 +181,7 @@ mod tests {
         ] {
             assert_eq!(
                 MediaKind::from_extension(extension),
-                Some(kind),
+                VIDEO_ENABLED.then_some(kind),
                 "{extension}"
             );
             assert!(kind.is_video());

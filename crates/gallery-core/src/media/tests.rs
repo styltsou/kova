@@ -1,7 +1,7 @@
 use super::*;
 
-use std::fs::{self, File};
-use std::path::{Path, PathBuf};
+use std::fs;
+use std::path::PathBuf;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
@@ -389,13 +389,15 @@ fn parse_range_treats_malformed_and_multi_range_as_the_whole_file() {
 }
 
 /// A file where every byte is its offset modulo 251, so any slice is easy to check.
-fn patterned_video(dir: &Path, name: &str, total: usize) -> PathBuf {
+#[cfg(feature = "video")]
+fn patterned_video(dir: &std::path::Path, name: &str, total: usize) -> PathBuf {
     let data: Vec<u8> = (0..total).map(|index| (index % 251) as u8).collect();
     let path = dir.join(name);
     fs::write(&path, data).expect("video fixture");
     path
 }
 
+#[cfg(feature = "video")]
 #[test]
 fn a_video_reader_reads_positioned_slices_and_reports_the_size() {
     let temp = tempfile::tempdir().expect("tempdir");
@@ -415,6 +417,7 @@ fn a_video_reader_reads_positioned_slices_and_reports_the_size() {
     assert_eq!(reader.read_at(1, 1).expect("again"), vec![1]);
 }
 
+#[cfg(feature = "video")]
 #[test]
 fn a_read_past_the_end_is_an_error() {
     let temp = tempfile::tempdir().expect("tempdir");
@@ -426,6 +429,7 @@ fn a_read_past_the_end_is_an_error() {
     assert_eq!(error.kind(), std::io::ErrorKind::UnexpectedEof);
 }
 
+#[cfg(feature = "video")]
 #[test]
 fn an_empty_video_opens_with_a_total_of_zero() {
     let temp = tempfile::tempdir().expect("tempdir");
@@ -438,6 +442,7 @@ fn an_empty_video_opens_with_a_total_of_zero() {
     assert_eq!(reader.mime(), "video/x-matroska");
 }
 
+#[cfg(feature = "video")]
 #[test]
 fn validate_video_canonicalizes_and_refuses_images_and_missing_files() {
     let temp = tempfile::tempdir().expect("tempdir");
@@ -460,7 +465,7 @@ fn validate_video_canonicalizes_and_refuses_images_and_missing_files() {
         ErrorCode::NotFound
     );
     assert_eq!(
-        open_video(Path::new("relative.mp4"))
+        open_video(std::path::Path::new("relative.mp4"))
             .expect_err("relative")
             .code(),
         ErrorCode::NotFound
@@ -484,11 +489,12 @@ fn whole_reads_refuse_videos() {
     );
 }
 
+#[cfg(feature = "video")]
 #[test]
 fn videos_do_not_apply_the_image_size_cap_and_images_are_unchanged() {
     let temp = tempfile::tempdir().expect("tempdir");
     let path = temp.path().join("big.mp4");
-    let file = File::create(&path).expect("create");
+    let file = fs::File::create(&path).expect("create");
     file.set_len(MAX_MEDIA_BYTES + 1).expect("sparse");
     let service = MediaService::new();
 

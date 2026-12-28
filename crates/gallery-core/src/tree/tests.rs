@@ -45,6 +45,7 @@ fn sorted_names(
     relative_names(listing)
 }
 
+#[cfg(feature = "video")]
 #[test]
 fn lists_videos_in_the_tree() {
     let temp = tempfile::tempdir().expect("tempdir");

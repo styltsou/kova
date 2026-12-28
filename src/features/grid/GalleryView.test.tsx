@@ -1090,6 +1090,14 @@ describe("empty and error states", () => {
     expect(getByRole("button", { name: "Open another folder" })).toBeInTheDocument();
   });
 
+  it("mentions only photos in a build without videos", () => {
+    window.__KOVA_VIDEO__ = false;
+    const { getByRole, queryByText } = renderState({});
+
+    expect(getByRole("heading", { name: "No photos here" })).toBeInTheDocument();
+    expect(queryByText(/video/i)).not.toBeInTheDocument();
+  });
+
   it("says no photos or videos rather than calling a folder empty", () => {
     const { getByRole } = renderState({});
 

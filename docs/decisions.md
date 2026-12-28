@@ -1448,3 +1448,33 @@ for). Hiding the row but still computing the palette (work with no reader).
 
 **Consequences:** Color search stays photos only. If videos are ever to be found by color, that needs
 its own design rather than the thumbnail frame's palette.
+
+## 2026-12-28 — Video support is a build option, off by default
+
+**Decision:** The Cargo feature `video` decides whether Kova supports videos, and it is off unless
+asked for. `src-tauri/tauri.video.conf.json` turns it on together with the GStreamer package
+requirements. Nothing was removed.
+
+- `MediaKind::from_extension` returns None for video files without it, so every scan, count, preview,
+  command and protocol treats them like any other unsupported file.
+- `video-frames` builds its GStreamer, Media Foundation and AVFoundation backends only with its
+  `native` feature, which `video` turns on. The shared types and the rest of the video code always
+  compile, so they cannot rot unnoticed.
+- Rust tells the page through an initialization script (`window.__KOVA_VIDEO__`, read by
+  `src/lib/features.ts`). The interface has no switch of its own that could disagree.
+- The video-only WebKit settings moved to `webkit_env/video.rs`. `WEBKIT_SKIA_GPU_PAINTING_THREADS=0`
+  stays in every build: it prevents a freeze while stepping through large photos.
+
+**Context:** The human reported lag and complete freezes, mostly in folders with many videos, and
+wants to use and ship Kova without videos for now. The cause of the freezes is not known; they
+suspect video loading and hover to play.
+
+**Alternatives considered:** Settings → Show videos off by default (it only filters the grid: folder
+cards still count and preview videos, and GStreamer is still required). A hidden runtime setting (the
+same packaging cost). A branch without the video code (would drift).
+
+**Consequences:** Without videos, a folder that holds only videos counts as empty, and is hidden
+unless empty folders are shown. Moving a folder to the Trash or flattening it still takes the videos
+in it along, as with any other file Kova does not show. The AppImage plugin question and `mfplat.dll`
+on Windows N only matter for a build with videos. The required checks run with and without the
+feature.

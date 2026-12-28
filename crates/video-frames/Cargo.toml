@@ -6,13 +6,30 @@ edition.workspace = true
 license.workspace = true
 authors.workspace = true
 
+[features]
+# The OS video frameworks. Without it the crate is only its shared types and `platform_backend`
+# returns `None`: nothing links to GStreamer, Media Foundation or AVFoundation.
+native = [
+    "dep:gstreamer",
+    "dep:gstreamer-app",
+    "dep:gstreamer-video",
+    "dep:windows",
+    "dep:block2",
+    "dep:objc2",
+    "dep:objc2-av-foundation",
+    "dep:objc2-core-foundation",
+    "dep:objc2-core-graphics",
+    "dep:objc2-core-media",
+    "dep:objc2-foundation",
+]
+
 [target.'cfg(target_os = "linux")'.dependencies]
-gstreamer = "0.25"
-gstreamer-app = "0.25"
-gstreamer-video = "0.25"
+gstreamer = { version = "0.25", optional = true }
+gstreamer-app = { version = "0.25", optional = true }
+gstreamer-video = { version = "0.25", optional = true }
 
 [target.'cfg(windows)'.dependencies]
-windows = { version = "0.62", features = [
+windows = { version = "0.62", optional = true, features = [
     "Win32_Foundation",
     "Win32_Graphics_Direct3D",
     "Win32_Graphics_Direct3D11",
@@ -26,9 +43,9 @@ windows = { version = "0.62", features = [
 ] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
-block2 = { version = "0.6", default-features = false, features = ["std"] }
-objc2 = { version = "0.6", default-features = false, features = ["std"] }
-objc2-av-foundation = { version = "0.3", default-features = false, features = [
+block2 = { version = "0.6", optional = true, default-features = false, features = ["std"] }
+objc2 = { version = "0.6", optional = true, default-features = false, features = ["std"] }
+objc2-av-foundation = { version = "0.3", optional = true, default-features = false, features = [
     "std",
     "AVAsset",
     "AVAssetImageGenerator",
@@ -39,12 +56,12 @@ objc2-av-foundation = { version = "0.3", default-features = false, features = [
     "objc2-core-graphics",
     "objc2-core-media",
 ] }
-objc2-core-foundation = { version = "0.3", default-features = false, features = [
+objc2-core-foundation = { version = "0.3", optional = true, default-features = false, features = [
     "std",
     "CFCGTypes",
     "objc2",
 ] }
-objc2-core-graphics = { version = "0.3", default-features = false, features = [
+objc2-core-graphics = { version = "0.3", optional = true, default-features = false, features = [
     "std",
     "CGBitmapContext",
     "CGColorSpace",
@@ -52,8 +69,8 @@ objc2-core-graphics = { version = "0.3", default-features = false, features = [
     "CGImage",
     "objc2",
 ] }
-objc2-core-media = { version = "0.3", default-features = false, features = ["std", "CMTime", "objc2"] }
-objc2-foundation = { version = "0.3", default-features = false, features = [
+objc2-core-media = { version = "0.3", optional = true, default-features = false, features = ["std", "CMTime", "objc2"] }
+objc2-foundation = { version = "0.3", optional = true, default-features = false, features = [
     "std",
     "NSArray",
     "NSDictionary",

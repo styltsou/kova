@@ -234,6 +234,7 @@ fn a_palette_is_carried_over_only_for_the_same_size_and_date() {
     assert_eq!(cache.palette(to, 100, 5_000).expect("get"), None);
 }
 
+#[cfg(feature = "video")]
 fn write_video(path: &Path) {
     use crate::video::testgen::Mp4Spec;
     fs::write(
@@ -248,6 +249,7 @@ fn write_video(path: &Path) {
     .expect("video fixture");
 }
 
+#[cfg(feature = "video")]
 #[test]
 fn read_meta_fills_video_fields() {
     let temp = tempfile::tempdir().expect("tempdir");
@@ -266,6 +268,7 @@ fn read_meta_fills_video_fields() {
     assert!(read_meta(&broken).is_err());
 }
 
+#[cfg(feature = "video")]
 #[test]
 fn video_meta_round_trips_through_the_cache() {
     let temp = tempfile::tempdir().expect("tempdir");

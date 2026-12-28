@@ -4,7 +4,7 @@ Everything still waiting on a human look, a measurement or a decision. The conte
 item is in `docs/progress.md` (and the proposal it links); this file is the complete checklist so
 nothing gets lost. Check items off here as they are done.
 
-Last updated: 2026-12-21.
+Last updated: 2026-12-28.
 
 ## Local search (AI Search)
 
@@ -58,6 +58,10 @@ Not built yet (decide whether to do them):
 
 ## Viewer and video
 
+The video items need a build with videos (`bun run install:local -- --video`).
+
+- [ ] The default build has no videos: open the folders that lagged or froze and see whether they
+      still do.
 - [ ] Compact dock over bright/dark video and in fullscreen.
 - [ ] In the installed app: video thumbnails, playback, seeking, the player bar and hover to
       play in a normal session.

@@ -23,7 +23,9 @@ being built task by task. M4 polish still needs explicit approval.
 
 **Video support** (`docs/proposals/video.md`, plan in `docs/proposals/video-plan.md`) was approved
 on 2026-12-03 for Linux, Windows and macOS. Build it task by task, and stop at the playback gate
-after wave 2 until the human has checked playback on Linux.
+after wave 2 until the human has checked playback on Linux. Since 2026-12-28 it is behind the Cargo
+feature `video`, **off by default** (README, "Video support"): folders with many videos can still lag
+or freeze. Keep both builds passing; do not turn it on by default without approval.
 
 **Local photo search** (`docs/proposals/local-retrieval/`) was approved on 2026-12-07. Build it task
 by task, starting with T1 (inference feasibility). T1 is a gate: no catalog, indexing or UI work
@@ -121,6 +123,9 @@ bun run build
 cargo fmt --check --manifest-path Cargo.toml
 cargo clippy --manifest-path Cargo.toml --all-targets --workspace -- -D warnings
 cargo test --manifest-path Cargo.toml --workspace
+# Again with videos, which are off by default:
+cargo clippy --manifest-path Cargo.toml --all-targets --workspace --features video -- -D warnings
+cargo test --manifest-path Cargo.toml --workspace --features video
 ```
 
 `bun run tauri:dev` and `bun run tauri:build` exercise the native shell. A desktop session or

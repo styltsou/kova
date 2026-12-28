@@ -14,6 +14,11 @@ edition = "2024"
 name = "kova_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
+[features]
+# Video support, off by default. Build with it through `src-tauri/tauri.video.conf.json`, which
+# also adds the packages it needs (`bun run tauri:build:video`). See README.md.
+video = ["gallery-core/video", "dep:video-frames", "dep:libc"]
+
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 # Linux: compiles native/udmabuf_off.c. Already in Cargo.lock.
@@ -46,10 +51,10 @@ tokio = { version = "1.54", features = ["net", "rt", "sync", "time"] }
 [target.'cfg(target_os = "linux")'.dependencies]
 # Tauri already uses GTK 3; access its native touchpad events before WebKit handles them.
 gtk = "0.19"
-# The system GStreamer version and its H.264 decoder decide a workaround in webkit_env.rs.
-video-frames = { path = "../crates/video-frames" }
-# fork and waitpid: webkit_env.rs asks about the decoder from a copy of the process.
-libc = "0.2"
+# The system GStreamer version and its H.264 decoder decide a workaround in webkit_env/video.rs.
+video-frames = { path = "../crates/video-frames", optional = true }
+# fork and waitpid: webkit_env/video.rs asks about the decoder from a copy of the process.
+libc = { version = "0.2", optional = true }
 
 [dev-dependencies]
 tempfile = "3"

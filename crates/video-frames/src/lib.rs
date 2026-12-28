@@ -2,21 +2,22 @@
 //!
 //! One interface ([`FrameBackend`]) and one backend per OS: GStreamer on Linux (`gst.rs`),
 //! Media Foundation on Windows (`mf.rs`) and AVFoundation on macOS (`avf.rs`). On any other OS
-//! [`platform_backend`] returns `None`. This crate depends on nothing in Kova and never on Tauri.
+//! [`platform_backend`] returns `None`, and so it does without the `native` feature, which leaves
+//! every backend out of the build. This crate depends on nothing in Kova and never on Tauri.
 
 use std::fmt;
 use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
-#[cfg(target_os = "macos")]
+#[cfg(all(target_os = "macos", feature = "native"))]
 mod avf;
-#[cfg(target_os = "linux")]
+#[cfg(all(target_os = "linux", feature = "native"))]
 mod gst;
-#[cfg(windows)]
+#[cfg(all(windows, feature = "native"))]
 mod mf;
 /// Pixel-buffer helpers for the Windows backend; also built for tests so they run anywhere.
-#[cfg(any(windows, test))]
+#[cfg(any(all(windows, feature = "native"), test))]
 mod pixels;
 
 /// One decoded frame.
@@ -74,7 +75,7 @@ pub trait FrameBackend: Send + Sync {
 
 /// The version of the system GStreamer (major, minor, micro). Needs no initialization, so it can
 /// be asked before anything else runs.
-#[cfg(target_os = "linux")]
+#[cfg(all(target_os = "linux", feature = "native"))]
 pub fn gstreamer_version() -> (u32, u32, u32) {
     let (major, minor, micro, _) = gstreamer::version();
     (major, minor, micro)
@@ -84,27 +85,30 @@ pub fn gstreamer_version() -> (u32, u32, u32) {
 /// will use for most videos. None when GStreamer cannot start or has no H.264 decoder. Starts
 /// GStreamer in the calling process (about 10 ms with a current registry; much longer the first
 /// time after plugins change, while the registry is rebuilt).
-#[cfg(target_os = "linux")]
+#[cfg(all(target_os = "linux", feature = "native"))]
 pub fn h264_decoder_is_hardware() -> Option<bool> {
     gst::h264_decoder_is_hardware()
 }
 
 /// The backend for this OS, or None when the framework is missing or fails to start (for
-/// example GStreamer not installed). Cheap to call more than once; initializes once.
+/// example GStreamer not installed), or left out of the build (no `native` feature). Cheap to call more than once; initializes once.
 pub fn platform_backend() -> Option<Arc<dyn FrameBackend>> {
-    #[cfg(target_os = "linux")]
+    #[cfg(all(target_os = "linux", feature = "native"))]
     {
         gst::backend()
     }
-    #[cfg(windows)]
+    #[cfg(all(windows, feature = "native"))]
     {
         mf::backend()
     }
-    #[cfg(target_os = "macos")]
+    #[cfg(all(target_os = "macos", feature = "native"))]
     {
         avf::backend()
     }
-    #[cfg(not(any(target_os = "linux", windows, target_os = "macos")))]
+    #[cfg(not(all(
+        any(target_os = "linux", windows, target_os = "macos"),
+        feature = "native"
+    )))]
     {
         None
     }

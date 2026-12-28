@@ -13,7 +13,7 @@ mod service;
 
 #[cfg(test)]
 mod tests;
-#[cfg(test)]
+#[cfg(all(test, feature = "video"))]
 mod video_tests;
 
 pub use config::{THUMB_BUCKETS, Thumbnail, ThumbnailConfig};

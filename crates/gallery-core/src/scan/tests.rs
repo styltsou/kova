@@ -3,7 +3,7 @@ use super::*;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use crate::model::{FolderSummary, MediaKind, SortDirection, SortKey, SortOptions};
+use crate::model::{FolderSummary, MediaKind, SortDirection, SortKey, SortOptions, VIDEO_ENABLED};
 use crate::scan::previews::{PREVIEW_SEARCH_DIRS, PreviewPicks};
 
 fn write_file(dir: &Path, name: &str, bytes: &[u8]) {
@@ -23,13 +23,18 @@ fn folders_list_media_and_count_photos_and_videos_apart() {
     write_file(root, "g.avi", b"");
 
     let summary = summarize_folder(root).expect("summary");
-    assert_eq!((summary.photos, summary.videos), (1, 5));
+    // Without video support a clip is a file like any other: not listed and not counted.
+    let videos = if VIDEO_ENABLED { 5 } else { 0 };
+    assert_eq!((summary.photos, summary.videos), (1, videos));
 
     let listing = scan_folder(root, SortOptions::default()).expect("scan");
     let mut kinds: Vec<_> = listing.images.iter().map(|file| file.kind).collect();
     kinds.sort_by_key(|kind| *kind as u8);
-    assert_eq!(listing.images.len(), 6);
-    assert_eq!(kinds.iter().filter(|kind| kind.is_video()).count(), 5);
+    assert_eq!(listing.images.len(), 1 + videos as usize);
+    assert_eq!(
+        kinds.iter().filter(|kind| kind.is_video()).count(),
+        videos as usize
+    );
 }
 
 #[test]
@@ -83,7 +88,10 @@ fn previews_are_the_newest_added_photos_first() {
 
     let summary = summarize_folder(root).expect("summary");
 
-    assert_eq!((summary.photos, summary.videos), (5, 1));
+    assert_eq!(
+        (summary.photos, summary.videos),
+        (5, u32::from(VIDEO_ENABLED))
+    );
     assert_eq!(
         preview_names(&summary),
         ["img20.jpg", "img3.webp", "IMG1.png"]
@@ -117,6 +125,7 @@ fn previews_added_at_the_same_moment_go_by_name() {
     assert_eq!(names, ["IMG1.png", "img2.jpg", "img3.webp"]);
 }
 
+#[cfg(feature = "video")]
 #[test]
 fn previews_use_videos_only_when_a_folder_has_no_photos() {
     let temp = tempfile::tempdir().expect("tempdir");
@@ -215,6 +224,7 @@ fn showing_hidden_keeps_nomedia_subtrees_hidden() {
     assert_eq!(preview_names(&summary), ["found.jpg"]);
 }
 
+#[cfg(feature = "video")]
 #[test]
 fn a_folder_with_its_own_media_never_looks_into_subfolders() {
     let temp = tempfile::tempdir().expect("tempdir");
@@ -294,6 +304,7 @@ fn nested_previews_skip_what_all_photos_skips() {
     assert_eq!(preview_names(&summary), ["keep.jpg"]);
 }
 
+#[cfg(feature = "video")]
 #[test]
 fn nested_previews_use_videos_only_when_no_photos_turn_up() {
     let temp = tempfile::tempdir().expect("tempdir");

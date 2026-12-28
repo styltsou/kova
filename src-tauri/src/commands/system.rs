@@ -72,5 +72,8 @@ pub fn launch_target(state: State<'_, AppState>) -> Option<LaunchTargetDto> {
 /// request fails. Video bytes flow over that loopback connection, never through IPC.
 #[tauri::command]
 pub async fn video_base_url(state: State<'_, AppState>) -> ApiResult<String> {
+    if !gallery_core::VIDEO_ENABLED {
+        return Err(internal("this build has no video support"));
+    }
     state.video.base_url().await
 }

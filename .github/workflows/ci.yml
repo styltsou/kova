@@ -57,5 +57,9 @@ jobs:
         run: cargo fmt --check --manifest-path Cargo.toml
       - name: Clippy
         run: cargo clippy --manifest-path Cargo.toml --all-targets --workspace -- -D warnings
+      - name: Clippy, with video
+        run: cargo clippy --manifest-path Cargo.toml --all-targets --workspace --features video -- -D warnings
       - name: Test
         run: cargo test --manifest-path Cargo.toml --workspace
+      - name: Test, with video
+        run: cargo test --manifest-path Cargo.toml --workspace --features video

@@ -24,6 +24,7 @@ import { useGalleryScroll } from "@/features/grid/viewport/use-gallery-scroll";
 import { useVisibleItems } from "@/features/grid/viewport/use-visible-items";
 import type { GalleryRenderProps } from "@/features/grid/viewport/types";
 import type { MetadataMap } from "@/hooks/use-metadata";
+import { mediaNoun } from "@/lib/features";
 import { parentFolder } from "@/lib/format";
 import { useUIStore } from "@/stores/ui-store";
 import type { ApiError } from "@/types/gallery";
@@ -255,13 +256,13 @@ export function GalleryView({
           </span>
           <h2 className="text-sm font-medium">
             {allPhotos
-              ? "No photos or videos in this folder or its subfolders"
-              : "No photos or videos here"}
+              ? `No ${mediaNoun("or")} in this folder or its subfolders`
+              : `No ${mediaNoun("or")} here`}
           </h2>
           <p className="mt-1 max-w-xs text-xs leading-5 text-muted-foreground">
             {allPhotos
-              ? "Add photos or videos, or open a different folder."
-              : "Kova shows photos and videos directly inside the selected folder. Add some or open a different folder."}
+              ? `Add ${mediaNoun("or")}, or open a different folder.`
+              : `Kova shows ${mediaNoun("and")} directly inside the selected folder. Add some or open a different folder.`}
           </p>
           <button
             type="button"

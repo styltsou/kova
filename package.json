@@ -9,7 +9,9 @@
     "preview": "vite preview",
     "tauri": "tauri",
     "tauri:dev": "bash scripts/with-env.sh tauri dev",
+    "tauri:dev:video": "bash scripts/with-env.sh tauri dev --config src-tauri/tauri.video.conf.json",
     "tauri:build": "bash scripts/with-env.sh tauri build",
+    "tauri:build:video": "bash scripts/with-env.sh tauri build --config src-tauri/tauri.video.conf.json",
     "typecheck": "tsc --noEmit --pretty && tsc --noEmit -p tsconfig.node.json --pretty",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
@@ -21,7 +23,7 @@
     "install:local": "bash scripts/install-local.sh",
     "uninstall:local": "bash scripts/uninstall-local.sh",
     "icons:export": "bash scripts/export-icons.sh",
-    "check": "bun run typecheck && bun run lint && bun run test && bun run build && cargo fmt --check && cargo clippy --all-targets --workspace -- -D warnings && cargo test --workspace",
+    "check": "bun run typecheck && bun run lint && bun run test && bun run build && cargo fmt --check && cargo clippy --all-targets --workspace -- -D warnings && cargo clippy --all-targets --workspace --features video -- -D warnings && cargo test --workspace && cargo test --workspace --features video",
     "clean": "cargo clean && rm -rf dist node_modules/.vite"
   },
   "dependencies": {

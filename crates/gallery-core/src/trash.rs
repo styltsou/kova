@@ -195,6 +195,7 @@ mod tests {
         assert_eq!(fs::read(&path).expect("restored"), b"original-bytes");
     }
 
+    #[cfg(feature = "video")]
     #[test]
     fn a_video_trashes_and_restores() {
         let fixture = Fixture::new();

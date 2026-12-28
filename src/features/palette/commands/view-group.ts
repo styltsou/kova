@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import type { Command, CommandGroup } from "@/features/palette/commands/types";
 import { useSearchStore } from "@/features/search/search-store";
+import { videoSupport } from "@/lib/features";
 import { useUIStore } from "@/stores/ui-store";
 
 export function viewGroup(inViewer: boolean): CommandGroup {
@@ -65,14 +66,16 @@ export function viewGroup(inViewer: boolean): CommandGroup {
         searchOnly: true,
         run: () => useUIStore.getState().stepGridZoom(-1),
       },
-      {
+    );
+    if (videoSupport()) {
+      commands.push({
         id: "videos",
         label: ui.showVideos ? "Hide videos" : "Show videos",
         icon: Video,
         searchOnly: true,
         run: () => useUIStore.getState().setShowVideos(!ui.showVideos),
-      },
-    );
+      });
+    }
   }
   commands.push(
     {

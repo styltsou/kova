@@ -96,6 +96,7 @@ where
 mod tests {
     use super::*;
     use crate::ErrorCode;
+    use crate::model::VIDEO_ENABLED;
     use std::fs;
 
     fn fixture() -> (tempfile::TempDir, PathBuf) {
@@ -116,6 +117,21 @@ mod tests {
 
         assert_eq!(target.folder, root.join("Trips 2024"));
         assert_eq!(target.file, Some(photo));
+    }
+
+    #[test]
+    fn a_video_opens_only_in_a_build_with_videos() {
+        let (_temp, root) = fixture();
+        let clip = root.join("clip.mp4");
+        fs::write(&clip, b"mp4").expect("clip");
+
+        let target = resolve_launch_target(clip.to_str().expect("utf8"), None);
+
+        match target {
+            Ok(target) if VIDEO_ENABLED => assert_eq!(target.file, Some(clip)),
+            Err(error) if !VIDEO_ENABLED => assert_eq!(error.code(), ErrorCode::UnsupportedFormat),
+            other => panic!("unexpected: {other:?}"),
+        }
     }
 
     #[test]

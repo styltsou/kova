@@ -22,7 +22,7 @@ mod body;
 mod request;
 mod server;
 
-#[cfg(test)]
+#[cfg(all(test, feature = "video"))]
 mod tests;
 
 pub use server::VideoServer;

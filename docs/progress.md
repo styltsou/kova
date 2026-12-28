@@ -4,7 +4,7 @@
 > Update it after every meaningful task. Do not mark a task complete unless its checks actually
 > ran and passed.
 
-Last updated: 2026-12-23
+Last updated: 2026-12-28
 
 ## Current milestone
 
@@ -591,6 +591,16 @@ Cloud accounts (see `docs/proposals/cloud/t1-results.md`):
   in Kova, stay stale until F5, and changes made during the first search are not re-checked. The
   limit is checked only when watching starts.
 
+## Video support off by default (2026-12-28, requested by the human)
+
+One Cargo feature, `video`; see `docs/decisions.md` and "Video support" in the README.
+
+- [x] Rust, native shell, packaging, interface, scripts, CI and tests, with and without the feature.
+- [ ] The human checks the default build in the native window: no videos, no video settings, and
+      whether the lag and freezes are gone in the folders that had them.
+- [ ] Find the cause of the freezes (a build with videos): the page or the native process, and
+      whether it needs hover to play. Reported as complete freezes, not only lag.
+
 ## Video (2026-12-03, approved by the human)
 
 Spec `docs/proposals/video.md`, tasks `docs/proposals/video-plan.md`. Linux, Windows and macOS.
@@ -1162,8 +1172,9 @@ meet their targets on mains power in the headless app, not on battery (`docs/per
 the end of `docs/proposals/all-photos-plan.md`, and "Not yet verified in the real app" under M3).
 What that finds feeds the M4 polish list, which needs approval before work starts.
 
-Open before a release: AppImage GStreamer plugins, `mfplat.dll` on Windows N editions, Windows and
-macOS runs and CI runners, and All photos release-build measurements (its T11).
+Open before a release: Windows and
+macOS runs and CI runners, and All photos release-build measurements (its T11). Only for a release with
+videos: AppImage GStreamer plugins and `mfplat.dll` on Windows N editions.
 
 Local photo retrieval (`docs/proposals/local-retrieval/`) is a draft, not approved.
 

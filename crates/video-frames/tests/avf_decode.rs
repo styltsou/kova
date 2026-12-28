@@ -6,7 +6,7 @@
 //! ```text
 //! cargo test -p video-frames -- --nocapture --test-threads=1
 //! ```
-#![cfg(target_os = "macos")]
+#![cfg(all(target_os = "macos", feature = "native"))]
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};

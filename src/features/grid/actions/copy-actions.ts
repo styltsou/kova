@@ -3,6 +3,7 @@ import { refreshListings } from "@/features/trash/actions/shared";
 import { undoLastAction } from "@/features/trash/actions/undo";
 import { useToastStore } from "@/features/trash/toast-store";
 import { useUndoStore } from "@/features/trash/undo-store";
+import { mediaNoun } from "@/lib/features";
 import { copyFiles, errorMessage, pasteFiles } from "@/lib/bindings";
 import { basename, formatCount, parentFolder, toastName } from "@/lib/format";
 import { useUIStore } from "@/stores/ui-store";
@@ -52,7 +53,7 @@ async function finish(verb: Verb, outcome: CopyOutcome, asked: number): Promise<
     toasts.show({
       kind: "info",
       message:
-        skipped > 0 ? "Nothing to paste: no photos or videos were copied" : "Nothing to paste",
+        skipped > 0 ? `Nothing to paste: no ${mediaNoun("or")} were copied` : "Nothing to paste",
     });
     return;
   }

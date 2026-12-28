@@ -6,6 +6,11 @@ edition.workspace = true
 license.workspace = true
 authors.workspace = true
 
+[features]
+# Video support. Off, video files are not media to Kova (`MediaKind::from_extension`) and no OS
+# video framework is linked. See "Video support" in README.md.
+video = ["video-frames/native"]
+
 [dependencies]
 base64 = "0.23.1"
 # retrieval: content hashes for the search catalog (approved 2026-12-07, T2).

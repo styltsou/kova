@@ -62,6 +62,8 @@ Object.defineProperty(Element.prototype, "scrollIntoView", {
 });
 
 beforeEach(async () => {
+  // Most tests cover a build with videos; the ones for a build without them turn this off.
+  window.__KOVA_VIDEO__ = true;
   // Component tests represent an active app window; jsdom has no window manager.
   vi.spyOn(document, "hasFocus").mockReturnValue(true);
   // Imported here, not at the top: these import the bindings, which a test file may mock, and

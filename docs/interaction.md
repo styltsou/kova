@@ -70,6 +70,9 @@ the user asks, and once something is checked a click means "select".
   blurs the covered portion, like photo previews. Both sizes use a Film SVG drawn on their
   actual display pixel grid (16 or 32 units), with unsmoothed straight rails and full muted
   foreground contrast, rather than enlarging the 24-unit Lucide glyph (2026-12-11).
+- Everything about videos in this document applies to a build with video support, which is off by
+  default (2026-12-28, README "Video support"). Without it video files are not shown or counted,
+  and Settings → Videos, the "Hide videos" command and the video shortcuts do not exist.
 - **Show videos** (Settings) off leaves videos out of the grid in both views.
 - Selection, focus, Delete and Ctrl+Z treat videos like photos.
 

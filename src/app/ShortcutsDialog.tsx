@@ -4,6 +4,7 @@ import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Shortcut } from "@/components/ui/kbd";
 import { TextInput } from "@/components/shared/text-input";
 import { useEditStore } from "@/features/edit/edit-store";
+import { videoSupport } from "@/lib/features";
 import { cn } from "@/lib/utils";
 import { useUIStore } from "@/stores/ui-store";
 
@@ -15,6 +16,8 @@ interface ShortcutRow {
 
 interface ShortcutGroup {
   heading: string;
+  /** The heading in a build without videos; null leaves the group out. */
+  photoOnlyHeading?: string | null;
   rows: ShortcutRow[];
 }
 
@@ -69,6 +72,7 @@ const SHORTCUT_GROUPS: readonly ShortcutGroup[] = [
   },
   {
     heading: "Photo & video viewer",
+    photoOnlyHeading: "Photo viewer",
     rows: [
       { label: "Previous / next photo", keys: "← or →" },
       { label: "Previous / next file", keys: "PgUp or PgDn" },
@@ -81,6 +85,7 @@ const SHORTCUT_GROUPS: readonly ShortcutGroup[] = [
   },
   {
     heading: "Video controls",
+    photoOnlyHeading: null,
     rows: [
       { label: "Play / pause", keys: "Space or K" },
       { label: "Back 5 seconds", keys: "← or J" },
@@ -139,6 +144,13 @@ function useWideColumns(): boolean {
     return () => media.removeEventListener("change", update);
   }, []);
   return wide;
+}
+
+/** The group's heading in this build, or null when the build has no use for the group. */
+function buildHeading(group: ShortcutGroup): string | null {
+  return videoSupport() || group.photoOnlyHeading === undefined
+    ? group.heading
+    : group.photoOnlyHeading;
 }
 
 /** "Ctrl K", "ctrl+k" and "ctrlk" are the same search: drop separators, spell arrows out. */
@@ -209,10 +221,16 @@ export function ShortcutsDialog() {
     .map((indices) =>
       indices
         .map((index) => SHORTCUT_GROUPS[index])
-        .map((group) => ({
-          heading: group.heading,
-          rows: group.rows.filter((row) => rowMatches(group, row, query)),
-        }))
+        .flatMap((group) => {
+          const heading = buildHeading(group);
+          if (heading === null) return [];
+          const shown = { ...group, heading };
+          return {
+            heading,
+            dimmed: dimmedGroups.has(group.heading),
+            rows: group.rows.filter((row) => rowMatches(shown, row, query)),
+          };
+        })
         .filter((group) => group.rows.length > 0),
     )
     .filter((groups) => groups.length > 0);
@@ -276,10 +294,7 @@ export function ShortcutsDialog() {
               {columns.map((groups) => (
                 <div key={groups[0].heading} className="space-y-6">
                   {groups.map((group) => (
-                    <section
-                      key={group.heading}
-                      className={cn(dimmedGroups.has(group.heading) && "opacity-50")}
-                    >
+                    <section key={group.heading} className={cn(group.dimmed && "opacity-50")}>
                       <h3 className="text-[11px] font-medium tracking-wide text-muted-foreground">
                         {group.heading}
                       </h3>

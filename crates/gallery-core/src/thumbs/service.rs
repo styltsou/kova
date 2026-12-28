@@ -15,6 +15,7 @@ use video_frames::{FrameBackend, platform_backend};
 
 use crate::error::{CoreError, ErrorCode};
 use crate::meta::{MetadataCache, modified_at_ms};
+use crate::model::VIDEO_ENABLED;
 use crate::scan::canonicalize_file;
 use crate::video_thumbs::{self, FailureKey, FailureMemory, VideoControl};
 
@@ -96,7 +97,7 @@ impl ThumbnailService {
 
     /// A service whose video backend is `backend` (`None` means "no framework available") and
     /// whose video deadline is `deadline`, for tests.
-    #[cfg(test)]
+    #[cfg(all(test, feature = "video"))]
     pub(crate) fn with_backend(
         config: ThumbnailConfig,
         stale: StalePolicy,
@@ -116,7 +117,12 @@ impl ThumbnailService {
         video_deadline: Duration,
     ) -> Self {
         let photo_workers = config.workers.max(1);
-        let video_workers = config.video_workers.max(1);
+        // Without video support no video job is ever queued, so there is nothing to wait for.
+        let video_workers = if VIDEO_ENABLED {
+            config.video_workers.max(1)
+        } else {
+            0
+        };
         let inner = Arc::new(Inner {
             memory: MemoryCache::new(config.memory_bytes),
             config,
