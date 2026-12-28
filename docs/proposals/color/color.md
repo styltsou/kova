@@ -22,7 +22,8 @@ palette is a color the index holds, so the photo always finds itself.
 - Hovering a swatch shows its hex. Clicking copies the hex. (A **Find photos with this color**
   action on the swatch was proposed and dropped on 2026-12-12: the human wants swatches to stay
   a display; a copied hex can be pasted into search.)
-- Videos show the palette of their thumbnail frame, labelled as such.
+- Videos have no palette (removed 2026-12-23 at the human's request; from T3 until then they showed
+  their thumbnail frame's).
 - A photo whose palette is not cached yet shows a brief placeholder while it is computed (well
   under 50 ms in the estimate below).
 
@@ -226,7 +227,7 @@ Done when the info panel shows palettes and the human has checked them in the na
 |---|---|---|---|
 | T1 | Rust port of extraction with snapping and the reduced sample counts; ported tests; a benchmark and an evaluation corpus of generated fixtures plus photos the human chooses; report palettes side by side with mnemee's | **Yes:** the human reviews palettes and timings before T2 | Done, reviewed (`t1-results.md`) |
 | T2 | Palette in the metadata cache; filled in for every photo whose thumbnail is served and every photo AI Search embeds; move carry-over; Tauri command for one photo's palette | No | Done (`t2-results.md`) |
-| T3 | Info panel swatches (circles), copy hex; video palettes from the thumbnail frame | Interaction approval (given 2026-12-12) | Built (`t3-results.md`); native-window check pending |
+| T3 | Info panel swatches (circles), copy hex; video palettes from the thumbnail frame (removed 2026-12-23) | Interaction approval (given 2026-12-12) | Built (`t3-results.md`); native-window check pending |
 
 ### Part 2: color search
 

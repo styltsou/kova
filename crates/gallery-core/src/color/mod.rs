@@ -25,4 +25,4 @@ pub use palette::{
 };
 pub use ranking::QueryColor;
 pub use search::{ColorCoverage, ColorHit, ColorResults, ColorSearch};
-pub use store::{compute_palette, ensure_palette, media_palette};
+pub use store::{compute_palette, ensure_palette, photo_palette};

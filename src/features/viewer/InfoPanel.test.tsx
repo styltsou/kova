@@ -1,15 +1,16 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, within } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import type { TreeEntry } from "@/features/tree/tree-store";
 import { InfoPanel } from "@/features/viewer/InfoPanel";
+import { photoPalette } from "@/lib/bindings";
 import { formatDateTime } from "@/lib/format";
 import type { FileEntry } from "@/types/gallery";
 
 vi.mock("@/lib/bindings", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/bindings")>()),
-  mediaPalette: vi.fn(async () => [{ hex: "#336699", coverage: 1, salience: 1, accent: false }]),
+  photoPalette: vi.fn(async () => [{ hex: "#336699", coverage: 1, salience: 1, accent: false }]),
 }));
 
 const photo: FileEntry = {
@@ -20,7 +21,7 @@ const photo: FileEntry = {
   kind: "jpeg",
 };
 
-function renderPanel(entry: FileEntry) {
+function renderPanel(entry: FileEntry, label = "Image info") {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
@@ -38,10 +39,12 @@ function renderPanel(entry: FileEntry) {
       </TooltipProvider>
     </QueryClientProvider>,
   );
-  return screen.getByLabelText("Image info", { selector: "aside" });
+  return screen.getByLabelText(label, { selector: "aside" });
 }
 
 describe("InfoPanel", () => {
+  beforeEach(() => vi.mocked(photoPalette).mockClear());
+
   it("has no Folder row in a folder: the breadcrumb and the path already say it", () => {
     const panel = renderPanel(photo);
     expect(within(panel).queryByText("Folder")).not.toBeInTheDocument();
@@ -66,5 +69,13 @@ describe("InfoPanel", () => {
     // The footer follows everything else, the colors last among the details.
     expect(colors.compareDocumentPosition(footer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(panel.lastElementChild).toBe(footer);
+  });
+
+  it("has no colors for a video, and asks for none", () => {
+    const clip: FileEntry = { ...photo, path: "/clips/a.mp4", name: "a.mp4", kind: "mp4" };
+    const panel = renderPanel(clip, "Video info");
+    expect(within(panel).getByText(clip.path)).toBeInTheDocument();
+    expect(within(panel).queryByText("Colors")).not.toBeInTheDocument();
+    expect(photoPalette).not.toHaveBeenCalled();
   });
 });

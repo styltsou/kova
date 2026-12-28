@@ -4,7 +4,7 @@
 > Update it after every meaningful task. Do not mark a task complete unless its checks actually
 > ran and passed.
 
-Last updated: 2026-12-22
+Last updated: 2026-12-23
 
 ## Current milestone
 
@@ -12,6 +12,14 @@ Last updated: 2026-12-22
 2026-12-02) and **video support** (approved 2026-12-03) are built on Linux; their sections below
 list what is still unverified. **Do not begin M4 (polish) without approval.** The human is
 collecting UI/UX issues from a hands-on review.
+
+## No color palettes for videos (2026-12-23, requested by the human)
+
+- [x] Removed the video part of color T3: `photo_palette` (was `media_palette`) refuses videos, the
+      background filler never notes one, and a video's info panel has no Colors row. Color search
+      never used video palettes, so its results do not change.
+- Video palettes already in a user's metadata cache are left there unread; clearing the cache or a
+  new palette version drops them.
 
 ## Floating glass finish (2026-12-22, requested by the human)
 

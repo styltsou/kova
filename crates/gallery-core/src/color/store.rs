@@ -99,16 +99,16 @@ pub fn ensure_palette(cache: &MetadataCache, path: &Path) -> CoreResult<bool> {
     Ok(true)
 }
 
-/// One photo's or video's palette, for the info panel: from the cache, or computed from its
-/// 512 px thumbnail, which the thumbnail service serves from memory or disk, or renders (the
-/// viewer shows that thumbnail anyway). A video's palette is its thumbnail frame's. The palette is
-/// cached when `cache` is given. A cache that fails to read or write never fails the request.
-pub fn media_palette(
+/// One photo's palette, for the info panel: from the cache, or computed from its 512 px thumbnail,
+/// which the thumbnail service serves from memory or disk, or renders (the viewer shows that
+/// thumbnail anyway). The palette is cached when `cache` is given. A cache that fails to read or
+/// write never fails the request. Videos have no palette: `UnsupportedFormat`.
+pub fn photo_palette(
     path: &Path,
     thumbs: &ThumbnailService,
     cache: Option<&MetadataCache>,
 ) -> CoreResult<Vec<PaletteColor>> {
-    let path = canonical_media(path)?;
+    let path = canonical_photo(path)?;
     let version = file_version(&path)?;
     if let Some(palette) =
         cache.and_then(|cache| cache.palette(&path, version.0, version.1).ok().flatten())
@@ -151,7 +151,7 @@ fn photo_kind(path: &Path) -> CoreResult<MediaKind> {
         .ok_or_else(|| CoreError::UnsupportedFormat("palettes are computed for photos".into()))
 }
 
-fn canonical_media(path: &Path) -> CoreResult<PathBuf> {
+fn canonical_photo(path: &Path) -> CoreResult<PathBuf> {
     if !path.is_absolute() {
         return Err(CoreError::InvalidPath("path is not absolute".into()));
     }
@@ -159,10 +159,6 @@ fn canonical_media(path: &Path) -> CoreResult<PathBuf> {
     if !canonical.is_file() {
         return Err(CoreError::InvalidPath("not a regular file".into()));
     }
-    canonical
-        .extension()
-        .and_then(|extension| extension.to_str())
-        .and_then(MediaKind::from_extension)
-        .ok_or_else(|| CoreError::UnsupportedFormat("not a photo or video".into()))?;
+    photo_kind(&canonical)?;
     Ok(canonical)
 }

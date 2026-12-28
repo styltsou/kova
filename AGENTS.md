@@ -51,8 +51,8 @@ info panel or search work until the human has reviewed the palettes and timings.
 thumbnail worker and indexer writing it, move carry-over, one-photo command) was approved on
 2026-12-12 and is done (`t2-results.md`). The work is split in two parts (decided 2026-12-12):
 part 1, palettes (T1–T3), is finished and reviewed in the native Linux window before part 2, color
-search (T4–T5), starts. T3 (info panel swatches as circles; video palettes) was approved
-on 2026-12-12 and is built (`t3-results.md`); it waits for the human's check in the native Linux
+search (T4–T5), starts. T3 (info panel swatches as circles; video palettes, removed again
+on 2026-12-23) was approved on 2026-12-12 and is built (`t3-results.md`); it waits for the human's check in the native Linux
 window before part 2. Part 2 was started on 2026-12-12: T4 (color search in Rust, commands
 `color_search` and `cancel_color_search`) is built (`t4-results.md`). T5 (hex codes typed in the search
 field become pills; words and colors combine; Ctrl+F opens the field without AI Search) was

@@ -3,12 +3,12 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { COPIED_MS, ColorSwatches } from "@/features/viewer/ColorSwatches";
-import { mediaPalette } from "@/lib/bindings";
+import { photoPalette } from "@/lib/bindings";
 import type { FileEntry, PaletteColor } from "@/types/gallery";
 
 vi.mock("@/lib/bindings", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/bindings")>()),
-  mediaPalette: vi.fn(),
+  photoPalette: vi.fn(),
 }));
 
 const photo: FileEntry = {
@@ -55,7 +55,7 @@ describe("ColorSwatches", () => {
   const writeText = vi.fn(async (_text: string) => undefined);
 
   beforeEach(() => {
-    vi.mocked(mediaPalette).mockReset();
+    vi.mocked(photoPalette).mockReset();
     writeText.mockClear();
     Object.defineProperty(navigator, "clipboard", {
       configurable: true,
@@ -68,7 +68,7 @@ describe("ColorSwatches", () => {
   });
 
   it("shows the six most salient colors in order, as circles of one size", async () => {
-    vi.mocked(mediaPalette).mockResolvedValue(palette);
+    vi.mocked(photoPalette).mockResolvedValue(palette);
     renderSwatches();
     const list = await screen.findByRole("list", { name: "Colors" });
     const buttons = within(list).getAllByRole("button");
@@ -81,12 +81,12 @@ describe("ColorSwatches", () => {
       "Copy #2e7d32",
     ]);
     for (const button of buttons) expect(button).toHaveClass("size-9", "rounded-full");
-    expect(mediaPalette).toHaveBeenCalledWith("/photos/coast.jpg");
+    expect(photoPalette).toHaveBeenCalledWith("/photos/coast.jpg");
   });
 
   it("holds a placeholder while the colors are read", async () => {
     let resolve: (colors: PaletteColor[]) => void = () => {};
-    vi.mocked(mediaPalette).mockReturnValue(new Promise((done) => (resolve = done)));
+    vi.mocked(photoPalette).mockReturnValue(new Promise((done) => (resolve = done)));
     renderSwatches();
     expect(screen.getByRole("status", { name: "Reading colors" })).toBeInTheDocument();
     resolve(palette);
@@ -95,7 +95,7 @@ describe("ColorSwatches", () => {
   });
 
   it("copies a swatch's hex on click and shows a check for a moment", async () => {
-    vi.mocked(mediaPalette).mockResolvedValue(palette);
+    vi.mocked(photoPalette).mockResolvedValue(palette);
     renderSwatches();
     const swatch = await screen.findByRole("button", { name: "Copy #c0392b" });
     vi.useFakeTimers();
@@ -113,27 +113,20 @@ describe("ColorSwatches", () => {
     expect(again.querySelectorAll("svg")[1]).toHaveClass("opacity-0");
   });
 
-  it("labels a video's colors as its thumbnail frame's", async () => {
-    vi.mocked(mediaPalette).mockResolvedValue(palette.slice(0, 2));
-    renderSwatches({ ...photo, path: "/clips/a.mp4", name: "a.mp4", kind: "mp4" });
-    const list = await screen.findByRole("list", { name: "Colors (thumbnail frame)" });
-    expect(within(list).getAllByRole("button")).toHaveLength(2);
-  });
-
   it("shows nothing for a file without a palette", async () => {
-    vi.mocked(mediaPalette).mockResolvedValue([]);
+    vi.mocked(photoPalette).mockResolvedValue([]);
     const empty = renderSwatches();
     await waitFor(() => expect(empty.container.querySelector("dt")).toBeNull());
-    expect(mediaPalette).toHaveBeenCalled();
+    expect(photoPalette).toHaveBeenCalled();
     empty.unmount();
 
-    vi.mocked(mediaPalette).mockRejectedValue({ code: "decodeFailed", message: "broken" });
+    vi.mocked(photoPalette).mockRejectedValue({ code: "decodeFailed", message: "broken" });
     const failed = renderSwatches();
     await waitFor(() => expect(failed.container.querySelector("dt")).toBeNull());
   });
 
   it("asks for nothing while the info panel is closed", () => {
     renderSwatches(photo, false);
-    expect(mediaPalette).not.toHaveBeenCalled();
+    expect(photoPalette).not.toHaveBeenCalled();
   });
 });

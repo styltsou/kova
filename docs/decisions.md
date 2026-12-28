@@ -1434,3 +1434,17 @@ property, so playbin scales the samples itself. A per-app volume that WirePlumbe
 Kova's stream now applies on top of Kova's own instead of showing up as the element's volume. The
 native process inherits the variable; it builds no audio sinks. Linux only; WebView2 and WKWebView
 have their own audio paths.
+
+## 2026-12-23 — Videos have no color palette
+
+**Decision:** Palettes are for photos only. The palette command refuses videos, the background filler
+skips them, and a video's info panel has no Colors row.
+
+**Context:** The human asked for it: a palette of one thumbnail frame says little about a whole
+video. Color search never matched videos, so those palettes served only the info panel.
+
+**Alternatives considered:** Palettes from several frames (more decoding for a feature nobody asked
+for). Hiding the row but still computing the palette (work with no reader).
+
+**Consequences:** Color search stays photos only. If videos are ever to be found by color, that needs
+its own design rather than the thumbnail frame's palette.

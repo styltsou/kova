@@ -6,9 +6,8 @@
 //! never competes with tiles. For each photo it checks the metadata cache first and does nothing
 //! if a palette is stored. Otherwise the palette comes from the photo's 512 px thumbnail: the
 //! cached one when there is one (a decode and a few milliseconds of clustering), else one
-//! rendered in memory and not written to the thumbnail cache. Videos are never decoded here: a
-//! video gets its palette once its 512 px thumbnail is cached (the viewer makes it), or from the
-//! info panel.
+//! rendered in memory and not written to the thumbnail cache. Videos have no palettes and are never
+//! noted.
 //!
 //! Color search adds a second list: the photos of the folder being searched that have no palette
 //! yet ([`ThumbnailService::fill_palettes`]). Someone is waiting for those, so they go before the
@@ -46,7 +45,6 @@ struct Want {
     path: PathBuf,
     size: u64,
     mtime: u64,
-    video: bool,
 }
 
 struct Notes {
@@ -81,9 +79,9 @@ impl PaletteFiller {
         }
     }
 
-    /// The photo or video at `path` (canonical), at this size and date, was shown. Cheap: no
-    /// cache read here, the filler thread checks.
-    pub(super) fn note(&self, path: &Path, size: u64, mtime: u64, video: bool) {
+    /// The photo at `path` (canonical), at this size and date, was shown. Cheap: no cache read
+    /// here, the filler thread checks.
+    pub(super) fn note(&self, path: &Path, size: u64, mtime: u64) {
         let key = format!("{size}:{mtime}:{}", path.to_string_lossy());
         let Ok(mut notes) = self.notes.lock() else {
             return;
@@ -96,7 +94,6 @@ impl PaletteFiller {
             path: path.to_path_buf(),
             size,
             mtime,
-            video,
         });
         if notes.queue.len() > self.limit
             && let Some(dropped) = notes.queue.pop_front()
@@ -120,7 +117,6 @@ impl PaletteFiller {
                 path,
                 size,
                 mtime,
-                video: false,
             })
             .collect();
         self.wake.notify_all();
@@ -129,13 +125,6 @@ impl PaletteFiller {
     /// Photos of the current color search still to be read.
     pub(super) fn scope_remaining(&self) -> usize {
         self.notes.lock().map_or(0, |notes| notes.scope.len())
-    }
-
-    /// Forget a note, so the photo is noted again the next time it is shown.
-    fn forget(&self, key: &str) {
-        if let Ok(mut notes) = self.notes.lock() {
-            notes.noted.pop(key);
-        }
     }
 
     /// Wake the filler so it sees the shutdown flag.
@@ -215,11 +204,6 @@ fn fill(inner: &Inner, filler: &PaletteFiller, want: &Want) -> CoreResult<()> {
         });
     let palette = match cached {
         Some(thumbnail) => palette_from_thumbnail(&thumbnail.bytes)?,
-        None if want.video => {
-            // Not decoded here: noted again once its large thumbnail may exist.
-            filler.forget(&want.key);
-            return Ok(());
-        }
         None => compute_palette(&want.path)?,
     };
     store_if_unchanged(&filler.cache, &want.path, (want.size, want.mtime), &palette)
@@ -239,17 +223,17 @@ mod tests {
             Path::new("/b.jpg"),
             Path::new("/c.jpg"),
         );
-        filler.note(a, 1, 1, false);
-        filler.note(a, 1, 1, false);
-        filler.note(b, 1, 1, false);
+        filler.note(a, 1, 1);
+        filler.note(a, 1, 1);
+        filler.note(b, 1, 1);
         assert_eq!(filler.queued(), [a, b]);
-        filler.note(c, 1, 1, false);
+        filler.note(c, 1, 1);
         assert_eq!(filler.queued(), [b, c]);
         // `a` was dropped unprocessed: shown again, it is noted again.
-        filler.note(a, 1, 1, false);
+        filler.note(a, 1, 1);
         assert_eq!(filler.queued(), [c, a]);
         // A new version of a photo is a new note.
-        filler.note(a, 1, 2, false);
+        filler.note(a, 1, 2);
         assert_eq!(filler.queued(), [a, a]);
     }
 }

@@ -237,8 +237,10 @@ impl ThumbnailService {
         let mtime = modified_at_ms(&metadata);
         let size = metadata.len();
         let key = cache_key(&canonical, bucket, mtime, size);
-        if let Some(filler) = self.inner.filler.get() {
-            filler.note(&canonical, size, mtime, kind.is_video());
+        if !kind.is_video()
+            && let Some(filler) = self.inner.filler.get()
+        {
+            filler.note(&canonical, size, mtime);
         }
 
         if let Some(thumbnail) = self.inner.memory.get(&key) {

@@ -5,6 +5,10 @@ day; the swatches are circles of one size (first built as equal-width bars, chan
 T3, part 1 (palettes) is built. It is finished once the human has checked it in the native Linux
 window.
 
+> **Changed 2026-12-23:** video palettes were removed at the human's request. The command and
+> function are `photo_palette` again and refuse videos, the filler never notes one, and a video's
+> info panel has no Colors row. What follows describes T3 as it was built.
+
 ## What the user sees
 
 The behaviour is recorded in `docs/interaction.md` (Viewer, **Colors**):

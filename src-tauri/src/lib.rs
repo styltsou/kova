@@ -95,7 +95,7 @@ pub fn run() {
             commands::browse::folder_summary,
             commands::browse::folder_has_media,
             commands::media::image_details,
-            commands::media::media_palette,
+            commands::media::photo_palette,
             commands::color::color_search,
             commands::color::cancel_color_search,
             commands::color::color_rank,

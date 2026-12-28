@@ -203,7 +203,7 @@ export function InfoPanel({
             </dd>
           </div>
         ) : null}
-        {entry ? <ColorSwatches key={entry.path} entry={entry} enabled={open} /> : null}
+        {entry && !video ? <ColorSwatches key={entry.path} entry={entry} enabled={open} /> : null}
       </dl>
       {entry ? (
         // A quiet footer at the bottom of the card: when the file last changed says the least

@@ -10,8 +10,8 @@ use std::time::{Duration, Instant};
 use image::{Rgb, RgbImage};
 
 use super::store::{
-    compute_palette, decode_palette, encode_palette, ensure_palette, file_version, media_palette,
-    palette_from_thumbnail, store_if_unchanged,
+    compute_palette, decode_palette, encode_palette, ensure_palette, file_version,
+    palette_from_thumbnail, photo_palette, store_if_unchanged,
 };
 use super::{PALETTE_BUCKET, PaletteColor};
 use std::sync::atomic::AtomicBool;
@@ -131,13 +131,13 @@ fn every_path_gives_the_same_palette() {
     let rendered = service.get(&fixture.photo, PALETTE_BUCKET).unwrap();
     assert_eq!(palette_from_thumbnail(&rendered.bytes).unwrap(), computed);
     assert_eq!(
-        media_palette(&fixture.photo, &service, None).unwrap(),
+        photo_palette(&fixture.photo, &service, None).unwrap(),
         computed
     );
     drop(service);
     let from_disk = fixture.service();
     assert_eq!(
-        media_palette(&fixture.photo, &from_disk, None).unwrap(),
+        photo_palette(&fixture.photo, &from_disk, None).unwrap(),
         computed
     );
 }
@@ -148,7 +148,7 @@ fn the_info_panel_uses_the_cache_and_a_changed_photo_misses_it() {
     let service = fixture.service();
     let cache = fixture.cache();
 
-    let first = media_palette(&fixture.photo, &service, Some(&cache)).unwrap();
+    let first = photo_palette(&fixture.photo, &service, Some(&cache)).unwrap();
     assert_eq!(cached(&cache, &fixture.photo), Some(first.clone()));
 
     // Whatever the cache holds for this size and date is the answer.
@@ -158,39 +158,39 @@ fn the_info_panel_uses_the_cache_and_a_changed_photo_misses_it() {
         .put_palette(&fixture.photo, size, mtime, &marker)
         .unwrap();
     assert_eq!(
-        media_palette(&fixture.photo, &service, Some(&cache)).unwrap(),
+        photo_palette(&fixture.photo, &service, Some(&cache)).unwrap(),
         marker
     );
 
     // The photo is replaced: computed again and cached under its new size and date.
     std::thread::sleep(Duration::from_millis(20));
     write_photo(&fixture.photo, [250, 200, 0]);
-    let changed = media_palette(&fixture.photo, &service, Some(&cache)).unwrap();
+    let changed = photo_palette(&fixture.photo, &service, Some(&cache)).unwrap();
     assert_ne!(changed, marker);
     assert_eq!(cached(&cache, &fixture.photo), Some(changed));
 }
 
 #[test]
-fn only_photos_and_videos_by_absolute_path_have_palettes() {
+fn only_photos_by_absolute_path_have_palettes() {
     let fixture = Fixture::new();
     let service = fixture.service();
     let text = fixture.photo.with_file_name("notes.txt");
     fs::write(&text, b"not media").unwrap();
-    assert!(media_palette(&text, &service, None).is_err());
-    assert!(media_palette(Path::new("Pictures/blocks.jpg"), &service, None).is_err());
-    assert!(media_palette(&fixture.photo.with_file_name("gone.jpg"), &service, None).is_err());
+    assert!(photo_palette(&text, &service, None).is_err());
+    assert!(photo_palette(Path::new("Pictures/blocks.jpg"), &service, None).is_err());
+    assert!(photo_palette(&fixture.photo.with_file_name("gone.jpg"), &service, None).is_err());
 
-    // The indexer's background path is for photos only.
+    // The indexer's background path skips videos instead of failing.
     let video = fixture.photo.with_file_name("clip.mp4");
     fs::write(&video, b"not really a video").unwrap();
     let cache = fixture.cache();
     assert!(!ensure_palette(&cache, &video).unwrap());
 }
 
-/// A video decoder that returns one upright frame: red on the left third, blue elsewhere.
-struct TwoColorFrames;
+/// A video decoder that returns one red frame.
+struct RedFrames;
 
-impl FrameBackend for TwoColorFrames {
+impl FrameBackend for RedFrames {
     fn cached(&self, _path: &Path, _max_edge: u32) -> Option<Frame> {
         None
     }
@@ -202,25 +202,16 @@ impl FrameBackend for TwoColorFrames {
         _cancel: &AtomicBool,
     ) -> Result<Frame, FrameError> {
         let (width, height) = (960u32, 540u32);
-        let rgba = (0..width * height)
-            .flat_map(|index| {
-                if index % width < width / 3 {
-                    [220, 30, 30, 255]
-                } else {
-                    [30, 60, 200, 255]
-                }
-            })
-            .collect();
         Ok(Frame {
             width,
             height,
-            rgba,
+            rgba: [220, 30, 30, 255].repeat((width * height) as usize),
         })
     }
 }
 
 #[test]
-fn a_video_has_the_palette_of_its_thumbnail_frame() {
+fn a_video_gets_no_palette_even_with_its_large_thumbnail_cached() {
     let fixture = Fixture::new();
     let video = fixture.photo.with_file_name("clip.mp4");
     fs::write(&video, b"a video the fake decoder reads").unwrap();
@@ -233,28 +224,23 @@ fn a_video_has_the_palette_of_its_thumbnail_frame() {
             memory_bytes: 8 * 1024 * 1024,
         },
         StalePolicy::default(),
-        Some(Arc::new(TwoColorFrames)),
+        Some(Arc::new(RedFrames)),
         Duration::from_secs(5),
     );
     let cache = fixture.cache();
     service.store_palettes_in(Arc::clone(&cache));
 
-    // A small thumbnail alone: the background filler never decodes a video.
-    service.get(&video, 256).unwrap();
+    service.get(&video, PALETTE_BUCKET).unwrap();
+    // Once a photo shown after the video has its palette and a moment has passed, the filler has
+    // been through its notes.
+    service.get(&fixture.photo, 256).unwrap();
+    wait_for_palette(&cache, &fixture.photo);
     std::thread::sleep(Duration::from_millis(150));
     assert_eq!(cached(&cache, &video), None);
 
-    let palette = media_palette(&video, &service, Some(&cache)).unwrap();
-    let close = |rgb: [u8; 3], to: [u8; 3]| rgb.iter().zip(to).all(|(a, b)| a.abs_diff(b) <= 12);
-    assert!(
-        palette.iter().any(|c| close(c.rgb, [220, 30, 30])),
-        "{palette:?}"
-    );
-    assert!(
-        palette.iter().any(|c| close(c.rgb, [30, 60, 200])),
-        "{palette:?}"
-    );
-    assert_eq!(cached(&cache, &video), Some(palette));
+    // Asking for one is refused, and stores nothing.
+    assert!(photo_palette(&video, &service, Some(&cache)).is_err());
+    assert_eq!(cached(&cache, &video), None);
 }
 
 #[test]

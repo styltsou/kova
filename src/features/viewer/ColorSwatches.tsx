@@ -3,7 +3,6 @@ import { Check, Copy } from "lucide-react";
 import { Tip } from "@/components/ui/tooltip";
 import { useColorPalette } from "@/hooks/use-color-palette";
 import { cn } from "@/lib/utils";
-import { isVideoKind } from "@/types/gallery";
 import type { FileEntry } from "@/types/gallery";
 
 /** The info panel shows the most salient colors of the palette, at most this many. */
@@ -34,8 +33,8 @@ interface ColorSwatchesProps {
 /**
  * The photo's colors, most salient first, as round swatches of one size. Hovering or focusing a
  * swatch shows its hex and a copy icon; clicking copies the hex and turns the icon into a check
- * for a moment. A video's colors are its thumbnail frame's. Nothing is shown when the file has no
- * palette (it could not be read, or it has no visible pixels).
+ * for a moment. Nothing is shown when the photo has no palette (it could not be read, or it has no
+ * visible pixels). Photos only: videos have no palettes.
  */
 export function ColorSwatches({ entry, enabled }: ColorSwatchesProps) {
   const { data, isPending, isError } = useColorPalette(entry.path, entry.modifiedAtMs, enabled);
@@ -58,11 +57,10 @@ export function ColorSwatches({ entry, enabled }: ColorSwatchesProps) {
 
   if (isError || (data !== undefined && data.length === 0)) return null;
   const colors = data?.slice(0, SHOWN_COLORS);
-  const label = isVideoKind(entry.kind) ? "Colors (thumbnail frame)" : "Colors";
 
   return (
     <div>
-      <dt className="text-[11px] text-muted-foreground">{label}</dt>
+      <dt className="text-[11px] text-muted-foreground">Colors</dt>
       <dd className="mt-1.5">
         {isPending || colors === undefined ? (
           <div role="status" aria-label="Reading colors" className="flex gap-1.5">
@@ -74,7 +72,7 @@ export function ColorSwatches({ entry, enabled }: ColorSwatchesProps) {
             ))}
           </div>
         ) : (
-          <ul aria-label={label} className="flex gap-1.5">
+          <ul aria-label="Colors" className="flex gap-1.5">
             {colors.map((color) => {
               const isCopied = copied === color.hex;
               return (

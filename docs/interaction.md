@@ -616,8 +616,9 @@ is not verified to cover native pinch on those platforms.
   into a check (150 ms, ease-out: it shrinks and blurs out as the check grows and sharpens in),
   which turns back after 1.2 s. The check is the confirmation: there is no "Copied" tooltip or
   toast. Icons are dark on light colors and light on dark ones. Reduced motion swaps them without
-  the fade. A video's row is labelled "Colors (thumbnail frame)". While the palette is read, six
-  placeholder circles pulse (static with reduced motion); a file without a palette shows no row.
+  the fade. Videos have no Colors row (changed 2026-12-23: one frame's colors say little about a
+  video). While the palette is read, six
+  placeholder circles pulse (static with reduced motion); a photo without a palette shows no row.
   Palettes are computed and cached in Rust (`docs/proposals/color/color.md`). See
   `src/features/viewer/ColorSwatches.test.tsx`.
 - Info panel rows (changed 2026-12-12): there is **no Folder row** in Folders, where the breadcrumb
